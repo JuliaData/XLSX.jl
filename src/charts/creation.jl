@@ -501,7 +501,17 @@ function _chart_kind(c::Chart)::Symbol
     length(groups) == 1 || throw(XLSXError(
         "Chart `$(c.name)` is a combo chart, with $(length(groups)) plot groups. " *
         "Pass `group = :column` or `group = :line` to say which the series joins."))
-    sig  = _group_signature(only(groups))
+    g    = only(groups)
+    kind = _group_kind(g)
+    isnothing(kind) && throw(XLSXError(
+        "Adding a series to a `$(localname(g))` chart is not supported."))
+    return kind
+end
+
+# The kind of one plot group, matched as `_chart_kind` describes, or `nothing`
+# where no kind has the group's element (3D, stock, surface, bar-of-pie, …).
+function _group_kind(g::XML.Node)::Union{Nothing,Symbol}
+    sig  = _group_signature(g)
     sigs = _kind_signatures()
     best, score = nothing, -1
     for kind in keys(C_KINDS)
@@ -510,7 +520,6 @@ function _chart_kind(c::Chart)::Symbol
         n = count(f -> getfield(s, f) == getfield(sig, f), _SIGNATURE_FIELDS)
         n > score && ((best, score) = (kind, n))
     end
-    isnothing(best) && throw(XLSXError("Adding a series to a `$(sig.tag)` chart is not supported."))
     return best
 end
 

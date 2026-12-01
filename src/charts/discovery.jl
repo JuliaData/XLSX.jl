@@ -539,6 +539,7 @@ The kind of chart, as a single symbol, whatever the schema.
 For `c:` charts this is the plot-group tag - `:barChart`, `:scatterChart` - or
 `:combo` where the chart has more than one group. The full list is in
 `getChartTypes(c)`, and each series carries its own group in `s.charttype`.
+[`getChartKind`](@ref) gives the kind `addChart` takes, such as `:stackedColumn`.
 
 For `cx:` charts it is the normalised layout: `:waterfall`, `:funnel`,
 `:treemap`, `:sunburst`, `:boxWhisker`, `:regionMap`, `:histogram`, `:pareto`,
@@ -562,6 +563,46 @@ function getChartType(c::ChartEx)::Symbol
 end
 
 @deprecate chartType(c::AbstractChart) getChartType(c)
+
+"""
+    getChartKind(c::AbstractChart) -> Union{Nothing,Symbol}
+
+The kind of chart as [`addChart`](@ref) or [`addChartEx`](@ref) names it, so that
+`addChart(ws, getChartKind(c); anchor)` makes a chart of the same kind.
+
+Where [`getChartTypes`](@ref) gives `[:barChart]` for every bar and column chart
+and `[:lineChart]` for every line chart, this tells them apart by the group's
+direction, grouping and markers: `:column`, `:stackedBar`, `:percentStackedColumn`,
+`:lineMarkers` and so on. The full list is at [`addChart`](@ref).
+
+A chart with more than one plot group is `:combo`, whatever its groups are;
+`addChart(ws, :combo)` makes only Excel's column and secondary-axis line combo.
+A chart written with settings no kind has, such as a radar chart of the `standard`
+style, is given the nearest kind of the same group element.
+
+For a `ChartEx` it is the [`getChartType`](@ref) when that is a kind `addChartEx`
+makes: `:waterfall`, `:funnel`, `:treemap`, `:sunburst`, `:histogram`, `:pareto` or
+`:boxWhisker`.
+
+`nothing` means a chart XLSX.jl cannot make, such as a 3D, stock, surface or
+bar-of-pie chart, a region map, or a chart with no plot group.
+
+# Example
+
+    julia> getChartTypes(c), getChartKind(c)
+    ([:barChart], :stackedColumn)
+"""
+function getChartKind(c::Chart)::Union{Nothing,Symbol}
+    groups = _group_nodes(chart_root(c))
+    isempty(groups) && return nothing
+    length(groups) == 1 || return :combo
+    return _group_kind(only(groups))
+end
+
+function getChartKind(c::ChartEx)::Union{Nothing,Symbol}
+    t = getChartType(c)
+    return haskey(CX_KINDS, t) ? t : nothing
+end
 
 chartpath(c::AbstractChart)  = c.path
 chartname(c::AbstractChart)  = c.name

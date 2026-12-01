@@ -1289,6 +1289,58 @@
 
     end
 
+    @testset "empty cells: dispBlanksAs" begin
+        C  = XLSX.Charts
+        xf = XLSX.newxlsx()
+        ws = xf[1]
+        ws["A1"] = ["X" "Y"; 1 10; 2 missing; 3 30]
+        c = C.addChart(ws, :line; anchor = "D2:K16")
+        C.addSeries(c, "B2:B4"; categories = "A2:A4")
+        @test C.getChartDispBlanksAs(c) === :gap                              # as the templates write
+        for v in (:zero, :span, :gap)
+            @test C.setChartDispBlanksAs(c, v) === c
+            @test C.getChartDispBlanksAs(c) === v
+        end
+        @test C.getChartDispBlanksAs(C.setChartDispBlanksAs(c, :connect)) === :span
+        @test C.getChartDispBlanksAs(C.setChartDispBlanksAs(c, :blank)) === :gap
+        before = C.chart_root(c)
+        @test_throws XLSX.XLSXError C.setChartDispBlanksAs(c, :interpolate)
+        @test C.chart_root(c) == before
+
+        # :inherit removes it; setting it again puts it back in schema order
+        C.setChartDispBlanksAs(c, :inherit)
+        ch = C._chartnode(c)
+        @test isnothing(XLSX.first_element_with_tag(ch, "dispBlanksAs"))
+        @test isnothing(C.getChartDispBlanksAs(c))
+        C.setChartDispBlanksAs(c, :span)
+        ch    = C._chartnode(c)
+        order = C.CHILD_ORDER[(C.NS_C, "chart")]
+        @test issorted([findfirst(==(XLSX.localname(k)), order) for k in XML.eachelement(ch)])
+        @test count(k -> XLSX.localname(k) == "dispBlanksAs", XML.eachelement(ch)) == 1
+
+        # the schema's default where `val` is left out
+        pfx = C.ns_prefixes(C.chart_root(c))
+        key = (C.NS_C, "chart")
+        C.set_chart_root!(c, C.rebuild_path(C.chart_root(c), [key => "chart"],
+            n -> C.insert_child(C.remove_child(n, "dispBlanksAs"), key,
+                                XML.Element(C.prefixed_tag(pfx[C.NS_C], "dispBlanksAs")));
+            prefixes = pfx))
+        @test C.getChartDispBlanksAs(c) === :zero
+        C.setChartDispBlanksAs(c, :span)
+
+        # survives a write and reopen; the source cell stays empty
+        tmp = "chart_dispblanksas.xlsx"
+        try
+            SAVE_FILES && save_outfile(xf)
+            XLSX.writexlsx(tmp, xf; overwrite = true)
+            xf2 = XLSX.readxlsx(tmp)
+            @test C.getChartDispBlanksAs(only(C.getCharts(xf2[1]))) === :span
+            @test ismissing(xf2[1]["B3"])
+        finally
+            isfile(tmp) && rm(tmp)
+        end
+    end
+
     @testset "axis styling, units and title overlay" begin
         tmp = "chart_styling_stackedbar.xlsx"
         cp(joinpath(data_directory, "chart_kinds.xlsx"), tmp; force=true)

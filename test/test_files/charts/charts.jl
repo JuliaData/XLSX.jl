@@ -326,6 +326,7 @@
             rmc = only(XLSX.getCharts(rm_xf))
             @test rmc isa XLSX.Charts.ChartEx
             @test XLSX.Charts.getChartType(rmc) === :regionMap
+            @test XLSX.Charts.getChartKind(rmc) === nothing     # addChartEx makes no region map
             # survives a round trip
             f = "regionmap_rt.xlsx"
             XLSX.writexlsx(f, XLSX.openxlsx(joinpath(data_directory, "chartex_regionmap.xlsx"); mode="rw"); overwrite=true)
@@ -674,8 +675,51 @@
                     key = fx == "chart_kinds.xlsx" ? c.sheet : basename(c.path)
                     haskey(expected, key) || continue
                     @test XLSX.Charts._chart_kind(c) === expected[key]
+                    @test XLSX.Charts.getChartKind(c) === expected[key]
                 end
             end
+        end
+
+        @testset "getChartKind" begin
+            C  = XLSX.Charts
+            xf = XLSX.newxlsx()
+            ws = xf[1]
+            ws["A1"] = ["" "North" "South"; "Q1" 1 2; "Q2" 3 4; "Q3" 5 6; "Q4" 7 8]
+            # Every kind addChart makes reads back as itself, before and after saving,
+            # and a chart made from what it reads is of the same kind.
+            kinds = collect(keys(C.C_KINDS))
+            for (i, kind) in enumerate(kinds)
+                c = C.addChart(ws, kind; anchor = "H$(20i):O$(20i + 15)")
+                @test C.getChartKind(c) === kind
+            end
+            f = "getchartkind_rt.xlsx"
+            XLSX.writexlsx(f, xf; overwrite = true)
+            xf2 = XLSX.openxlsx(f; mode = "rw")
+            ws2 = xf2[1]
+            back = C.getCharts(ws2)
+            @test issetequal(C.getChartKind.(back), kinds)
+            for (i, c) in enumerate(back)
+                k = C.getChartKind(c)
+                @test C.getChartKind(C.addChart(ws2, k; anchor = "Z$(20i):AF$(20i + 15)")) === k
+            end
+            isfile(f) && rm(f)
+
+            # Several groups are :combo, whatever they are; no group, or a group no
+            # kind has, is nothing.
+            mc = C.addChart(ws2, :column; anchor = "AH1:AO15")
+            C.addSeries(mc, "B2:B5"; categories = "A2:A5")
+            C.addSeries(mc, "C2:C5"; categories = "A2:A5")
+            @test C.getChartKind(C.makeCombo(mc)) === :combo
+            empty = C.addChart(ws2, :column; anchor = "AH20:AO35")
+            C.set_chart_root!(empty, C.rebuild_path(C.chart_root(empty),
+                [(C.NS_C, "chart") => "chart", (C.NS_C, "plotArea") => "plotArea"],
+                pa -> C._with_children(pa, XLSX.XML.Node[k for k in XLSX.XML.children(pa)
+                                                         if XLSX.localname(k) != "barChart"]);
+                prefixes = XLSX.ns_prefixes(C.chart_root(empty))))
+            @test isempty(C.getChartTypes(empty))
+            @test C.getChartKind(empty) === nothing
+            g3d = XLSX.XML.Element("c:bar3DChart", XLSX.XML.Element("c:barDir"; val = "col"))
+            @test C._group_kind(g3d) === nothing
         end
 
         @testset "added series are formatted as Excel formats them" begin
@@ -733,6 +777,7 @@
             ws["A1"] = ["" "North" "South" "East"; "Q1" 4 7 20; "Q2" 5 8 30; "Q3" 6 9 25; "Q4" 7 10 35]
             c = C.addChart(ws, :combo; anchor = "H2:O16")
             @test C.getChartType(c) === :combo
+            @test C.getChartKind(c) === :combo
             @test isempty(C.getChartSeries(c))
             C.addSeries(c, "B2:B5"; categories = "A2:A5", name_ref = "B1", group = :column)
             C.addSeries(c, "C2:C5"; categories = "A2:A5", name_ref = "C1", group = :line)
@@ -1202,6 +1247,7 @@
                 row += 16
                 @test c isa XLSX.Charts.ChartEx
                 @test XLSX.Charts.getChartType(c) === kind
+                @test XLSX.Charts.getChartKind(c) === kind
                 @test XLSX.Charts.getChartSeriesCount(c) == 1
                 kind === :pareto && @test XLSX.Charts.getSeriesLayout(c, 1; pareto=true) === :paretoLine
                 @test XLSX.Charts.getSeriesName(c, 1) == "Amount"

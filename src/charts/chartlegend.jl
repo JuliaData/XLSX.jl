@@ -223,6 +223,59 @@ function setLegendOverlay(c::Chart, overlay::Union{Bool,Symbol})
     return _set_legend(c, (lg, key, pfx) -> _with_val(lg, key, pfx, "overlay", o))
 end
 
+# ── Empty cells ───────────────────────────────────────────────────────────────
+
+const _DISP_BLANKS = (:gap, :zero, :span)
+
+const _DISP_BLANKS_ALIASES = Dict(:connect => :span, :blank => :gap)
+
+"""
+    getChartDispBlanksAs(c::Chart) -> Union{Nothing,Symbol}
+
+How the chart plots empty cells in its data (`c:dispBlanksAs`): `:gap` leaves a
+gap, `:zero` plots them as zero, and `:span` joins the points either side with a
+line. `nothing` means the element was not written, which Excel reads as `:zero`.
+Set with
+[`setChartDispBlanksAs`](@ref).
+"""
+function getChartDispBlanksAs(c::Chart)
+    e = first_element_with_tag(_chartnode(c), "dispBlanksAs")
+    isnothing(e) && return nothing
+    v = _attr(e, "val")
+    return isnothing(v) ? :zero : Symbol(v)               # the schema's default for `val`
+end
+
+"""
+    setChartDispBlanksAs(c::Chart, how) -> Chart
+
+How the chart plots empty cells in its data, as Excel's *Select Data → Hidden and
+Empty Cells* sets it:
+- `:gap` leaves a gap, as charts made by [`addChart`](@ref) do (`:blank` is
+  accepted too);
+- `:zero` plots an empty cell as zero;
+- `:span` joins the points either side with a line, Excel's *Connect data points
+  with line* (`:connect` is accepted too). It changes only line, scatter and
+  radar charts; Excel draws other kinds with gaps.
+
+`:inherit` removes the setting, which Excel reads as `:zero`.
+
+# Example
+
+    c = addChart(ws, :line; anchor = "D2:K16")
+    addSeries(c, "B2:B4"; categories = "A2:A4")
+    setChartDispBlanksAs(c, :span)
+"""
+function setChartDispBlanksAs(c::Chart, how::Symbol)
+    v    = _check_sym(get(_DISP_BLANKS_ALIASES, how, how), _DISP_BLANKS, "way to show empty cells")
+    root = chart_root(c)
+    pfx  = ns_prefixes(root)
+    key  = (NS_C, "chart")
+    new  = rebuild_path(root, [key => "chart"], ch -> _with_val(ch, key, pfx, "dispBlanksAs", v);
+                        prefixes = pfx)
+    set_chart_root!(c, new)
+    return c
+end
+
 _plotarea_steps(_) = [(NS_C, "chart") => "chart", (NS_C, "plotArea") => "plotArea"]
 
 """
