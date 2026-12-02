@@ -610,3 +610,27 @@ julia> setGroupGapWidth(bc, grp, 50);                  # % of a bar's width, 0�
 [`setGroupOverlap`](@ref) sets the overlap, from −100 to 100. Both are
 percentages, as in Excel's boxes. A stacked group needs an overlap of 100 for
 each series to sit on the one before, which the stacked kinds already have.
+
+## Empty cells
+
+Excel's *Select Data → Hidden and Empty Cells* sets how a chart plots an empty
+cell in its data. [`setChartDispBlanksAs`](@ref) sets it: `:gap` leaves a gap, as
+a chart made by [`addChart`](@ref) does, `:zero` plots the cell as zero, and
+`:span` joins the points either side with a line, Excel's *Connect data points
+with line*:
+
+```julia
+julia> ws["A1"] = ["X" "Y"; 1 10; 2 missing; 3 30];
+
+julia> c = addChart(ws, :line; anchor = "D2:K16");
+
+julia> addSeries(c, "B2:B4"; categories = "A2:A4");
+
+julia> setChartDispBlanksAs(c, :span);              # (1, 10) joined to (3, 30)
+
+julia> getChartDispBlanksAs(c)
+:span
+```
+
+The source cells are left as they are. `:span` changes only line, scatter and
+radar charts; Excel draws the other kinds with gaps.

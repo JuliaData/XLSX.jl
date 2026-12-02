@@ -37,7 +37,9 @@ end
 The tag of each chart-type group in `c:plotArea`, in document order:
 `:barChart`, `:lineChart` and so on. One entry per group, duplicates kept — a
 primary and a secondary bar group both appear — and groups holding no series are
-included. Contrast [`getChartType`](@ref), which names the chart as a whole.
+included. Contrast [`getChartType`](@ref), which names the chart as a whole, and
+[`getChartKind`](@ref), which tells column from bar, stacked from clustered and
+lines with markers from those without.
 """
 getChartTypes(c::Chart)::Vector{Symbol} =
     [Symbol(localname(g)) for g in _group_nodes(chart_root(c))]

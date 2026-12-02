@@ -115,7 +115,7 @@ using ..XLSX:
 export
     # Finding and reading charts
     getCharts, getChart, getChartData, getChartRanges, getChartTitle,
-    getChartType, getChartSchema,
+    getChartType, getChartKind, getChartSchema,
     # Creating charts
     addChart, addChartEx, addSeries, makeCombo, deleteChart,
     # Chart level
@@ -127,7 +127,7 @@ export
     getChartLegend, getLegendPos, getLegendOverlay, getLegendShapeProps, getLegendTextProps,
     setChartTitleText, setChartTitleTextProp, setChartSpaceTextProp, setLegendTextProp,
     setLegendEntryDeleted, getLegendEntryDeleted, setLegendPos, setLegendOverlay,
-    setPlotAreaLine,
+    setPlotAreaLine, getChartDispBlanksAs, setChartDispBlanksAs,
     # Series
     getSeriesName, getSeriesNameRange, getSeriesData, getSeriesHidden,
     getSeriesGroup, getSeriesAxes, getSeriesAxisIds, getSeriesLayout,

@@ -84,7 +84,7 @@ or one started with [`XLSX.newxlsx`](@ref). Functions that only read work on any
 | Pivot tables, slicers and timelines | No functions to create or edit them. A file holding them keeps them when it is edited and saved, but they aren't updated: refresh a pivot table in Excel. |
 | Shapes filled with pictures, connectors, grouped shapes and SmartArt | [`XLSX.addShape`](@ref) adds single preset shapes with text, fill and border. |
 | Pictures in headers and footers | [`XLSX.setHeaderFooter`](@ref) sets their text, fields and fonts only. |
-| Password-encrypted files | To read an encrypted file, decrypt it first with [XLSXDecrypt.jl](https://github.com/TimG1964/XLSXDecrypt.jl). |
+| Password-encrypted files | To read or write a file encrypted with a password, use [XLSXDecrypt.jl](https://github.com/TimG1964/XLSXDecrypt.jl) with XLSX.jl. |
 | VBA macros | Not created or edited. |
 
 Opening a file that holds any of these in `mode="rw"` and saving it over the

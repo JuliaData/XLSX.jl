@@ -58,6 +58,7 @@ getCharts
 getChart
 getChartSchema
 getChartType
+getChartKind
 getChartTitle
 getChartData
 getChartRanges
@@ -90,6 +91,8 @@ getChartSpaceShapeProps
 getChartSpaceTextProps
 setChartSpaceTextProp
 setPlotAreaLine
+getChartDispBlanksAs
+setChartDispBlanksAs
 ```
 
 ## Series

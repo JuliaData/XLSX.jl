@@ -100,6 +100,20 @@ julia> getChartTypes(c)
  :barChart
 ```
 
+A `:barChart` group may be a column or a bar chart, clustered, stacked or 100%
+stacked. [`getChartKind`](@ref) tells them apart, naming the chart as
+[`addChart`](@ref) does, so a chart of the same kind can be made from it:
+
+```julia
+julia> getChartKind(c)
+:column
+
+julia> c2 = addChart(ws, getChartKind(c); anchor = "H2:O18");
+```
+
+A chart with more than one group is `:combo`, and one XLSX.jl cannot make, such as
+a 3D chart, gives `nothing`.
+
 ## Getting the cached data
 
 [`getChartData`](@ref) flattens a chart's series into
