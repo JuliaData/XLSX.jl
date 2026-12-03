@@ -455,4 +455,4 @@ const timeperiods::Dict{String,String} = Dict(
     "nextMonth" => "AND(MONTH(__CR__)=MONTH(EDATE(TODAY(),0+1)),YEAR(__CR__)=YEAR(EDATE(TODAY(),0+1)))"
 )
 
-const CfKey = Union{CellRange,NonContiguousRange}
+

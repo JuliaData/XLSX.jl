@@ -527,7 +527,7 @@ julia> XLSX.setConditionalFormat(s, "A1:A7", :duplicateValues;
 ```
 ![image|320x500](../images/errorBlank.png)
 
-# type = :expressiom
+# type = :expression
 
 Set a conditional format when an expression evaluated in each cell is `true`.
 
@@ -840,62 +840,38 @@ function _text_rule_operator!(allkws::Dict{Symbol,Any}, type::Symbol)
     return nothing
 end
 
-function setConditionalFormat(f, r, type::Symbol; kw...)
-    _allkws = Dict{Symbol,Any}(k => v for (k, v) in kw)
-    haskey(_allkws, :priority) && throw(XLSXError("Invalid keyword argument: `priority`. Conditional format rules are prioritised in the order they are applied."))
-    if type == :colorScale
-        setCfColorScale(f, r; allkws=_allkws)
-    elseif type == :cellIs
-        setCfCellIs(f, r; allkws=_allkws)
-    elseif type == :top10
-        setCfTop10(f, r; allkws=_allkws)
-    elseif type == :aboveAverage
-        setCfAboveAverage(f, r; allkws=_allkws)
-    elseif type == :timePeriod
-        setCfTimePeriod(f, r; allkws=_allkws)
-    elseif type ∈ [:containsText, :notContainsText, :beginsWith, :endsWith]
-        _text_rule_operator!(_allkws, type)
-        setCfContainsText(f, r; allkws=_allkws)
-    elseif type ∈ [:containsBlanks, :notContainsBlanks, :containsErrors, :notContainsErrors, :duplicateValues, :uniqueValues]
-        push!(_allkws, :operator => string(type))
-        setCfContainsBlankErrorUniqDup(f, r; allkws=_allkws)
-    elseif type == :expression
-        setCfFormula(f, r; allkws=_allkws)
-    elseif type == :iconSet
-        setCfIconSet(f, r; allkws=_allkws)
-    elseif type == :dataBar
-        setCfDataBar(f, r; allkws=_allkws)
-    else
-        throw(XLSXError("Invalid conditional format type: $type."))
-    end
-end
+# The address forms differ only in how the cells are given (a range, or rows and
+# columns), so one dispatcher serves both, with the address as a tuple.
+setConditionalFormat(f, r, type::Symbol; kw...)    = _set_conditional_format(f, (r,), type; kw...)
+setConditionalFormat(f, r, c, type::Symbol; kw...) = _set_conditional_format(f, (r, c), type; kw...)
 
-function setConditionalFormat(f, r, c, type::Symbol; kw...)
+function _set_conditional_format(f, at::Tuple, type::Symbol; kw...)
     _allkws = Dict{Symbol,Any}(k => v for (k, v) in kw)
     haskey(_allkws, :priority) && throw(XLSXError("Invalid keyword argument: `priority`. Conditional format rules are prioritised in the order they are applied."))
-    if type == :colorScale
-        setCfColorScale(f, r, c; allkws=_allkws)
+    setter = if type == :colorScale
+        setCfColorScale
     elseif type == :cellIs
-        setCfCellIs(f, r, c; allkws=_allkws)
+        setCfCellIs
     elseif type == :top10
-        setCfTop10(f, r, c; allkws=_allkws)
+        setCfTop10
     elseif type == :aboveAverage
-        setCfAboveAverage(f, r, c; allkws=_allkws)
+        setCfAboveAverage
     elseif type == :timePeriod
-        setCfTimePeriod(f, r, c; allkws=_allkws)
-    elseif type ∈ [:containsText, :notContainsText, :beginsWith, :endsWith]
+        setCfTimePeriod
+    elseif type ∈ (:containsText, :notContainsText, :beginsWith, :endsWith)
         _text_rule_operator!(_allkws, type)
-        setCfContainsText(f, r, c; allkws=_allkws)
-    elseif type ∈ [:containsBlanks, :notContainsBlanks, :containsErrors, :notContainsErrors, :duplicateValues, :uniqueValues]
+        setCfContainsText
+    elseif type ∈ (:containsBlanks, :notContainsBlanks, :containsErrors, :notContainsErrors, :duplicateValues, :uniqueValues)
         push!(_allkws, :operator => string(type))
-        setCfContainsBlankErrorUniqDup(f, r, c; allkws=_allkws)
+        setCfContainsBlankErrorUniqDup
     elseif type == :expression
-        setCfFormula(f, r, c; allkws=_allkws)
+        setCfFormula
     elseif type == :iconSet
-        setCfIconSet(f, r, c; allkws=_allkws)
+        setCfIconSet
     elseif type == :dataBar
-        setCfDataBar(f, r, c; allkws=_allkws)
+        setCfDataBar
     else
         throw(XLSXError("Invalid conditional format type: $type."))
     end
+    return setter(f, at...; allkws=_allkws)
 end

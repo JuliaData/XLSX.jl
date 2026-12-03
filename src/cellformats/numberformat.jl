@@ -105,7 +105,9 @@ The format keyword can define some built-in formats by name:
 If `Currency` is specified, Excel will use the appropriate local currency symbol.
 
 Alternatively, the format keyword can define built-in formats by their internal 
-format ID (as a string). The following built-in format IDs are supported:
+format ID (as a string). The following built-in format IDs are supported (except that
+`"0"` is taken as the format code `0`, built-in format 1, as Excel would read it: give
+`"General"` for format 0):
 * "0" => "General"
 * "1" => "0"
 * "2" => "0.00",

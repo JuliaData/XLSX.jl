@@ -32,7 +32,7 @@ const RICH_VALUE_TYPES_XML = read(joinpath(@__DIR__, "data", "rdRichValueTypes.x
 # An element with these attributes whose children can be added to: XML.jl gives an
 # element made with none no children vector.
 _container(tag::AbstractString, atts::Vector{Pair{String,String}}=Pair{String,String}[]) =
-    XML.Node{String}(XML.Element, String(tag), atts, nothing, XML.Node{String}[])
+    _element_node(tag, atts, XML.Node{String}[])
 
 # The prefix of a part's root element ("x:"), for its children, or "".
 _root_pfx(root::XML.Node) = something(_ns_prefix(XML.tag(root)), "")
@@ -116,7 +116,7 @@ function _metadata_child!(root::XML.Node, name::String, atts::Vector{Pair{String
     rank(n) = something(findfirst(==(localname(n)), METADATA_ORDER), length(METADATA_ORDER) + 1)
     kids = XML.children(root)
     i = findfirst(k -> XML.nodetype(k) == XML.Element && rank(k) > rank(el), kids)
-    isnothing(i) ? push!(kids, el) : insert!(kids, i, el)
+    isnothing(i) ? push!(root, el) : _insert_child!(root, i, el)
     return el
 end
 

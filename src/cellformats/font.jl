@@ -142,6 +142,17 @@ function _restyle_font(sh::Worksheet, allXfNodes::Vector{XML.Node}, style::UInt3
     end
     # under == "none": omit "u" entirely — already absent from new_font_atts
 
+    # What `setFont` has no keyword for is kept as it was. The typeface's family and
+    # character set go with its name, so they are kept only if the name is.
+    for tag in ("outline", "shadow", "condense", "extend")
+        haskey(old_font_atts, tag) && (new_font_atts[tag] = old_font_atts[tag])
+    end
+    if isnothing(name)
+        for tag in ("family", "charset")
+            haskey(old_font_atts, tag) && (new_font_atts[tag] = old_font_atts[tag])
+        end
+    end
+
     # Drop "scheme" tag — Excel adds it but we don't want to propagate it
     font_node  = buildNode("font", new_font_atts, pfx)
     new_fontid = styles_add_cell_attribute(wb, font_node, "fonts")

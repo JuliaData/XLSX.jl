@@ -382,7 +382,6 @@ end
 @inline is_worksheet_defined_name(wb::Workbook, sheetId::Int, name::AbstractString)::Bool =
     !isnothing(find_worksheet_defined_name(wb, sheetId, name))
 
-# unchanged, keep as they are:
 @inline is_workbook_defined_name(xl::XLSXFile, name::AbstractString)::Bool = is_workbook_defined_name(get_workbook(xl), name)
 @inline is_worksheet_defined_name(ws::Worksheet, name::AbstractString)::Bool = is_worksheet_defined_name(get_workbook(ws), ws.sheetId, name)
 @inline is_worksheet_defined_name(wb::Workbook, sheet_name::AbstractString, name::AbstractString)::Bool = is_worksheet_defined_name(wb, getsheet(wb, sheet_name).sheetId, name)

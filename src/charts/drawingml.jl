@@ -84,7 +84,6 @@ function resolve_color_base(wb::Workbook, node::XML.Node)::String
         return isnothing(c) ? "000000" : uppercase(c[3:end])
 
     elseif tag == "hslClr"
-        h = _attr_pct(node, "hue", 0.0) * 360.0 / 100.0   # hue is in 1/60000 degree
         hd = tryparse(Int, get_attr(node, "hue"))
         hue = isnothing(hd) ? 0.0 : hd / 60_000.0
         s = _attr_pct(node, "sat", 0.0)
@@ -295,11 +294,10 @@ end
 #   6. the theme font scheme for +mj-*/+mn-* typefaces — get_theme_fonts —
 #      and Excel's built-in defaults for everything else
 #
-# Levels 4 and 5 need a parent chain that doesn't exist until stage 3, and the
-# rules differ by site (a data label does not inherit like an axis title), so
-# the resolver is stage 4 work. Until then nothing user-facing should promise a
-# resolved value: parsers return what is written, and `default_run_props`
-# returns the nearest as-written properties, not the effective ones.
+# The parsers here return what is written, and `default_run_props` the nearest
+# as-written properties, not the effective ones. Levels 4 and 5, whose rules differ
+# by site (a data label does not inherit like an axis title), are walked by the
+# `get…TextProp` functions in chartcascade.jl.
 
 # =============================================================================
 # DrawingML text: CT_TextBody
@@ -319,9 +317,8 @@ end
 # autofit (`a:noAutofit`/`a:normAutofit`/`a:spAutoFit`), line spacing
 # (`a:lnSpc/a:spcPct`), and the typefaces (`a:latin`, `a:ea`, `a:cs`).
 #
-# Write-back note for stage 4: `a:rPr` is an xsd:sequence — ln, fill,
-# effectLst, highlight, uLn*, uFill*, latin, ea, cs, sym, hlink*, rtl, extLst.
-# Splice into `raw`; never regenerate.
+# `a:rPr` is an xsd:sequence — ln, fill, effectLst, highlight, uLn*, uFill*, latin,
+# ea, cs, sym, hlink*, rtl, extLst — which `_run_props_node` writes in that order.
 # =============================================================================
 
 # ---------------------------------------------------------------------------
@@ -332,8 +329,7 @@ const EMU_PER_POINT = 12700
 
 _attr_int(node, key) = (s = _attr(node, key); s === nothing ? nothing : tryparse(Int, s))
 
-_attr_bool(node, key) =
-    (s = _attr(node, key); s === nothing ? nothing : (s == "1" || s == "true" || s == "on"))
+_attr_bool(node, key) = (s = _attr(node, key); isnothing(s) ? nothing : s in ("1", "true", "on"))   # "on" accepted too, as some writers use it
 
 # 1/100 pt -> pt   (sz, kern, spc)
 _attr_pt(node, key) = (n = _attr_int(node, key); n === nothing ? nothing : n / 100)
@@ -360,7 +356,10 @@ function _attr_spacing(parent::XML.Node, tag::AbstractString)
     el = first_element_with_tag(parent, tag)
     el === nothing && return nothing
     pct = first_element_with_tag(el, "spcPct")
-    pct === nothing || return (:frac, _attr_pct_opt(pct, "val"))
+    if pct !== nothing                      # as the writer takes it: percent, not a fraction
+        n = _attr_int(pct, "val")
+        return n === nothing ? nothing : (:pct, n / 1000)
+    end
     pts = first_element_with_tag(el, "spcPts")
     pts === nothing || return (:pts, _attr_pt(pts, "val"))
     return nothing
@@ -377,7 +376,7 @@ Parse a run-properties element. `node` may be the element itself or its parent;
 `tag` selects `rPr`, `defRPr` or `endParaRPr` when searching a parent.
 
 Fields left `nothing` are absent from the file, which means "inherit" — not
-"default". Resolving the cascade is `effective_run_props`' job, not this one's.
+"default". The cascade is resolved by the `get…TextProp` functions (chartcascade.jl).
 """
 function parse_drawing_run_props(wb::Workbook, node::XML.Node; tag::AbstractString="rPr")
     el = has_localname(node, tag) ? node : first_element_with_tag(node, tag)
@@ -877,14 +876,14 @@ end
     _scheme_color_node(sc::SchemeColor, prefixes) -> XML.Node
 
 Build the `a:schemeClr` element for `sc`, with its transforms as child elements
-in the order they are held. Percentages are written back as the hundredths
-DrawingML expects: `lumMod = 75` becomes `val="75000"`.
+in the order they are held. Percentages are written back in the thousandths of a
+percent DrawingML expects: `lumMod = 75` becomes `val="75000"`.
 """
 function _scheme_color_node(sc::SchemeColor,
                             prefixes::Dict{String,String} = Dict(NS_A => "a"))
     pfx  = prefixes[NS_A]
     kids = XML.Node{String}[
-        XML.Element(prefixed_tag(pfx, String(name)); val = string(round(Int, v * 1000)))
+        XML.Element(prefixed_tag(pfx, String(name)); val = string(round(Int64, v * 1000)))
         for (name, v) in sc.transforms
     ]
     node = XML.Element(prefixed_tag(pfx, "schemeClr"); val = String(sc.token))
@@ -917,7 +916,7 @@ function _srgb_color_node(color::AbstractString,
     a = parse(Int, argb[1:2]; base = 16)
     a == 255 && return node
     return _with_children(node, XML.Node{String}[
-        XML.Element(prefixed_tag(pfx, "alpha"); val = string(round(Int, a / 255 * 100000)))])
+        XML.Element(prefixed_tag(pfx, "alpha"); val = string(round(Int64, a / 255 * 100000)))])
 end
 
 _srgb_color_node(color::Symbol, prefixes::Dict{String,String} = Dict(NS_A => "a")) =
@@ -937,10 +936,10 @@ invalid; it is rejected here rather than written.
 """
 function _ln_with_width(ln::XML.Node, points)
     points === :inherit && return with_attribute(ln, "w", nothing)
-    emu = round(Int, points * 12700)
-    0 <= emu <= 20116800 || throw(XLSXError(
+    # Checked before rounding, so that NaN or a huge width gets this error, not an InexactError.
+    0 <= points * 12700 <= 20116800.5 || throw(XLSXError(
         "A line width of $points pt is outside the range DrawingML allows (0 to 1584 pt)."))
-    return with_attribute(ln, "w", emu)
+    return with_attribute(ln, "w", round(Int64, points * 12700))
 end
 
 _ln_with_cap(ln, cap) =
@@ -1037,7 +1036,7 @@ function _ln_with_miter_limit(ln::XML.Node, limit)
     m = first_element_with_tag(ln, "miter")
     isnothing(m) && throw(XLSXError(
         "A miter limit needs a miter join; set `join = :miter` first."))
-    new = with_attribute(m, "lim", limit === :inherit ? nothing : round(Int, limit * 100000))
+    new = with_attribute(m, "lim", limit === :inherit ? nothing : round(Int64, limit * 100000))
     return replace_child(ln, m, new)
 end
 
@@ -1124,19 +1123,19 @@ end
 _el(pfx, tag, kids...; attrs...) = XML.Element(prefixed_tag(pfx[NS_A], tag), kids...; attrs...)
 
 
-_emu(points) = round(Int, points * EMU_PER_POINT)
+_emu(points) = round(Int64, points * EMU_PER_POINT)
 
 const _RUN_PROP_ATTRS = (
     :lang     => ("lang",     string),
-    :size     => ("sz",       v -> string(round(Int, v * 100))),
+    :size     => ("sz",       v -> string(round(Int64, v * 100))),
     :bold     => ("b",        v -> v ? "1" : "0"),
     :italic   => ("i",        v -> v ? "1" : "0"),
     :under    => ("u",        v -> _run_enum(v, UNDER_VALUES, "underline", UNDER_ALIASES, (:sng, :none))),
     :strike   => ("strike",   v -> _run_enum(v, STRIKE_VALUES, "strike", STRIKE_ALIASES, (:sngStrike, :noStrike))),
     :caps     => ("cap",      v -> _run_enum(v, CAPS_VALUES, "caps")),
-    :baseline => ("baseline", v -> string(round(Int, v * 100000))),
-    :kern     => ("kern",     v -> string(round(Int, v * 100))),
-    :spacing  => ("spc",      v -> string(round(Int, v * 100))),
+    :baseline => ("baseline", v -> string(round(Int64, v * 100000))),
+    :kern     => ("kern",     v -> string(round(Int64, v * 100))),
+    :spacing  => ("spc",      v -> string(round(Int64, v * 100))),
 )
 
 # One of `allowed` (or an alias) as a String, from a Symbol or String. Where
@@ -1204,7 +1203,7 @@ end
 """
     _text_with_run_prop(body, field, value, pfx) -> XML.Node
 
-Set one run property on a text body's paragraph default (`a:defRPr`), and remove
+Set one run property on each of a text body's paragraph defaults (`a:defRPr`), and remove
 that field from each run's `a:rPr` so the default is what renders.
 
 A run's `a:rPr` overrides the paragraph default field by field, so writing only
@@ -1215,24 +1214,34 @@ formatting alone. A setter that names no run is taken to mean the whole body.
 """
 function _text_with_run_prop(body::XML.Node, field::Symbol, value, pfx::Dict{String,String})
     skey = (NS_A, String(localname(body)))
-    body = rebuild_path(body,
-        [(NS_A, "p")      => "p",
+    set_default(b, p_step) = rebuild_path(b,
+        [p_step,
          (NS_A, "pPr")    => "pPr",
          (NS_A, "defRPr") => "defRPr"],
         rpr -> _rpr_with_prop(rpr, field, value, pfx);
         prefixes = pfx,
         parent_key = skey)
+    # Every paragraph's default, since the runs of every paragraph lose the field below.
+    # Paragraphs off each rebuilt path are shared, so each is still found by identity.
+    paras = [p for p in XML.children(body) if XML.nodetype(p) == XML.Element && localname(p) == "p"]
+    if isempty(paras)
+        body = set_default(body, (NS_A, "p") => "p")
+    else
+        for para in paras
+            body = set_default(body, (NS_A, "p") => ("p", n -> n === para))
+        end
+    end
     return _clear_run_prop(body, field, pfx)
 end
 
 # Remove `field` from every a:r/a:rPr and a:endParaRPr in the body, so the
 # paragraph default governs it. Runs with no a:rPr are left alone.
 function _clear_run_prop(body::XML.Node, field::Symbol, pfx::Dict{String,String})
-    isnothing(body.children) && return body
-    kids = map(body.children) do p
+    isempty(XML.children(body)) && return body
+    kids = map(XML.children(body)) do p
         localname(p) != "p" && return p
-        isnothing(p.children) && return p
-        _with_children(p, map(p.children) do n
+        isempty(XML.children(p)) && return p
+        _with_children(p, map(XML.children(p)) do n
             tag = localname(n)
             if tag in ("r", "br", "fld")
                 rpr = first_element_with_tag(n, "rPr")
@@ -1290,8 +1299,9 @@ function _para_props_node(pp::DrawingParaProps, pfx::Dict{String,String})
                      ("spcAft", pp.spaceafter))
         isnothing(v) && continue
         kind, amount = v
-        inner = kind === :pct ? _el(pfx, "spcPct"; val = string(round(Int, amount * 1000))) :
-                                _el(pfx, "spcPts"; val = string(round(Int, amount * 100)))
+        inner = kind === :pct ? _el(pfx, "spcPct"; val = string(round(Int64, amount * 1000))) :
+                kind === :pts ? _el(pfx, "spcPts"; val = string(round(Int64, amount * 100))) :
+                throw(XLSXError("Paragraph spacing must be `(:pct, percent)` or `(:pts, points)`, got `$(repr(v))`."))
         node = insert_child(node, key, XML.Element(prefixed_tag(pfx[NS_A], tag), inner))
     end
     isnothing(pp.defprops) ||
@@ -1308,7 +1318,7 @@ to `a:normAutofit` alone.
 """
 function _body_props_node(bp::DrawingBodyProps, pfx::Dict{String,String})
     node = _el(pfx, "bodyPr")
-    isnothing(bp.rotation) || (node = with_attribute(node, "rot", string(round(Int, bp.rotation * 60000))))
+    isnothing(bp.rotation) || (node = with_attribute(node, "rot", string(round(Int64, bp.rotation * 60000))))
     for (name, v) in (("vert", bp.vertical), ("wrap", bp.wrap), ("anchor", bp.anchor),
                       ("vertOverflow", bp.vertoverflow), ("horzOverflow", bp.horzoverflow))
         isnothing(v) || (node = with_attribute(node, name, v))
@@ -1329,10 +1339,10 @@ function _body_props_node(bp::DrawingBodyProps, pfx::Dict{String,String})
     elseif bp.autofit === :normal
         na = _el(pfx, "normAutofit")
         isnothing(bp.fontscale) ||
-            (na = with_attribute(na, "fontScale", string(round(Int, bp.fontscale * 100000))))
+            (na = with_attribute(na, "fontScale", string(round(Int64, bp.fontscale * 100000))))
         isnothing(bp.linespacereduction) ||
             (na = with_attribute(na, "lnSpcReduction",
-                                 string(round(Int, bp.linespacereduction * 100000))))
+                                 string(round(Int64, bp.linespacereduction * 100000))))
         node = insert_child(node, (NS_A, "bodyPr"), na)
     end
     return node

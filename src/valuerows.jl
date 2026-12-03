@@ -70,12 +70,15 @@ struct ValueRow <: AbstractSheetRow
     has_cells::Bool            # any `<c>` at all, in any column (`!isempty` of a `SheetRow`)
 end
 
+# The concrete type `Ref{Any}(x)` makes, named without Base's internal `RefValue`.
+const _AnyRef = typeof(Ref{Any}(nothing))
+
 struct ValueRowIterator <: SheetRowIterator
     ws::Worksheet
     xml::String                          # the worksheet's whole XML
     cols::Union{Nothing,UnitRange{Int}}  # columns to decode; `nothing` = every column
     sst_pfx::String
-    last_state::Base.RefValue{Any}       # the state of the latest `iterate`, for `_check_rows_ascending!`
+    last_state::_AnyRef                  # the state of the latest `iterate`, for `_check_rows_ascending!`
     scan::Bool                           # read with the byte scanner (src/valuescan.jl), not a cursor
 end
 

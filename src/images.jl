@@ -364,9 +364,9 @@ function ensure_drawing_element!(xf::XLSXFile, sheet_doc::XML.Node, sheet_path::
     pfx = get_prefix(sheet_path, xf)
     el  = XML.Element(prefixed_tag(pfx, "drawing"))
     el["r:id"] = rid
-    kids = sheet_root.children
+    kids = XML.children(sheet_root)
     j = findfirst(k -> XML.nodetype(k) == XML.Element && localname(k) in _AFTER_DRAWING, kids)
-    isnothing(j) ? push!(sheet_root, el) : insert!(kids, j, el)
+    isnothing(j) ? push!(sheet_root, el) : _insert_child!(sheet_root, j, el)
     return nothing
 end
 
@@ -659,11 +659,11 @@ function _drop_drawing_rel!(xf::XLSXFile, drawing_path::String, rid::AbstractStr
     _refers_to_rel(xml_root_element(get_xml_data(xf, drawing_path)), rid) && return nothing
     rels_path = _sheet_rels_path(drawing_path)
     haskey(xf.data, rels_path) || return nothing
-    kids = XML.children(xml_root_element(get_xml_data(xf, rels_path)))
-    i = findfirst(n -> XML.nodetype(n) == XML.Element && get_attr(n, "Id") == rid, kids)
+    root = xml_root_element(get_xml_data(xf, rels_path))
+    i = findfirst(n -> XML.nodetype(n) == XML.Element && get_attr(n, "Id") == rid, XML.children(root))
     isnothing(i) && return nothing
-    rel = kids[i]
-    deleteat!(kids, i)
+    rel = root[i]
+    _delete_child!(root, i)
     get_attr(rel, "TargetMode") == "External" && return nothing
     target = resolve_relative_target(first(_split_zip_path(drawing_path)), get_attr(rel, "Target"))
     if get_attr(rel, "Type") == REL_IMAGE
@@ -704,7 +704,7 @@ function _delete_drawing_objects!(xf::XLSXFile, sheet_path::String, drawing_path
     root = xml_root_element(get_xml_data(xf, drawing_path))
     gone = XML.Node[n for n in XML.children(root) if XML.nodetype(n) == XML.Element && pick(n)]
     isempty(gone) && return 0
-    filter!(n -> !any(g -> g === n, gone), XML.children(root))
+    _filter_children!(n -> !any(g -> g === n, gone), root)
     rids = unique(reduce(vcat, (_rel_ids(n) for n in gone); init = String[]))
     rels_path = _sheet_rels_path(drawing_path)
     rels = haskey(xf.data, rels_path) ?

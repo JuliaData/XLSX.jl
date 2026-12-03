@@ -70,12 +70,17 @@ const RESERVED = Set(["local", "global", "export", "let",
     "function", "if", "else", "try", "begin", "break", "catch",
     "return", "using", "baremodule", "macro", "finally",
     "module", "elseif", "end", "quote", "do"])
+# Whether `c` may start, or appear in, a Julia identifier. `Base.isidentifier` is the
+# public test, so `c` is tried as a one-character name, and after a letter.
+_is_id_start_char(c::Char) = Base.isidentifier(string(c))
+_is_id_char(c::Char) = Base.isidentifier(string('a', c))
+
 normalizename(name::Symbol) = name
 normalizename(name::AbstractString) = normalizename(String(name))   # e.g. a SubString label (#498)
 function normalizename(name::String)::Symbol
     uname = strip(Unicode.normalize(name))
-    id = Base.isidentifier(uname) ? uname : map(c->Base.is_id_char(c) ? c : '_', uname)
-    cleansed = string((isempty(id) || !Base.is_id_start_char(id[1]) || id in RESERVED) ? "_" : "", id)
+    id = Base.isidentifier(uname) ? uname : map(c -> _is_id_char(c) ? c : '_', uname)
+    cleansed = string((isempty(id) || !_is_id_start_char(id[1]) || id in RESERVED) ? "_" : "", id)
     return Symbol(replace(cleansed, r"(_)\1+"=>"_"))
 end
 
@@ -217,13 +222,13 @@ function _eachtablerow(
 
     index = Index(column_range, column_labels)
     isnothing(rows) && return TableRowIterator(sheet, index, first_data_row, stop_in_empty_row, stop_in_row_function, keep_empty_rows, ms)
-    return TableRowIterator(rows, index, first_data_row, stop_in_empty_row, stop_in_row_function, keep_empty_rows, ms, nothing)
+    return TableRowIterator(rows, index, first_data_row, stop_in_empty_row, stop_in_row_function, keep_empty_rows, ms)
 end
 
-function TableRowIterator(sheet::Worksheet, index::Index, first_data_row::Int, stop_in_empty_row::Bool=true, stop_in_row_function::Union{Nothing,Function}=nothing, keep_empty_rows::Bool=false, missing_strings::Set{String}=Set{String}(), resume::Union{Nothing,Tuple}=nothing)
+function TableRowIterator(sheet::Worksheet, index::Index, first_data_row::Int, stop_in_empty_row::Bool=true, stop_in_row_function::Union{Nothing,Function}=nothing, keep_empty_rows::Bool=false, missing_strings::Set{String}=Set{String}())
     cols = sheet_column_numbers(index)
     return TableRowIterator(_table_sheet_rows(sheet, minimum(cols):maximum(cols)), index, first_data_row, stop_in_empty_row,
-                            stop_in_row_function, keep_empty_rows, missing_strings, resume)
+                            stop_in_row_function, keep_empty_rows, missing_strings)
 end
 
 # The sheet rows a table read over `cols` iterates: the cache, or uncached, a stream
@@ -480,11 +485,7 @@ end
 # The state a table read starts from, or `nothing` if the sheet has no rows from
 # `first_data_row` on.
 function _table_start(itr::TableRowIterator)
-    next = if !isnothing(itr.resume)
-        itr.resume  # already-fetched (row, state) — skip the expensive restart
-    else
-        iterate(itr.itr)
-    end
+    next = iterate(itr.itr)
     while !isnothing(next) && row_number(next[1]) < itr.first_data_row
         next = iterate(itr.itr, next[2])
     end

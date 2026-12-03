@@ -320,7 +320,7 @@ function _update_col_defs!(f!::Function, ws::Worksheet, left::Integer, right::In
     if isnothing(j)
         k, l = get_idces(sheetdoc, "worksheet", "sheetData")
         i != k && throw(XLSXError("Unexpected worksheet structure: <cols> parent index does not match <worksheet> index."))
-        insert!(sheetdoc[k].children, l, XML.Element("$(pfx)cols"))
+        _insert_child!(sheetdoc[k], l, XML.Element("$(pfx)cols"))
         j = l
     end
 
@@ -559,7 +559,7 @@ function _update_outline_levels!(ws::Worksheet)
         pfx = get_prefix(ws)
         el = XML.Element((pfx == "" ? "" : pfx * ":") * "sheetFormatPr"; defaultRowHeight="15")
         idx = insert_index(root, "sheetFormatPr", WORKSHEET_ORDER) + 1
-        insert!(XML.children(root), idx, el)
+        _insert_child!(root, idx, el)
     end
     el = XML.children(root)[idx]
     atts = Dict{String,String}(something(XML.attributes(el), Dict{String,String}()))
@@ -571,7 +571,7 @@ function _update_outline_levels!(ws::Worksheet)
     for (k, v) in atts
         new_el[k] = v
     end
-    XML.children(root)[idx] = new_el
+    root[idx] = new_el
     update_worksheets_xml!(get_xlsxfile(ws))
     return nothing
 end

@@ -76,7 +76,7 @@ See also [`renamesheet!`](@ref), [`copysheet!`](@ref), [`deletesheet!`](@ref), [
 addsheet!(xl::XLSXFile, name::AbstractString="")::Worksheet = addsheet!(get_workbook(xl), name)::Worksheet
 function addsheet!(wb::Workbook, name::AbstractString=""; sheet_template_data::Vector{UInt8}=SHEET_TEMPLATE_XML_DATA)::Worksheet
     xml_str = String(copy(sheet_template_data))
-    stripped_xml, _ = splitNode(xml_str, "sheetData")
+    stripped_xml = splitNode(xml_str, "sheetData")
     xdoc = parse(stripped_xml, XML.Node)   # always parse immediately — write path
 
     new_cache = XLSX.WorksheetCache(
@@ -168,7 +168,7 @@ function copysheet!(ws::Worksheet, name::AbstractString="")::Worksheet
     update_worksheets_xml!(xl)
 
     ws.cache.is_full == true || throw(XLSXError("Cannot copy worksheet that does not have a full cache"))
-    name = name == "" ? ws.name * " (copy)" : name
+    name == "" && (name = _copy_name(wb, ws.name))
 
     new_ws = insertsheet!(wb, _copied_sheet_xml(ws), _copied_cache(ws), ws.sst_count, get_prefix(ws), name; dim)
     new_ws.unhandled_attributes = deepcopy(ws.unhandled_attributes)   # row styles, hidden rows, outline levels
@@ -189,12 +189,33 @@ function copysheet!(ws::Worksheet, name::AbstractString="")::Worksheet
     return new_ws
 end
 
+# The default name of a copy of sheet `name`: `name (copy)`, or `name (copy) 2` and so on
+# if that is taken, with `name` shortened as needed to keep within Excel's 31 characters.
+function _copy_name(wb::Workbook, name::AbstractString)::String
+    k = 1
+    while true
+        sfx  = k == 1 ? " (copy)" : " (copy) $k"
+        cand = first(name, 31 - length(sfx)) * sfx
+        any(n -> _same_sheetname(n, cand), sheetnames(wb)) || return cand
+        k += 1
+    end
+end
+
 # A copy of the sheet's XML for its copy. The original stays the only selected
-# sheet. References to parts the copy can't safely inherit are dropped: tables and
-# legacy-drawing-backed comments belong to exactly one sheet in OOXML, and
-# insertsheet! only wires up a "drawing" relationship for the new sheet, so any
-# r:id in these elements would dangle. Duplicating and renaming those parts (table
-# names must be workbook-unique, etc.) would be feature work of its own.
+# sheet. The copy starts with no relationships of its own, so every element that
+# points at one by r:id is dropped, or else its r:id would dangle or, worse, name
+# whichever relationship the copy is later given that id:
+#  - `drawing`: `_copy_sheet_drawing!` adds it again, linked to the copy's drawing;
+#  - `tableParts` and the legacy drawings behind comments: tables and comments belong
+#    to exactly one sheet in OOXML, and duplicating them (table names must be
+#    workbook-unique, etc.) would be feature work of its own;
+#  - the background `picture`, `oleObjects` and `controls`, for the same reason;
+#  - the r:id of `pageSetup`, which names the printer settings part; the page setup
+#    itself is kept.
+# Hyperlinks keep their r:ids, which `_copy_hyperlink_rels!` gives relationships.
+const _COPY_DROPPED_ELEMENTS = ("drawing", "tableParts", "legacyDrawing", "legacyDrawingHF",
+                                "picture", "oleObjects", "controls")
+
 function _copied_sheet_xml(ws::Worksheet)::XML.Node
     xdoc = copynode(get_worksheet_xml_document(ws))
     root = xml_root_element(xdoc)
@@ -204,9 +225,11 @@ function _copied_sheet_xml(ws::Worksheet)::XML.Node
             localname(v) == "sheetView" && haskey(v, "tabSelected") && (v["tabSelected"] = "0")
         end
     end
-    for tag in ("tableParts", "legacyDrawing", "legacyDrawingHF")
-        idx = findfirst(c -> localname(c) == tag, XML.children(root))
-        idx !== nothing && deleteat!(XML.children(root), idx)
+    kids = XML.children(root)
+    _filter_children!(c -> !(XML.nodetype(c) == XML.Element && localname(c) in _COPY_DROPPED_ELEMENTS), root)
+    i = findfirst(c -> XML.nodetype(c) == XML.Element && localname(c) == "pageSetup", kids)
+    if !isnothing(i)
+        kids[i] = _with_atts(kids[i], (k => nothing for (k, _) in _atts_vector(kids[i]) if endswith(k, ":id")))
     end
     return xdoc
 end
@@ -385,7 +408,7 @@ function _register_sheet!(wb::Workbook, xdoc::XML.Node, name::AbstractString;
     let root = xml_root_element(xdoc)
         # A copied sheet may already carry its uid under another prefix: replace that
         # one, as a second attribute in the same namespace would make the XML invalid.
-        anames = String[first(p) for p in something(root.attributes, Pair{String,String}[])]
+        anames = String[first(p) for p in _atts_vector(root)]
         i    = findfirst(k -> occursin(':', k) && !startswith(k, "xmlns:") && has_localname(k, "uid"), anames)
         key  = isnothing(i) ? nothing : anames[i]
         if isnothing(key)
@@ -437,16 +460,28 @@ function delete_part_and_orphans!(xf::XLSXFile, path::String)
 
     part_dir, part_file = rsplit(path, "/"; limit=2)
     part_rels = "$part_dir/_rels/$part_file.rels"
-    if haskey(xf.data, part_rels)
-        for node in elements_with_tag(xml_root_element(xf.data[part_rels]), "Relationship")
-            get_attr(node, "TargetMode") == "External" && continue  # e.g. hyperlinks — not a package part
-            target = resolve_relative_target(part_dir, get_attr(node, "Target"))
-            delete_part_and_orphans!(xf, target)
-        end
-        for store in (xf.files, xf.data)
-            haskey(store, part_rels) && delete!(store, part_rels)
-        end
+    haskey(xf.data, part_rels) && _delete_rels_and_orphans!(xf, part_dir, part_rels)
+    return nothing
+end
+
+# Delete the relationships part `rels_path` (of a part in `owner_dir`), then each part
+# it targeted that no other relationship still does. Some are shared: a pivot table's
+# cache definition belongs to the workbook too, and a slicer cache may serve several.
+function _delete_rels_and_orphans!(xf::XLSXFile, owner_dir::AbstractString, rels_path::AbstractString;
+                                   skip_type::Union{Nothing,String}=nothing)
+    targets = String[]
+    for node in elements_with_tag(xml_root_element(xf.data[rels_path]), "Relationship")
+        get_attr(node, "TargetMode") == "External" && continue  # e.g. hyperlinks — not a package part
+        get_attr(node, "Type") == skip_type && continue
+        push!(targets, resolve_relative_target(owner_dir, get_attr(node, "Target")))
     end
+    for store in (xf.files, xf.data)
+        haskey(store, rels_path) && delete!(store, rels_path)
+    end
+    for target in unique(targets)
+        _part_is_target(xf, target) || delete_part_and_orphans!(xf, target)
+    end
+    return nothing
 end
 
 add_override!(wb::Workbook, part::String, content::String) = add_override!(get_xlsxfile(wb), part, content)
@@ -467,7 +502,7 @@ function remove_override!(xf::XLSXFile, part::String)
     ctype_root = xml_root_element(xmlroot(xf, "[Content_Types].xml"))
     cont = XML.children(ctype_root)
     idx = findfirst(i -> haskey(cont[i], "PartName") && cont[i]["PartName"] == part, eachindex(cont))
-    idx !== nothing && deleteat!(cont, idx)
+    idx !== nothing && _delete_child!(ctype_root, idx)
     return nothing
 end
 
@@ -674,11 +709,7 @@ function _delete_sheet_parts!(xf::XLSXFile, name::AbstractString, sheet_path::Ab
     sheet_dir = first(_split_zip_path(sheet_path))
     sheet_rels = _sheet_rels_path(sheet_path)
     if haskey(xf.data, sheet_rels)
-        for node in elements_with_tag(xml_root_element(xf.data[sheet_rels]), "Relationship")
-            get_attr(node, "Type") == REL_DRAWING && continue
-            get_attr(node, "TargetMode") == "External" && continue
-            delete_part_and_orphans!(xf, resolve_relative_target(sheet_dir, get_attr(node, "Target")))
-        end
+        _delete_rels_and_orphans!(xf, sheet_dir, sheet_rels; skip_type = REL_DRAWING)
     end
     for store in (xf.files, xf.data)
         delete!(store, sheet_rels)
@@ -695,18 +726,11 @@ function _delete_sheet_drawing!(xf::XLSXFile, name::AbstractString, sheet_path::
     drawing_path === nothing && return nothing
     drawing_rels = _sheet_rels_path(drawing_path)
 
-    deleted_names = Set(img.media_name for img in _images_for_drawing(xf, drawing_path, name))
-    still_used    = Set(img.media_name for img in getImages(xf) if img.sheet != name)
-    for media_name in setdiff(deleted_names, still_used)
-        delete!(xf.binary_data, "xl/media/$media_name")
-    end
-
+    # The parts the drawing uses (charts, pictures' media), each unless another
+    # relationship still uses it: media may be shared with other drawings, or with
+    # pictures in cells.
     if haskey(xf.data, drawing_rels)
-        for n in elements_with_tag(xml_root_element(xf.data[drawing_rels]), "Relationship")
-            get_attr(n, "Type") == REL_IMAGE && continue
-            get_attr(n, "TargetMode") == "External" && continue
-            delete_part_and_orphans!(xf, resolve_relative_target("xl/drawings", get_attr(n, "Target")))
-        end
+        _delete_rels_and_orphans!(xf, first(_split_zip_path(drawing_path)), drawing_rels)
     end
     for path in (drawing_path, drawing_rels)
         delete!(xf.files, path)

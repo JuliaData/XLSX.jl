@@ -136,7 +136,7 @@ function _set_x14_iconset!(cfx, kw, thresholds, nicons)
             end
             if isempty(XML.children(cfx[1][i+1]))
                 old = cfx[1][i+1]
-                cfx[1][i+1] = XML.Node{String}(XML.Element, XML.tag(old), old.attributes, nothing, XML.Node{String}[c])
+                cfx[1][i+1] = _rebuilt(old; children = XML.Node{String}[c])
             else
                 cfx[1][i+1][1] = c
             end

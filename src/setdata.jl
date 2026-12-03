@@ -31,12 +31,27 @@ function setdata!(ws::Worksheet, cell::Cell)
     c = column_number(cell)
 
     _ensure_cache_row!(ws, r)
-    _setrowcell!(cache.cells[r], cell)
+    row = cache.cells[r]
+    cell.formula || _forget_replaced_formula!(ws, row, c)
+    _setrowcell!(row, cell)
     add_cell_to_worksheet_dimension!(ws, cell)
 
     nothing
 end
- 
+
+# A value is replacing whatever is in column `col` of `row`: if that is a formula cell,
+# drop its formula, or later edits (deleting a sheet it refers to, say) would rewrite
+# the value. A shared formula's master keeps its entry, which its other cells use.
+@inline function _forget_replaced_formula!(ws::Worksheet, row::RowCells, col::Integer)
+    (isempty(row) || column_number(@inbounds row[end]) < col) && return nothing   # appending
+    old = _rowcell(row, col)
+    (isnothing(old) || !old.formula) && return nothing
+    formulas = get_workbook(ws).formulas
+    key = SheetCellRef(ws.name, old.ref)
+    get(formulas, key, nothing) isa ReferencedFormula || delete!(formulas, key)
+    return nothing
+end
+
 # Issue #284
 # Whether `c` is a character `strip_illegal_chars` removes.
 @inline function _is_illegal_xml_char(c::Char, strip_discouraged::Bool)::Bool
@@ -246,28 +261,10 @@ function setdata!(ws::Worksheet, ref::AbstractString, value)
         else
             throw(XLSXError("`$ref` is not a valid cell or range reference."))
         end
-    elseif is_valid_cellname(ref)
-        return setdata!(ws, CellRef(ref), value)
-    elseif is_valid_sheet_cellname(ref)
-        return setdata!(ws, SheetCellRef(ref), value)
-    elseif is_valid_cellrange(ref)
-        return setdata!(ws, CellRange(ref), value)
-    elseif is_valid_column_range(ref)
-        return setdata!(ws, ColumnRange(ref), value)
-    elseif is_valid_row_range(ref)
-        return setdata!(ws, RowRange(ref), value)
-    elseif is_valid_non_contiguous_range(ref)
-        return setdata!(ws, NonContiguousRange(ws, ref), value)
-    elseif is_valid_sheet_cellrange(ref)
-        return setdata!(ws, SheetCellRange(ref), value)
-    elseif is_valid_sheet_column_range(ref)
-        return setdata!(ws, SheetColumnRange(ref), value)
-    elseif is_valid_sheet_row_range(ref)
-        return setdata!(ws, SheetRowRange(ref), value)
-    elseif is_valid_non_contiguous_cellrange(ref)
-        return setdata!(ws, NonContiguousRange(ws, ref), value)
     end
-    throw(XLSXError("`$ref` is not a valid cell or range reference."))
+    r = _parse_sheet_ref(ws, ref)
+    isnothing(r) && throw(XLSXError("`$ref` is not a valid cell or range reference."))
+    return setdata!(ws, r, value)
 end
 function setdata!(ws::Worksheet, rng::CellRange, value)
     for row in rng.start.row_number:rng.stop.row_number

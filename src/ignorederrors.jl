@@ -143,8 +143,8 @@ function _read_ignored_errors(ws::Worksheet)::Vector{Tuple{Vector{CellRange},Set
         localname(el) == "ignoredError" || continue
         rngs = CellRange[]
         for t in split(get(el, "sqref", ""))
-            is_valid_cellname(t) ? push!(rngs, CellRange(CellRef(t), CellRef(t))) :
-                is_valid_cellrange(t) && push!(rngs, CellRange(t))
+            a = _area(t)                     # whole columns and rows too
+            isnothing(a) || push!(rngs, a)
         end
         flags = Set{Symbol}(k for k in keys(IGNORABLE_ERRORS) if _xml_bool(Dict(_atts_vector(el)), String(k), false))
         isempty(rngs) || isempty(flags) || push!(out, (rngs, flags))

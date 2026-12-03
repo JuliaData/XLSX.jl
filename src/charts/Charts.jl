@@ -90,7 +90,7 @@ using ..XLSX:
     # XML helpers
     NS_A, NS_R, NS_XDR, _attr, _pct, child_text, child_val, elements_with_tag,
     first_element_with_tag, get_attr, get_prefixed_attr, has_localname, localname,
-    ns_prefixes, prefixed_tag, with_attribute, xml_root_element, truncate_len,
+    ns_prefixes, chart_ns_prefixes, _with_drawingml_ns, _atts_vector, _rebuilt, prefixed_tag, with_attribute, xml_root_element, truncate_len,
     # workbook, sheets and cells
     get_workbook, get_xlsxfile, get_xml_data, get_worksheet_internal_file,
     getsheet, hassheet, getdata, getRichTextString, is_chartsheet, isdate1904, date_to_excel_value, time_to_excel_value,
@@ -102,7 +102,7 @@ using ..XLSX:
     is_valid_column_range, is_valid_row_range,
     is_valid_sheet_cellname, is_valid_sheet_cellrange,
     is_valid_sheet_column_range, is_valid_sheet_row_range,
-    is_valid_fixed_sheet_cellname, is_valid_fixed_sheet_cellrange,
+    is_valid_fixed_sheet_cellname, is_valid_fixed_sheet_cellrange, _split_refs,
     is_valid_fixed_sheet_column_range, is_valid_fixed_sheet_row_range,
     # cell errors
     ERROR_STRING_TO_CODE, get_error_string,

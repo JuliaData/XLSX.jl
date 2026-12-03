@@ -72,7 +72,7 @@ getSeriesLabelTextProps(c::Chart, i::Integer) =
 # `c:scatterChart` it is a boolean show-markers flag, not this element. Only
 # call this with a series or data point.
 function _parse_marker(wb::Workbook, parent::Union{Nothing,XML.Node},
-                       sidx::Int, pidx::Union{Nothing,Int})
+                       sidx::Integer, pidx::Union{Nothing,Integer})   # c:idx is parsed as Int64
     m = first_element_with_tag(parent, "marker")
     isnothing(m) && return nothing
     return ChartMarker(sidx, pidx, _sym_val(m, "symbol"), _int_val(m, "size"),
@@ -374,15 +374,9 @@ Fill and border of the down bars (`c:downBars/c:spPr`), as
 getDownBarShapeProps(c::Chart, b::ChartUpDownBars) =
     parse_drawing_shape_props(_wb(c), first_element_with_tag(_node(c, b), "downBars"))
 
-function _set_series_shape(c::Chart, i::Integer, f)
-    root = chart_root(c)
-    pfx  = ns_prefixes(root)
-    steps, ser_key = _series_path(c, root, i)
-    new = rebuild_path(root, [steps...; (NS_A, "spPr") => "spPr"],
-                       sp -> f(sp, pfx);
-                       prefixes = pfx, parent_key = ser_key)
-    set_chart_root!(c, new)
-    return c
+_set_series_shape(c::Chart, i::Integer, f) = _edit_chart!(c) do root, pfx
+    steps, _ = _series_path(c, root, i)
+    [steps...; (NS_A, "spPr") => "spPr"], sp -> f(sp, pfx)
 end
 
 """
@@ -606,7 +600,8 @@ Set a `c:marker`'s `c:size`, in points. `ST_MarkerSize` allows 2 to 72.
 """
 function _marker_with_size(mk::XML.Node, size, pfx::Dict{String,String})
     size === :inherit && return remove_child(mk, "size")
-    n = round(Int, size)
+    # Checked before rounding, so that NaN or a huge size gets this error, not an InexactError.
+    n = 1.5 <= size < 72.5 ? round(Int64, size) : 0
     2 <= n <= 72 || throw(XLSXError(
         "A marker size of $size is outside the range DrawingML allows (2 to 72)."))
     return insert_child(mk, (NS_C, "marker"),
@@ -625,7 +620,7 @@ order among the series' other `c:dPt` elements.
 """
 function _set_marker(c::Chart, i::Integer, point::Union{Nothing,Integer}, f)
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     steps, ser_key = _series_path(c, root, i)
     marker_in(parent, key, g = f) = rebuild_path(parent, [(NS_C, "marker") => "marker"],
                                                  mk -> g(mk, pfx); prefixes = pfx, parent_key = key)
@@ -782,12 +777,8 @@ end
 # ── Group setters ─────────────────────────────────────────────────────────────
 
 function _group_path(c::Chart, root::XML.Node, g::ChartGroup)
+    el  = _group_node(c, root, g)      # the one group it names, or an error
     tag = String(g.kind)
-    els = [el for el in _plotarea_children(root)
-           if localname(el) == tag && _group_axids(el) == g.axids]
-    length(els) == 1 || throw(XLSXError(
-        "Chart `$(c.name)` has $(length(els)) `$tag` groups on axes $(g.axids); expected one."))
-    el  = only(els)
     key = (NS_C, tag)
     steps = [(NS_C, "chart")    => "chart",
              (NS_C, "plotArea") => "plotArea",
@@ -795,19 +786,11 @@ function _group_path(c::Chart, root::XML.Node, g::ChartGroup)
     return steps, key, el
 end
 
-function _set_group(c::Chart, g::ChartGroup, f)
-    root = chart_root(c)
-    pfx  = ns_prefixes(root)
+_set_group(c::Chart, g::ChartGroup, f) = _edit_chart!(c) do root, pfx
     steps, key, _ = _group_path(c, root, g)
-    new = rebuild_path(root, steps, el -> f(el, key, pfx); prefixes = pfx)
-    set_chart_root!(c, new)
-    return c
+    steps, el -> f(el, key, pfx)
 end
 
-function _group_node(c::Chart, g::ChartGroup)
-    _, _, el = _group_path(c, chart_root(c), g)
-    return el
-end
 
 """
     getGroupGapWidth(c::Chart, g::ChartGroup) -> Union{Nothing,Int}
@@ -817,7 +800,7 @@ width (0–500). `nothing` means not written; Excel then uses 150. Bar and
 bar-of-pie groups only.
 """
 function getGroupGapWidth(c::Chart, g::ChartGroup)
-    el = _group_node(c, g)
+    el = _group_node(c, chart_root(c), g)
     _require_kind(el, (:barChart, :bar3DChart, :ofPieChart), "gapWidth")
     return _int_val(el, "gapWidth")
 end
@@ -845,7 +828,7 @@ end
 `nothing` means not written. 2-D bar groups only.
 """
 function getGroupOverlap(c::Chart, g::ChartGroup)
-    el = _group_node(c, g)
+    el = _group_node(c, chart_root(c), g)
     _require_kind(el, (:barChart,), "overlap")
     return _int_val(el, "overlap")
 end

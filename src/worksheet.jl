@@ -310,28 +310,26 @@ function ref_chooser(f::Function, ws::Worksheet, ref::AbstractString)
         else
             throw(XLSXError("`$ref` is not a valid cell or range reference."))
         end
-    elseif is_valid_cellname(ref)
-        return f(ws, CellRef(ref))
-    elseif is_valid_sheet_cellname(ref)
-        return f(ws, SheetCellRef(ref))
-    elseif is_valid_cellrange(ref)
-        return f(ws, CellRange(ref))
-    elseif is_valid_column_range(ref)
-        return f(ws, ColumnRange(ref))
-    elseif is_valid_row_range(ref)
-        return f(ws, RowRange(ref))
-    elseif is_valid_non_contiguous_range(ref)
-        return f(ws, NonContiguousRange(ws, ref))
-    elseif is_valid_sheet_cellrange(ref)
-        return f(ws, SheetCellRange(ref))
-    elseif is_valid_sheet_column_range(ref)
-        return f(ws, SheetColumnRange(ref))
-    elseif is_valid_sheet_row_range(ref)
-        return f(ws, SheetRowRange(ref))
-    elseif is_valid_non_contiguous_range(ref)
-        return f(ws, NonContiguousRange(ws, ref))
     end
-    throw(XLSXError("`$ref` is not a valid cell or range reference."))
+    r = _parse_sheet_ref(ws, ref)
+    isnothing(r) && throw(XLSXError("`$ref` is not a valid cell or range reference."))
+    return f(ws, r)
+end
+
+# A reference given as text, on sheet `ws` unless it names its own: a cell, a range,
+# whole columns or rows, or a non-contiguous range. `nothing` for anything else. The
+# defined names are looked up first, by the callers.
+function _parse_sheet_ref(ws::Worksheet, ref::AbstractString)
+    is_valid_cellname(ref)            && return CellRef(ref)
+    is_valid_sheet_cellname(ref)      && return SheetCellRef(ref)
+    is_valid_cellrange(ref)           && return CellRange(ref)
+    is_valid_column_range(ref)        && return ColumnRange(ref)
+    is_valid_row_range(ref)           && return RowRange(ref)
+    is_valid_non_contiguous_range(ref) && return NonContiguousRange(ws, ref)
+    is_valid_sheet_cellrange(ref)     && return SheetCellRange(ref)
+    is_valid_sheet_column_range(ref)  && return SheetColumnRange(ref)
+    is_valid_sheet_row_range(ref)     && return SheetRowRange(ref)
+    return nothing
 end
 
 """

@@ -37,7 +37,6 @@ The iterator element is a SheetRow.
 =#
 
 @inline get_worksheet(itr::SheetRowIterator) = itr.sheet
-@inline row_number(state::SheetRowStreamIteratorState) = state.row
 
 # Opens a file for streaming.
 @inline function open_internal_file_stream(xf::XLSXFile, filename::String) :: XML.LazyNode
@@ -157,7 +156,9 @@ function Base.iterate(itr::SheetRowStreamIterator, state::SheetRowStreamIterator
     ws = get_worksheet(itr)
     wb = get_workbook(ws)
     c = state.cursor
-    empty!(state.rowcells)
+    # A new vector for each row, not the last one emptied: a caller may keep the
+    # rows (`collect(eachrow(ws))`), and each would then show the last row's cells.
+    state.rowcells = _newrow(length(state.rowcells))
 
     if !_next_row!(c)
         # A completed pass has seen every row: record the bounds if still unknown.
@@ -367,7 +368,7 @@ function _lazy_cache_fill!(ws::Worksheet)
         first_cache_fill!(ws, parse(raw, XML.LazyNode))
         # swap back to the stub made at open, or make one if there isn't one
         stripped = lock(() -> pop!(xf.sheet_stubs, target_file, nothing), xf.parts_lock)
-        isnothing(stripped) && ((stripped, _) = splitNode(raw, "sheetData"))
+        isnothing(stripped) && (stripped = splitNode(raw, "sheetData"))
         lock(() -> (xf.data[target_file] = stripped), xf.parts_lock)
         return nothing
     end
@@ -407,7 +408,7 @@ mutable struct _CacheFill
     load_formulas::Bool
     local_formulas::Dict{SheetCellRef,AbstractFormula}   # merged into the workbook's at the end
     unhandled_attributes::Dict{Int,Dict{String,String}}
-    track::Bool                  # derive the sheet's bounds: it records no dimension
+    track::Bool                  # derive the sheet's bounds (always: a recorded dimension may be wrong)
     bounds::NTuple{4,Int}        # row_min, row_max, col_min, col_max
     expected_cols::Int           # a size hint for each row's cells
     sst_total::Int
@@ -419,7 +420,7 @@ function _CacheFill(ws::Worksheet)
     expected_cols = isnothing(dim) ? 16 : column_number(dim.stop) - column_number(dim.start) + 1
     return _CacheFill(ws, WorksheetCache(ws), get_workbook(ws), get_sst_prefix(ws), get_xlsxfile(ws).load_formulas,
                       Dict{SheetCellRef,AbstractFormula}(), Dict{Int,Dict{String,String}}(),
-                      isnothing(dim), (typemax(Int), 0, typemax(Int), 0), expected_cols, 0, _PendingStrings())
+                      true, (typemax(Int), 0, typemax(Int), 0), expected_cols, 0, _PendingStrings())
 end
 
 # A row's attributes the cache reads itself; the others are kept as the file has them
@@ -442,8 +443,9 @@ function _push_filled_row!(fill::_CacheFill, row_num::Int, row_ht::Union{Nothing
     fill.track || return nothing
     row_min, row_max, col_min, col_max = fill.bounds
     row_min = min(row_min, row_num); row_max = max(row_max, row_num)
-    for col in _rowcolumns(rowcells)
-        col_min = min(col_min, col); col_max = max(col_max, col)
+    if !isempty(rowcells)        # in column order: its first and last cells bound it
+        col_min = min(col_min, column_number(first(rowcells)))
+        col_max = max(col_max, column_number(last(rowcells)))
     end
     fill.bounds = (row_min, row_max, col_min, col_max)
     return nothing
@@ -539,8 +541,18 @@ end
 function _finish_cache_fill!(fill::_CacheFill)
     ws, wb, local_formulas = fill.ws, fill.wb, fill.local_formulas
     row_min, row_max, col_min, col_max = fill.bounds
-    if fill.track && col_max > 0 && isnothing(ws.dimension)
-        set_dimension!(ws, CellRange(CellRef(row_min, col_min), CellRef(row_max, col_max)))
+    if fill.track && col_max > 0
+        # The cells' bounds, or the recorded dimension widened to them: a writer may
+        # record one too small (`ref="A1"`), which would cut `getdata(ws)` short.
+        dim = ws.dimension
+        if isnothing(dim)
+            set_dimension!(ws, CellRange(CellRef(row_min, col_min), CellRef(row_max, col_max)))
+        elseif row_min < row_number(dim.start) || row_max > row_number(dim.stop) ||
+               col_min < column_number(dim.start) || col_max > column_number(dim.stop)
+            set_dimension!(ws, CellRange(
+                CellRef(min(row_min, row_number(dim.start)), min(col_min, column_number(dim.start))),
+                CellRef(max(row_max, row_number(dim.stop)), max(col_max, column_number(dim.stop)))))
+        end
     end
 
     ws.sst_count = fill.sst_total

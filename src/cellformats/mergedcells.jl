@@ -254,7 +254,7 @@ function mergeCells(ws::Worksheet, cr::CellRange)
     if isnothing(j) # There are no existing merged cells. Insert a block where the schema puts it.
         root = sheetdoc[i]
         l = insert_index(root, "mergeCells", WORKSHEET_ORDER)
-        insert!(root.children, l + 1, XML.Element("$(pfx)mergeCells"))
+        _insert_child!(root, l + 1, XML.Element("$(pfx)mergeCells"))
         j = l + 1
         count = 0
     else # There are already some existing merged cells
@@ -390,9 +390,9 @@ function _remove_merged_cells(ws::Worksheet, cr::Union{CellRange,Nothing})::Int
 
     if length(drop) == nrefs
         # An empty <mergeCells count="0"/> is not schema-valid, so drop the whole block.
-        deleteat!(sheetdoc[i].children, j)
+        _delete_child!(sheetdoc[i], j)
     else
-        deleteat!(kids, drop)
+        _delete_child!(block, drop)
         block["count"] = nrefs - length(drop)
     end
 

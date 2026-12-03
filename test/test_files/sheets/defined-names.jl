@@ -851,3 +851,17 @@ end
         @test XLSX.quoteit("Sheet1") == "Sheet1"
     end
 end
+
+@testset "a ! in a defined name's sheet" begin
+    v = XLSX.parse_defined_name_value("'a!b'!\$A\$1:\$B\$2")
+    @test v[1] isa XLSX.SheetCellRange && v[1].sheet == "a!b" && v[2]
+end
+
+@testset "a name on a sheet with an apostrophe" begin
+    xf = XLSX.newxlsx()
+    o = XLSX.addsheet!(xf, "O'Brien")
+    o["A1"] = 1
+    XLSX.addDefinedName(xf, "nm", "'O''Brien'!A1")
+    XLSX.setFont(xf[1], "nm"; bold = true)
+    @test haskey(XLSX.getFont(o, "A1").font, "b")
+end

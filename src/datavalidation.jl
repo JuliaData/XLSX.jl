@@ -245,20 +245,20 @@ function deleteDataValidation(ws::Worksheet, rng::CfRange)::Int
             XML.nodetype(d) == XML.Element && localname(d) == "dataValidation" || continue
             sq = _dv_sqref(d)
             (isnothing(sq) || !_dv_within(_dv_range(ws, sq), rng)) && continue
-            deleteat!(kids, i)
+            _delete_child!(block, i)
             n += 1
         end
         left = length(elements_with_tag(block, "dataValidation"))
         if left > 0
             block["count"] = string(left)
         else
-            filter!(c -> c !== block, XML.children(parent))
+            _filter_children!(c -> c !== block, parent)
             # An x14 block sits in its own `<ext>`, which is dropped with it, and
             # `<extLst>` with that if nothing is left in it.
             if localname(parent) == "ext"
                 ext_lst = first_element_with_tag(root, "extLst")
-                isempty(xml_elements(parent)) && filter!(c -> c !== parent, XML.children(ext_lst))
-                isempty(xml_elements(ext_lst)) && filter!(c -> c !== ext_lst, XML.children(root))
+                isempty(xml_elements(parent)) && _filter_children!(c -> c !== parent, ext_lst)
+                isempty(xml_elements(ext_lst)) && _filter_children!(c -> c !== ext_lst, root)
             end
         end
     end
@@ -353,7 +353,7 @@ end
 
 _dv_formula_text(::Worksheet, ::Nothing, ::String) = nothing
 _dv_formula_text(::Worksheet, ::Bool, k::String) = throw(XLSXError("`$k` can't be a Bool."))
-_dv_formula_text(::Worksheet, v::Real, ::String) = string(isinteger(v) ? Int(v) : float(v))
+_dv_formula_text(::Worksheet, v::Real, ::String) = string(isinteger(v) && abs(v) < 1e15 ? Int64(v) : float(v))
 _dv_formula_text(ws::Worksheet, v::Dates.Date, ::String) = string(date_to_excel_value(v, isdate1904(ws)))
 _dv_formula_text(ws::Worksheet, v::Dates.DateTime, ::String) = string(datetime_to_excel_value(v, isdate1904(ws)))
 _dv_formula_text(::Worksheet, v::Dates.Time, ::String) = string(time_to_excel_value(v))
@@ -382,7 +382,7 @@ function _ensure_dv_block!(root::XML.Node)::XML.Node
     block = first_element_with_tag(root, "dataValidations")
     isnothing(block) || return block
     block = XML.Element(prefixed_tag(_root_prefix(root), "dataValidations"))
-    insert!(XML.children(root), insert_index(root, "dataValidations", WORKSHEET_ORDER) + 1, block)
+    _insert_child!(root, insert_index(root, "dataValidations", WORKSHEET_ORDER) + 1, block)
     return block
 end
 
@@ -405,26 +405,18 @@ function _dv_formula(d::XML.Node, tag::String)::Union{Nothing,String}
 end
 
 # Areas of an `sqref`, which Excel may write as whole columns or rows (`B:B`, `3:5`).
-function _dv_range(ws::Worksheet, sqref::AbstractString)::CfRange
+# `what` names the owner of the `sqref` in the error for one that isn't a range.
+function _sqref_range(ws::Worksheet, sqref::AbstractString, what::AbstractString)::CfRange
     areas = Union{CellRef,CellRange}[]
     for p in split(strip(sqref))
-        if is_valid_cellname(p)
-            push!(areas, CellRef(p))
-        elseif is_valid_cellrange(p)
-            push!(areas, CellRange(p))
-        elseif is_valid_column_range(p)
-            c = ColumnRange(p)
-            push!(areas, CellRange(CellRef(1, c.start), CellRef(EXCEL_MAX_ROWS, c.stop)))
-        elseif is_valid_row_range(p)
-            r = RowRange(p)
-            push!(areas, CellRange(CellRef(r.start, 1), CellRef(r.stop, EXCEL_MAX_COLS)))
-        else
-            throw(XLSXError("Malformed worksheet `$(ws.name)`: a data validation applies to `$sqref`."))
-        end
+        a = _area(p)
+        isnothing(a) && throw(XLSXError("Malformed worksheet `$(ws.name)`: $what applies to `$sqref`."))
+        push!(areas, is_valid_cellname(p) ? a.start : a)   # a single cell kept as one
     end
     length(areas) == 1 && return _dv_area(only(areas))
     return NonContiguousRange(ws.name, areas)
 end
+_dv_range(ws::Worksheet, sqref::AbstractString) = _sqref_range(ws, sqref, "a data validation")
 
 _dv_flag(d::XML.Node, k::String) = get_attr(d, k) in ("1", "true")
 _dv_text(d::XML.Node, k::String) = (v = get_attr(d, k); isempty(v) ? nothing : v)

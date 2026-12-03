@@ -3997,3 +3997,12 @@ end
     @test XLSX.getFormula(s, "B4") == "=SUBTOTAL(109,Sheet1!\$B\$2:\$B\$3)"
     SAVE_FILES && save_outfile(f)
 end
+
+@testset "deletetable! rewrites column refs" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    s["A1"] = ["Name" "Amount"; "a" 1; "b" 2; "c" 3]
+    XLSX.addtable!(s, "A1:B4"; name = "Sales")
+    XLSX.setFormula(s, "E1", "=SUM(Sales[Amount])+SUM(MySales[Amount])")
+    XLSX.deletetable!(s, "Sales")
+    @test XLSX.getFormula(s, "E1") == "=SUM(Sheet1!\$B\$2:\$B\$4)+SUM(MySales[Amount])"
+end

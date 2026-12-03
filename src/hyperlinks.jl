@@ -217,8 +217,7 @@ end
 
 # A cell (`"B2"`) or a range of cells (`"A1:C3"`), as a range.
 function _hyperlink_ref(ref::AbstractString)::CellRange
-    is_valid_cellname(ref) && return CellRange(CellRef(ref), CellRef(ref))
-    is_valid_cellrange(ref) && return CellRange(ref)
+    (is_valid_cellname(ref) || is_valid_cellrange(ref)) && return _range_of(ref)
     throw(XLSXError("Invalid cell or range reference: `$ref`."))
 end
 
@@ -259,7 +258,7 @@ function _ensure_hyperlinks_element!(sheet_root::XML.Node)::XML.Node
     block = first_element_with_tag(sheet_root, "hyperlinks")
     isnothing(block) || return block
     block = XML.Element(prefixed_tag(_root_prefix(sheet_root), "hyperlinks"))
-    insert!(XML.children(sheet_root), insert_index(sheet_root, "hyperlinks", WORKSHEET_ORDER) + 1, block)
+    _insert_child!(sheet_root, insert_index(sheet_root, "hyperlinks", WORKSHEET_ORDER) + 1, block)
     return block
 end
 
@@ -273,7 +272,7 @@ function _delete_hyperlink_node!(xf::XLSXFile, sheet_path::String, ref::String):
     i = findfirst(n -> XML.nodetype(n) == XML.Element && localname(n) == "hyperlink" && get_attr(n, "ref") == ref, kids)
     isnothing(i) && return false
     rid = get_prefixed_attr(kids[i], "id")
-    deleteat!(kids, i)
+    _delete_child!(block, i)
     if !isnothing(rid)
         still_used = any(n -> get_prefixed_attr(n, "id") == rid,
                          elements_with_tag(block, "hyperlink"))
@@ -289,9 +288,9 @@ end
 function _remove_sheet_rel!(xf::XLSXFile, sheet_path::String, rid::String)
     rels_path = _sheet_rels_path(sheet_path)
     haskey(xf.data, rels_path) || return nothing
-    kids = XML.children(xml_root_element(get_xml_data(xf, rels_path)))
-    i = findfirst(n -> XML.nodetype(n) == XML.Element && get_attr(n, "Id") == rid, kids)
-    isnothing(i) || deleteat!(kids, i)
+    root = xml_root_element(get_xml_data(xf, rels_path))
+    i = findfirst(n -> XML.nodetype(n) == XML.Element && get_attr(n, "Id") == rid, XML.children(root))
+    isnothing(i) || _delete_child!(root, i)
     return nothing
 end
 
@@ -328,7 +327,7 @@ function _copy_hyperlink_rels!(xf::XLSXFile, from_sheet::String, to_sheet::Strin
         isempty(ks) && continue
         url = _external_rel_target(xf, from_sheet, a[only(ks)])
         if isnothing(url)
-            deleteat!(kids, i)   # dangling in the original too: a link to nowhere isn't worth copying
+            _delete_child!(block, i)   # dangling in the original too: a link to nowhere isn't worth copying
         else
             _ensure_r_namespace!(sheet_root)
             n[only(ks)] = add_external_rel!(xf, to_sheet, url, REL_HYPERLINK)

@@ -791,3 +791,13 @@
         SAVE_FILES && save_outfile(xf)
     end
 end
+
+@testset "a one-cell shared formula" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    s["A1:A3"] = [1, 2, 3]
+    XLSX.setFormula(s, "B1:B2", "=A1")
+    m = XLSX.get_formula_from_cache(s, XLSX.CellRef("B1"))
+    m.ref = "B1"
+    XLSX.insertRows(s, 1)
+    @test XLSX.getFormula(s, "B2") == "=A2"
+end

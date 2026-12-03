@@ -35,8 +35,18 @@ function deleteChart(c::AbstractChart)
     drawing_path = _drawing_path_for_sheet(xf, sheet_path)
     isnothing(drawing_path) && throw(XLSXError("Chart `$(c.name)` is no longer on sheet `$(c.sheet)`."))
 
-    # The chart's frame: the drawing's top-level anchor that refers to it.
-    n = XLSX._delete_drawing_objects!(xf, sheet_path, drawing_path, a -> XLSX._refers_to_rel(a, c.rId))
+    # The chart's frame: the drawing's top-level anchor that refers to it. A chart in a
+    # group of shapes shares its anchor with the others, which would all go with it.
+    grouped = false
+    function is_frame(a)
+        XLSX._refers_to_rel(a, c.rId) || return false
+        in_group = any(s -> has_localname(s, "grpSp") && XLSX._refers_to_rel(s, c.rId), effective_shapes(a))
+        grouped |= in_group
+        return !in_group
+    end
+    n = XLSX._delete_drawing_objects!(xf, sheet_path, drawing_path, is_frame)
+    grouped && n == 0 && throw(XLSXError(
+        "Chart `$(c.name)` is grouped with other shapes, and can't be deleted on its own. Ungroup it in Excel first."))
     n == 0 && throw(XLSXError("Chart `$(c.name)` is no longer on sheet `$(c.sheet)`."))
     return nothing
 end

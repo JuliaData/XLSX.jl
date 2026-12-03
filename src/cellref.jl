@@ -12,20 +12,21 @@ function CellRef(n::AbstractString)
     col_end == 0 && throw(XLSXError("$n is not a valid CellRef."))
     
     # decode column number inline (no SubString, no decode_column_number call)
-    col = 0
+    col = Int64(0)
     for j in 1:col_end
         col = col * 26 + (codeunit(n, j) - UInt8('A') + 1)
     end
     
     # parse row number inline (no SubString, no parse() call)
-    row = 0
+    row = Int64(0)
     while i <= len
         c = codeunit(n, i)
         (c < UInt8('0') || c > UInt8('9')) && throw(XLSXError("$n is not a valid CellRef."))
         row = row * 10 + (c - UInt8('0'))
+        row > typemax(Int32) && throw(XLSXError("$n is not a valid CellRef."))   # not wrapped round on 32-bit
         i += 1
     end
-    row == 0 && throw(XLSXError("$n is not a valid CellRef."))
+    (row == 0 || col > typemax(Int32)) && throw(XLSXError("$n is not a valid CellRef."))
 
     return CellRef(Int32(row), Int32(col))
 end
@@ -36,7 +37,8 @@ end
 @inline column_number(p::CellPosition) = p.column
 @inline CellRef(p::CellPosition) = CellRef(row_number(p), column_number(p))
 
-# Converts column name to a column number. See also XLSX.encode_column_number.
+# Converts column name to a column number, in either case as Excel reads formulas
+# (`a1` is `A1`). See also XLSX.encode_column_number.
 function decode_column_number(column_name::AbstractString) :: Int
     local result::Int = 0
 
@@ -45,7 +47,7 @@ function decode_column_number(column_name::AbstractString) :: Int
 
     iteration = 1
     for i in num_characters:-1:1
-        column_char_as_int = Int(column_name[i])
+        column_char_as_int = Int(uppercase(column_name[i]))
         result += (26^(iteration-1)) * (column_char_as_int - 64) # From A to Z we have 26 values. 'A' Char is ASCII 65.
         iteration += 1
     end
@@ -524,7 +526,7 @@ end
 
 function Base.length(rng::CellRange)
     (r, c) = size(rng)
-    return r * c
+    return Int64(r) * c    # a whole sheet's cells are past Int32
 end
 
 #
@@ -768,13 +770,30 @@ is_valid_fixed_sheet_row_range(s::AbstractString)    = occursin(RGX_FIXED_SHEET_
 
 is_valid_non_contiguous_range(v::AbstractString) :: Bool = is_valid_non_contiguous_cellrange(v) || is_valid_non_contiguous_sheetcellrange(v)
 
+# The comma-separated parts of `v`, a comma in a quoted sheet name ('Q1, Q2'!A1) being
+# part of the name.
+function _split_refs(v::AbstractString)::Vector{String}
+    parts = String[]
+    s = String(v)
+    quoted = false
+    from = firstindex(s)
+    for i in eachindex(s)
+        c = s[i]
+        if c == '''
+            quoted = !quoted        # a doubled quote in a name toggles twice
+        elseif c == ',' && !quoted
+            push!(parts, s[from:prevind(s, i)])
+            from = nextind(s, i)
+        end
+    end
+    push!(parts, s[from:end])
+    return parts
+end
+
 function is_valid_non_contiguous_sheetcellrange(v::AbstractString) :: Bool
 
-    if !occursin(",", string(v)) # Non-contiguous ranges are comma separated `SheetCellRef-like` or `SheetCellRange-like` strings
-        return false
-    end
-
-    ranges = split(v, ",")
+    ranges = _split_refs(v)   # Non-contiguous ranges are comma separated `SheetCellRef-like` or `SheetCellRange-like` strings
+    length(ranges) > 1 || return false
     for r in ranges
         if !is_valid_sheet_cellname(r) && !is_valid_sheet_cellrange(r) && !is_valid_fixed_sheet_cellname(r) && !is_valid_fixed_sheet_cellrange(r)
             return false
@@ -808,12 +827,12 @@ function is_valid_non_contiguous_cellrange(v::AbstractString) :: Bool
     return true
 end
 
-NonContiguousRange(s::Worksheet, v::AbstractString)::NonContiguousRange = nCR(s.name, string.(split(v, ",")))
+NonContiguousRange(s::Worksheet, v::AbstractString)::NonContiguousRange = nCR(s.name, _split_refs(v))
 function NonContiguousRange(v::AbstractString)::NonContiguousRange
 
     !is_valid_non_contiguous_sheetcellrange(v) && throw(XLSXError("$v is not a valid non-contiguous sheetcell range."))
     
-    ranges = string.(split(v, ","))
+    ranges = _split_refs(v)
     firstsheet = parse_sheetname_from_sheetcell_name(ranges[1])
     if !all(parse_sheetname_from_sheetcell_name(r) == firstsheet for r in ranges)
         throw(XLSXError("All `CellRef`s and `CellRange`s should have the same sheet name."))
@@ -916,4 +935,26 @@ function _compress(cells::AbstractVector{CellRef})::Vector{NCArea}
         i = j + 1
     end
     return areas
+end
+# A range given as `A1:B2`, or as the single cell `A1`, as a formula's `ref` may be
+# written (a shared formula over one cell).
+_range_of(ref::AbstractString)::CellRange =
+    is_valid_cellname(ref) ? (c = CellRef(ref); CellRange(c, c)) : CellRange(ref)
+
+# A cell (`A1`), range (`A1:B2`), whole columns (`B:D`) or whole rows (`3:5`), as the
+# cells it covers, columns and rows reaching across the whole sheet. `nothing` for
+# anything else. The one parser of an area for the range forms that allow all four
+# (an `sqref`, `clearConditionalFormats`' ranges).
+function _area(p::AbstractString)::Union{Nothing,CellRange}
+    is_valid_cellname(p)  && return _range_of(p)
+    is_valid_cellrange(p) && return CellRange(p)
+    if is_valid_column_range(p)
+        c = ColumnRange(p)
+        return CellRange(CellRef(1, c.start), CellRef(EXCEL_MAX_ROWS, c.stop))
+    end
+    if is_valid_row_range(p)
+        r = RowRange(p)
+        return CellRange(CellRef(r.start, 1), CellRef(r.stop, EXCEL_MAX_COLS))
+    end
+    return nothing
 end

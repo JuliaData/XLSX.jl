@@ -123,7 +123,7 @@ function _add_sp!(ws::Worksheet, ref, kind::Union{Nothing,Symbol}, text::Abstrac
 
     c0, r0 = Int(rng.start.column_number), Int(rng.start.row_number)
     c1, r1 = Int(rng.stop.column_number), Int(rng.stop.row_number)
-    emu(twips) = twips * 635
+    emu(twips) = Int64(twips) * 635          # past Int32 far down or across the sheet
     x, y = emu(_cols_to_twips(ws, c0 - 1)), emu(_rows_to_twips(ws, r0 - 1))
     cx, cy = emu(_cols_to_twips(ws, c1)) - x, emu(_rows_to_twips(ws, r1)) - y
     sppr_kids = XML.Node[XML.Element("a:xfrm", XML.Element("a:off"; x=string(x), y=string(y)),
@@ -182,7 +182,7 @@ function _sp_line_node(color, width, dash, textbox::Bool)
             throw(XLSXError("Invalid `lineDash` `$(repr(dash))`. Must be one of $(join((":$d" for d in Charts.DASH_VALUES), ", "))."))
         push!(kids, XML.Element("a:prstDash"; val=String(dash)))
     end
-    return XML.Element("a:ln", kids...; w=string(round(Int, w * 12700)), cmpd="sng")
+    return XML.Element("a:ln", kids...; w=string(round(Int64, w * 12700)), cmpd="sng")
 end
 
 # Excel's style: a text box refers to nothing in the theme, a shape takes the first accent colour.

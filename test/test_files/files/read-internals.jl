@@ -270,7 +270,7 @@ end
                 target = XLSX.get_relationship_target_by_id("xl", wb, ws.relationship_id)
                 raw = xf.data[target]
                 @test raw isa String
-                expected = XLSX.splitNode(raw, "sheetData")[1]
+                expected = XLSX.splitNode(raw, "sheetData")
                 @test get(xf.sheet_stubs, target, nothing) == expected
                 XLSX.eachrow(ws)
                 @test xf.data[target] == expected
@@ -823,4 +823,83 @@ end
         XLSX.writetable("one_sheet.xlsx", [[1, 2]], ["a"]; overwrite=true)
         @test_throws XLSX.XLSXError XLSX.readtable("one_sheet.xlsx", 5)
     end
+end
+
+@testset "a part that fails to parse" begin
+    src = ZipReader(read(joinpath(dirname(pathof(XLSX)), "data", "blank.xlsx")))
+    io = IOBuffer()
+    ZipWriter(io) do w
+        for n in zip_names(src)
+            zip_newfile(w, n)
+            write(w, n == "xl/theme/theme1.xml" ? "<a:theme" : zip_readentry(src, n))
+        end
+    end
+    bytes = take!(io)
+    err = try XLSX.readxlsx(IOBuffer(bytes)); nothing catch e; e end
+    @test err isa XLSX.XLSXError
+end
+
+@testset "streamed rows can be kept" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    s["A1"] = 1; s["A2"] = 2; s["A3"] = 3
+    XLSX.writexlsx("rows.xlsx", xf; overwrite=true)
+    XLSX.openxlsx("rows.xlsx"; enable_cache=false) do f
+        rows = collect(XLSX.eachrow(f[1]))
+        @test [XLSX.getdata(r, 1) for r in rows] == [1, 2, 3]
+    end
+end
+
+@testset "read-only strings need no source" begin
+    xf = XLSX.newxlsx(); xf[1]["A1"] = "hello"
+    io = IOBuffer(); XLSX.writexlsx(io, xf)
+    src = IOBuffer(take!(io); read=true, write=true)
+    r = XLSX.readxlsx(src)
+    truncate(src, 0)
+    @test r[1]["A1"] == "hello"
+end
+
+@testset "a dimension recorded too small" begin
+    function rezip(xf, part, f)
+        io = IOBuffer(); XLSX.writexlsx(io, xf)
+        src = ZipReader(take!(io))
+        out = IOBuffer()
+        ZipWriter(out) do w
+            for n in zip_names(src)
+                zip_newfile(w, n)
+                t = zip_readentry(src, n, String)
+                write(w, n == part ? f(t) : t)
+            end
+        end
+        return take!(out)
+    end
+    xf = XLSX.newxlsx(); s = xf[1]
+    s["A1"] = [1 2 3; 4 5 6; 7 8 9]
+    bytes = rezip(xf, "xl/worksheets/sheet1.xml", t -> replace(t, r"<dimension ref=\"[^\"]*\"/>" => "<dimension ref=\"A1\"/>"))
+    # Read-only, the recorded dimension is used until the cache is filled, which
+    # widens it to the cells.
+    r = XLSX.readxlsx(IOBuffer(bytes))[1]
+    foreach(identity, XLSX.eachrow(r))
+    @test size(XLSX.getdata(r)) == (3, 3)
+    w = XLSX.opentemplate(IOBuffer(bytes))[1]
+    @test size(XLSX.getdata(w)) == (3, 3)
+    @test XLSX.get_dimension(w) == XLSX.CellRange("A1:C3")
+end
+
+@testset "a cell metadata index out of range" begin
+    wb = XLSX.newxlsx().workbook
+    @test_throws XLSX.XLSXError XLSX.Cell(wb, XLSX.CellRef("A1"), "", "", "1", "70000", false)
+    @test XLSX.Cell(wb, XLSX.CellRef("A1"), "", "", "1", "1", false).meta == 1
+end
+
+@testset "encrypted file check" begin
+    @test !XLSX.is_encrypted_xlsx(IOBuffer(UInt8[0xd0, 0xcf, 0x11, 0xe0]))
+    # a version-4 compound file (4096-byte sectors) whose directory is in sector 1
+    b = zeros(UInt8, 3 * 4096)
+    b[0x1E+1:0x1E+2] = reinterpret(UInt8, [UInt16(12)])
+    b[0x30+1:0x30+4] = reinterpret(UInt8, [UInt32(1)])
+    name = transcode(UInt16, "EncryptionInfo")
+    off = 2 * 4096
+    b[off+1:off+2*length(name)] = reinterpret(UInt8, name)
+    b[off+65:off+66] = reinterpret(UInt8, [UInt16(2 * length(name) + 2)])
+    @test XLSX.is_encrypted_xlsx(IOBuffer(b))
 end

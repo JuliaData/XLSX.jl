@@ -86,6 +86,8 @@ function setCfCellIs(ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{
         nums  = filter(v -> v isa Real && !(v isa Bool), _cf_values(ws, rng))
         value = isempty(nums) ? nothing : string(sum(nums) / length(nums))
     end
+    isnothing(value) &&
+        throw(XLSXError("Give a `value` for a `cellIs` format: there is no average to default to, as the range holds no numbers."))
 
     cfx = _cf_rule_element(ws, pfx, "cellIs", dxid, kw)
     cfx["operator"] = operator

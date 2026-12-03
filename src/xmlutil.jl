@@ -105,7 +105,7 @@ writes `c` and `a`.
 """
 function ns_prefixes(root::XML.Node)
     out = Dict{String,String}()
-    for (k, v) in something(root.attributes, Pair{String,String}[])
+    for (k, v) in something(XML.attributes(root), Dict{String,String}())
         if k == "xmlns"
             out[v] = ""
         elseif startswith(k, "xmlns:")
@@ -113,6 +113,25 @@ function ns_prefixes(root::XML.Node)
         end
     end
     return out
+end
+
+# A chart part's prefixes, for building elements in it: `ns_prefixes`, and Excel's
+# `a` for DrawingML when the root doesn't declare it (a writer may declare it only on
+# the elements that use it). `_with_drawingml_ns` then declares it on the root.
+function chart_ns_prefixes(root::XML.Node)
+    out = ns_prefixes(root)
+    haskey(out, NS_A) || "a" in values(out) || (out[NS_A] = "a")
+    return out
+end
+
+# `root` with `xmlns:a` declared on it, if an element in it uses `a:` and it has no
+# such declaration (see `ns_prefixes`).
+function _with_drawingml_ns(root::XML.Node)::XML.Node
+    atts = something(XML.attributes(root), Dict{String,String}())
+    haskey(atts, "xmlns:a") && return root
+    uses(n) = XML.nodetype(n) == XML.Element && (startswith(XML.tag(n), "a:") || any(uses, XML.children(n)))
+    any(uses, XML.children(root)) || return root
+    return with_attribute(root, "xmlns:a", NS_A)
 end
 
 function child_val(node::Union{Nothing,XML.Node}, tag::AbstractString, default::Int)::Int
@@ -130,8 +149,9 @@ Return a node equal to `node` with attribute `name` set to `value`, replacing
 any existing value in place so attribute order is preserved. A `nothing` value
 removes the attribute.
 
-`XML.Node` is immutable and `XML.attributes` returns a wrapper with no
-`setindex!`, so this rebuilds rather than mutating — see [`insert_child`](@ref).
+An attribute can be set in place (`node[name] = value`) only on a node that already
+has attributes, and none can be removed in place, so this rebuilds the node instead;
+the original is left unchanged — see [`insert_child`](@ref).
 """
 function with_attribute(node::XML.Node, name::AbstractString, value)
     attrs = isnothing(node.attributes) ? Pair{String,String}[] : copy(node.attributes)
@@ -174,6 +194,20 @@ function unlink(node::XML.Node, att::Tuple{String,String}, pfx::String="")
     return new_node
 end
 
+# `node` with `pfx` (`"x:"`, or `""` for none) put on each element tag in it that has
+# no prefix: for elements built unprefixed and added to a part whose main namespace
+# has a prefix. Tags that have a prefix of their own (`x14:...`) are kept.
+function _with_prefix(node::XML.Node, pfx::AbstractString)::XML.Node
+    (isempty(pfx) || XML.nodetype(node) != XML.Element) && return node
+    tag  = XML.tag(node)
+    kids = XML.Node[_with_prefix(k, pfx) for k in something(XML.children(node), XML.Node[])]
+    el   = XML.Element(occursin(':', tag) ? tag : pfx * tag, kids...)
+    for (k, v) in something(XML.attributes(node), Dict{String,String}())
+        el[k] = v
+    end
+    return el
+end
+
 function keep_prefix(node, pfx)
     pfx && return XML.tag(node)
     return localname(node)
@@ -192,3 +226,106 @@ function get_idces(doc::XML.Node, t, b)
     j = find_child_index(XML.children(chn[i]), b)
     return i, j
 end
+
+# ── attribute editing ─────────────────────────────────────────────────────────
+# An attribute can be set in place (`node[k] = v`) only on an element that already
+# has attributes, and none can be removed in place. These build elements anew instead.
+
+# An element's attributes, in order, as a vector to change and build from.
+_atts_vector(n::XML.Node) = Pair{String,String}[String(k) => String(v) for (k, v) in something(XML.attributes(n), Dict{String,String}())]
+
+# `atts` with each change applied in place: a `nothing` value removes the attribute.
+function _merge_atts(atts::Vector{Pair{String,String}}, changes)
+    out = copy(atts)
+    for (k, v) in changes
+        i = findfirst(p -> first(p) == k, out)
+        if isnothing(v)
+            isnothing(i) || deleteat!(out, i)
+        else
+            isnothing(i) ? push!(out, k => v) : (out[i] = k => v)
+        end
+    end
+    return out
+end
+
+# An element with these attributes and children. An element made with no children
+# takes none.
+function _xml_element(tag::AbstractString, atts, kids=XML.Node[])
+    el = isempty(kids) ? XML.Element(tag) : XML.Element(tag, kids...)
+    for (k, v) in atts
+        el[k] = v
+    end
+    return el
+end
+
+# `node` rebuilt with `changes` (pairs; a `nothing` value removes the attribute) made
+# to its attributes, and its children kept.
+_with_atts(node::XML.Node, changes) =
+    _xml_element(XML.tag(node), _merge_atts(_atts_vector(node), changes), something(XML.children(node), XML.Node[]))
+
+"""
+    remove_attr!(node::XML.Node, key::String)
+
+Remove the attribute `key` from `node`, if present. No-op if `node` has no
+attributes at all, or doesn't have `key`.
+"""
+function remove_attr!(node::XML.Node, key::String)
+    attrs = XML.attributes(node)
+    isnothing(attrs) && return nothing
+    filter!(p -> first(p) != key, node.attributes)
+    return nothing
+end
+
+# ── in-place edits XML.jl has no public call for (yet) ────────────────────────
+# XML.jl documents `push!(parent, child)`, `parent[i] = child` and `node[key] = value`
+# (on a node that already has attributes), but no call to insert or delete a child at
+# a position, or to delete an attribute. Until it has (requested upstream), these
+# helpers make those edits on the node's own vectors, and are the only code in
+# XLSX.jl that does: when XML.jl gains the calls, only these bodies change.
+
+# Insert `child` among `node`'s children at position `i`.
+function _insert_child!(node::XML.Node, i::Integer, child::XML.Node)
+    insert!(XML.children(node), i, child)
+    return node
+end
+
+# Delete `node`'s child at position `i` (or the positions in `i`).
+function _delete_child!(node::XML.Node, i)
+    deleteat!(XML.children(node), i)
+    return node
+end
+
+# Keep only the children of `node` for which `f` is true.
+function _filter_children!(f, node::XML.Node)
+    kids = XML.children(node)
+    kids isa Vector && filter!(f, kids)
+    return node
+end
+
+# Replace `node`'s children at positions `r` with `new`.
+function _splice_children!(node::XML.Node, r, new)
+    splice!(XML.children(node), r, new)
+    return node
+end
+
+# Delete every child of `node`.
+function _empty_children!(node::XML.Node)
+    kids = XML.children(node)
+    kids isa Vector && empty!(kids)
+    return node
+end
+
+# ── building a node from vectors ──────────────────────────────────────────────
+# XML.jl's public way to build an element, `XML.Element(tag, kids...)` then `el[k] = v`
+# for each attribute, measured 4–14× slower than its `Node` constructor (Dec 2026), which
+# is not documented. Chart edits rebuild nodes, and each new cell format builds one, so
+# XLSX.jl uses the constructor, here only, until XML.jl has a public form (requested
+# upstream with the in-place edits above).
+
+# A new element with attributes `atts` and children `kids` (`nothing` for none).
+_element_node(tag::AbstractString, atts::Vector{Pair{String,String}}, kids) =
+    XML.Node{String}(XML.Element, String(tag), atts, nothing, kids)
+
+# `n` with its tag, attributes or children replaced; the rest shared with `n`.
+_rebuilt(n::XML.Node; tag = XML.tag(n), attributes = n.attributes, children = n.children) =
+    typeof(n)(XML.nodetype(n), tag, attributes, XML.value(n), children)

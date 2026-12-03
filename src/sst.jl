@@ -1,5 +1,5 @@
 
-SharedStringTable() = SharedStringTable(Vector{String}(), Dict{Int64, String}(), Dict{String, Int64}(), Dict{String, Int64}(), false)
+SharedStringTable() = SharedStringTable(Vector{String}(), Dict{Int64, String}(), Dict{String, Int64}(), Dict{String, Int64}(), nothing, false)
 
 @inline get_sst(wb::Workbook) = wb.sst
 @inline get_sst(xl::XLSXFile) = get_sst(get_workbook(xl))
@@ -300,7 +300,8 @@ function sst_load!(workbook::Workbook)
         return
     end
 
-    doc = open_internal_file_stream(xlsxfile, "xl/sharedStrings.xml")
+    doc = isnothing(sst.raw) ? open_internal_file_stream(xlsxfile, "xl/sharedStrings.xml") :
+                               parse(sst.raw, XML.LazyNode)
     empty!(sst.unformatted)
     empty!(sst.rich)
     empty!(sst.index)
@@ -329,6 +330,7 @@ function sst_load!(workbook::Workbook)
         push!(sst.unformatted, text)
     end
 
+    sst.raw = nothing   # the table holds it all now
     @atomic sst.is_loaded = true
 end
 
@@ -437,7 +439,7 @@ function richTextRunToXML!(io::IO, run::RichTextRun, pfx)
         props = IOBuffer()
 
         if (v = get(atts, :name, nothing)) !== nothing
-            write(props, "<$(pfx)rFont val=\"", v, "\"/>")
+            write(props, "<$(pfx)rFont val=\"", XML.escape(string(v); attribute = true), "\"/>")
         end
         if get(atts, :bold, false)  in (true, 1)
             write(props, "<$(pfx)b/>")
@@ -456,13 +458,13 @@ function richTextRunToXML!(io::IO, run::RichTextRun, pfx)
             write(props, "/>")
         end
         if (v = get(atts, :size, nothing)) !== nothing
-            write(props, "<$(pfx)sz val=\"", string(v), "\"/>") # size read as a float, output rounded to nearest half point.
+            write(props, "<$(pfx)sz val=\"", string(v), "\"/>")
         end
         if get(atts, :under, false)  in (true, 1)
             write(props, "<$(pfx)u/>")
         end
         if (v = get(atts, :vertAlign, nothing)) !== nothing
-            write(props, "<$(pfx)vertAlign val=\"", v, "\"/>")
+            write(props, "<$(pfx)vertAlign val=\"", XML.escape(string(v); attribute = true), "\"/>")
         end
 
         if position(props) > 0
@@ -799,7 +801,9 @@ function getRichTextString(wb::Workbook, xml_string::String)::Union{RichTextStri
         end
 
         isnothing(t_child) && continue
-        text = XML.is_simple(t_child) ? XML.simple_value(t_child) : XML.value(t_child[1])
+        # all of its text (an empty `<t/>` has none, and text may be split around entities)
+        text = XML.is_simple(t_child) ? XML.simple_value(t_child) :
+               join(something(XML.value(k), "") for k in XML.children(t_child) if XML.nodetype(k) in (XML.Text, XML.CData))
         isempty(text) && continue
 
         atts = if isnothing(rpr_child)
