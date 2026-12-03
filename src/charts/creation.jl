@@ -101,7 +101,7 @@ end
 const _DRAWING_NS = Dict("xdr" => NS_XDR, "a" => NS_A)
 
 function _in_drawing_prefixes(anchor::XML.Node, root::XML.Node)
-    pfx    = ns_prefixes(root)
+    pfx    = XLSX.ns_prefixes(root)   # as declared: what it lacks is declared below
     anchor = _in_prefixes(anchor, pfx; from = _DRAWING_NS)
     for (p, ns) in _DRAWING_NS
         haskey(pfx, ns) || (anchor = with_attribute(anchor, "xmlns:$p", ns))
@@ -129,7 +129,7 @@ function _chart_shell(template::AbstractString; title)
 
     doc = _rewrite(parse(template, XML.Node)) do e
         t = localname(e)
-        t in CHART_GROUP_TAGS && return _with_children(e, [k for k in e.children if !_is_el(k, "ser")])
+        t in CHART_GROUP_TAGS && return _with_children(e, [k for k in XML.children(e) if !_is_el(k, "ser")])
         t in ("axId", "crossAx") && return with_attribute(e, "val", newid(_attr(e, "val")))
         return e
     end
@@ -172,9 +172,9 @@ end
 function _title_from_template(t::XML.Node, paras::Vector{Vector{XML.Node}})
     txpr = first_element_with_tag(t, "txPr")
     p    = first_element_with_tag(txpr, "p")
-    keep = XML.Node[k for k in p.children if !_is_el(k, "endParaRPr")]
+    keep = XML.Node[k for k in XML.children(p) if !_is_el(k, "endParaRPr")]
     newp = [_with_children(p, vcat(keep, kids)) for kids in paras]
-    rich = XML.Element("c:rich", [n for k in txpr.children for n in (k === p ? newp : (k,))]...)
+    rich = XML.Element("c:rich", [n for k in XML.children(txpr) for n in (k === p ? newp : (k,))]...)
     return insert_child(t, (NS_C, "title"), XML.Element("c:tx", rich))
 end
 
@@ -314,9 +314,9 @@ _chart_f(::Union{XLSXFile,Worksheet}, r) = throw(XLSXError(
     "A chart series cannot reference a $(typeof(r)). Use a cell range such as " *
     "`\"B2:B5\"`, or a defined name instead."))
 
-# The cached values for a reference, flattened in Excel's order: down a column,
-# then across. A single cell gives one value; a NonContiguousRange gives one
-# block per part, in order.
+# The cached values for a reference, flattened row by row: across a row, then down
+# (a series is one row or one column, where the order is plain). A single cell gives
+# one value; a NonContiguousRange gives one block per part, in order.
 function _chart_values(x::Union{XLSXFile,Worksheet}, r)
     d = getdata(x, r)
     d isa AbstractMatrix && return vec(permutedims(d))
@@ -390,6 +390,7 @@ function _cache_kind(vals::Vector, xf::XLSXFile)
     d1904 = isdate1904(xf)
     fmt(v) = v isa Dates.Date || v isa Dates.DateTime ? string(date_to_excel_value(v, d1904)) :
              v isa Dates.Time  ? string(time_to_excel_value(v)) :
+             v isa Bool        ? (v ? "1" : "0") :     # a number, as a numCache must hold
              v isa Integer     ? string(v) : string(convert(Float64, v))
     return ("numRef", "numCache", fmt)
 end
@@ -443,7 +444,7 @@ end
 # holds, and the cell's RichTextString.
 function _title_ref(c::Chart, ref::Union{CellRef,SheetCellRef})
     f, vals, cellrich = _title_source(c, ref)
-    return _cache_ref(f, vals, c.package, ns_prefixes(chart_root(c)); str = true), cellrich
+    return _cache_ref(f, vals, c.package, chart_ns_prefixes(chart_root(c)); str = true), cellrich
 end
 
 # A data child: <c:val><c:numRef>…</c:numRef></c:val>, and its value count.
@@ -589,6 +590,7 @@ _with_color(n::XML.Node, color, pfx; from::AbstractString = "accent1") =
 # — renamed into a part's own prefixes `pfx`. Any other prefix is left alone, as
 # is one whose namespace `pfx` lacks.
 const _TEMPLATE_NS = Dict("c" => NS_C, "a" => NS_A)
+const _CX_TEMPLATE_NS = Dict("cx" => NS_CX, "a" => NS_A)
 
 _in_prefixes(node::XML.Node, pfx; from = _TEMPLATE_NS) =
     _rewrite(node) do e
@@ -598,7 +600,7 @@ _in_prefixes(node::XML.Node, pfx; from = _TEMPLATE_NS) =
         ns  = get(from, tag[1:prevind(tag, i)], nothing)
         (isnothing(ns) || !haskey(pfx, ns)) && return e
         new = prefixed_tag(pfx[ns], tag[nextind(tag, i):end])
-        return new == tag ? e : typeof(e)(XML.nodetype(e), new, e.attributes, XML.value(e), e.children)
+        return new == tag ? e : _rebuilt(e; tag = new)
     end
 
 # The formatting children of a kind's template series: spPr, marker, smooth,
@@ -711,7 +713,7 @@ function addSeries(c::Chart, values;
     end
 
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     g    = target.node
     sers = [s for (_, s) in _series_nodes(root)]          # idx and order count the whole chart
     n    = length(sers)
@@ -837,7 +839,7 @@ function _cx_add_series(root::XML.Node, xf::XLSXFile, sheet, kind::Symbol, value
         throw(XLSXError("A $kind chart takes one series, and this one already has it."))
 
     datas = collect(elements_with_tag(first_element_with_tag(root, "chartData"), "data"))
-    id    = maximum((something(tryparse(Int, something(_attr(d, "id"), "")), -1) for d in datas); init = -1) + 1
+    id    = maximum((something(tryparse(Int64, something(_attr(d, "id"), "")), -1) for d in datas); init = -1) + 1
     vf    = first(_resolve_ref(xf, sheet, values))
     cf    = isnothing(categories) ? nothing : first(_resolve_ref(xf, sheet, categories))
 
@@ -867,9 +869,12 @@ function _cx_add_series(root::XML.Node, xf::XLSXFile, sheet, kind::Symbol, value
     new_sers = XML.Node[main]
     kind === :pareto && push!(new_sers, with_attribute(pattern[2], "ownerIdx", string(length(sers))))
 
-    pfx  = ns_prefixes(root)
+    # Built with Excel's `cx:` and `a:`, and renamed into the part's own prefixes.
+    pfx  = chart_ns_prefixes(root)
+    new_sers = [_in_prefixes(s, pfx; from = _CX_TEMPLATE_NS) for s in new_sers]
+    data = _in_prefixes(_cx_data_node(id, cf, vf, rule.valtype), pfx; from = _CX_TEMPLATE_NS)
     root = rebuild_path(root, [(NS_CX, "chartData") => "chartData"],
-               cd -> insert_child(cd, (NS_CX, "chartData"), _cx_data_node(id, cf, vf, rule.valtype));
+               cd -> insert_child(cd, (NS_CX, "chartData"), data);
                prefixes = pfx, parent_key = _CX_ROOT_KEY)
     return rebuild_path(root,
                [(NS_CX, "chart") => "chart", (NS_CX, "plotArea") => "plotArea",

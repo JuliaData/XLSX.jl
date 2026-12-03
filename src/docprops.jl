@@ -269,7 +269,7 @@ end
 function _custom_value(vtype::AbstractString, text::AbstractString)
     vtype in ("lpwstr", "lpstr", "bstr") && return String(text)
     vtype in ("i1", "i2", "i4", "i8", "int", "ui1", "ui2", "ui4", "ui8", "uint") &&
-        return something(tryparse(Int, text), String(text))
+        return something(tryparse(Int64, text), String(text))
     vtype in ("r4", "r8", "decimal") && return something(tryparse(Float64, text), String(text))
     vtype == "bool" && return lowercase(text) in ("true", "1")
     vtype in ("filetime", "date") && return something(_parse_w3cdtf(text), String(text))
@@ -354,7 +354,7 @@ function _update_part_root!(f, xf::XLSXFile, path::String)
     nss = get_namespaces(root)
     kids = XML.Node[c for c in XML.children(root)]
     f(atts, nss, kids)
-    chn[ri] = _xml_element(XML.tag(root), atts, kids)
+    xf.data[path][ri] = _xml_element(XML.tag(root), atts, kids)
     return nothing
 end
 

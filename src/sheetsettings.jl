@@ -91,7 +91,7 @@ function _move_active_tab_from!(ws::Worksheet)
         pfx = pfx == "" ? pfx : pfx * ":"
         if isnothing(views)
             views = XML.Element(pfx * "bookViews")
-            insert!(XML.children(root), insert_index(root, "bookViews", WORKBOOK_ORDER) + 1, views)
+            _insert_child!(root, insert_index(root, "bookViews", WORKBOOK_ORDER) + 1, views)
         end
         view = XML.Element(pfx * "workbookView")
         push!(views, view)
@@ -432,12 +432,12 @@ end
 function _set_workbook_protection!(xf::XLSXFile, atts)
     root = _workbook_root(xf)
     chn = XML.children(root)
-    filter!(c -> !(XML.nodetype(c) == XML.Element && localname(c) == "workbookProtection"), chn)
+    _filter_children!(c -> !(XML.nodetype(c) == XML.Element && localname(c) == "workbookProtection"), root)
     isnothing(atts) && return nothing
     after = WORKBOOK_ORDER[findfirst(==("workbookProtection"), WORKBOOK_ORDER)+1:end]
     i = findfirst(c -> XML.nodetype(c) == XML.Element && localname(c) in after, chn)
     el = _xml_element(something(_ns_prefix(XML.tag(root)), "") * "workbookProtection", atts)
-    insert!(chn, something(i, length(chn) + 1), el)
+    _insert_child!(root, something(i, length(chn) + 1), el)
     return nothing
 end
 
@@ -1074,32 +1074,8 @@ end
 # ===========================================================================
 
 _sheet_root(ws::Worksheet) = xml_root_element(get_xml_data(get_xlsxfile(ws), _sheet_path(ws)))
-_atts_vector(n::XML.Node) = Pair{String,String}[String(k) => String(v) for (k, v) in something(XML.attributes(n), Dict{String,String}())]
 
-# `atts` with each change applied in place: a `nothing` value removes the attribute.
-function _merge_atts(atts::Vector{Pair{String,String}}, changes)
-    out = copy(atts)
-    for (k, v) in changes
-        i = findfirst(p -> first(p) == k, out)
-        if isnothing(v)
-            isnothing(i) || deleteat!(out, i)
-        else
-            isnothing(i) ? push!(out, k => v) : (out[i] = k => v)
-        end
-    end
-    return out
-end
 
-# An element with these attributes and children. Built anew rather than changed
-# in place: XML.jl can't remove an attribute, and an element made with no
-# children takes none.
-function _xml_element(tag::AbstractString, atts, kids=XML.Node[])
-    el = isempty(kids) ? XML.Element(tag) : XML.Element(tag, kids...)
-    for (k, v) in atts
-        el[k] = v
-    end
-    return el
-end
 
 # The attributes of the sheet's top-level element `name`, or `nothing` if it has none.
 function _sheet_element_atts(ws::Worksheet, name::String)
@@ -1119,11 +1095,11 @@ function _set_sheet_element!(ws::Worksheet, name::String, changes; replace::Bool
     atts = _merge_atts(isnothing(old) || replace ? Pair{String,String}[] : _atts_vector(old), changes)
     kids = !isnothing(kids) ? kids : isnothing(old) || replace ? XML.Node[] : collect(XML.children(old))
     if isempty(atts) && isempty(kids)
-        isnothing(idx) || deleteat!(chn, idx)
+        isnothing(idx) || _delete_child!(root, idx)
     else
         tag = isnothing(old) ? something(_ns_prefix(XML.tag(root)), "") * name : XML.tag(old)
         el = _xml_element(tag, atts, kids)
-        isnothing(idx) ? insert!(chn, insert_index(root, name, WORKSHEET_ORDER) + 1, el) : (chn[idx] = el)
+        isnothing(idx) ? _insert_child!(root, insert_index(root, name, WORKSHEET_ORDER) + 1, el) : (root[idx] = el)
     end
     update_worksheets_xml!(get_xlsxfile(ws))
     return nothing
@@ -1152,10 +1128,10 @@ function _set_sheet_pr_child!(ws::Worksheet, name::String, atts)
     sort!(kids; by = c -> something(findfirst(==(localname(c)), _SHEET_PR_ORDER), length(_SHEET_PR_ORDER) + 1))
     pr_atts = isnothing(pr) ? Pair{String,String}[] : _atts_vector(pr)
     if isempty(kids) && isempty(pr_atts)
-        isnothing(idx) || deleteat!(chn, idx)
+        isnothing(idx) || _delete_child!(root, idx)
     else
         el = _xml_element(isnothing(pr) ? pfx * "sheetPr" : XML.tag(pr), pr_atts, kids)
-        isnothing(idx) ? pushfirst!(chn, el) : (chn[idx] = el)
+        isnothing(idx) ? pushfirst!(root, el) : (root[idx] = el)
     end
     update_worksheets_xml!(get_xlsxfile(ws))
     return nothing

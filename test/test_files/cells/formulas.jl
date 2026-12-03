@@ -632,3 +632,117 @@ end
     XLSX.writexlsx(io, r2)
     @test zip_readentry(ZipReader(take!(io)), "xl/worksheets/sheet1.xml", String) == sheet
 end
+
+@testset "function prefixes and arguments" begin
+    @testset "non-ASCII text in a formula" begin
+        xf = XLSX.newxlsx()
+        s  = xf[1]
+        XLSX.setFormula(s, "A1", "=CONCAT(\"Größe \",B1)")
+        @test XLSX.getFormula(s, "A1") == "=_xlfn.CONCAT(\"Größe \",B1)"
+        XLSX.setFormula(s, "A2", "=TEXTJOIN(\"–\",TRUE,B1:B3)")
+        @test XLSX.getFormula(s, "A2") == "=_xlfn.TEXTJOIN(\"–\",TRUE,B1:B3)"
+        # commas and parentheses in a string are part of the argument
+        @test XLSX.split_function_args("=IF(\"é,(\",A1:B2,C1)"; fname="IF") == ["\"é,(\"", "A1:B2", "C1"]
+        @test XLSX.split_function_args("=INDEX(A1:B2,1,)"; fname="INDEX") == ["A1:B2", "1", ""]
+        @test XLSX._closing_paren("F(\")\",1)+1", 3) == 8
+    end
+
+    @testset "only calls are prefixed" begin
+        xf = XLSX.newxlsx()
+        s  = xf[1]
+        XLSX.addsheet!(xf, "Sort Data")
+        XLSX.setFormula(s, "A1", "='Sort Data'!B2")                      # a sheet name
+        @test XLSX.getFormula(s, "A1") == "='Sort Data'!B2"
+        XLSX.setFormula(s, "A2", "=_xlfn.XLOOKUP(1,B1:B3,C1:C3)")        # already prefixed
+        @test XLSX.getFormula(s, "A2") == "=_xlfn.XLOOKUP(1,B1:B3,C1:C3)"
+        XLSX.setFormula(s, "A3", "=SUM(Filter)")                         # a defined name
+        @test XLSX.getFormula(s, "A3") == "=SUM(Filter)"
+        XLSX.setFormula(s, "A4", "=xlookup(1,B1:B3,C1:C3)&\"IFS(\"")    # in a string
+        @test XLSX.getFormula(s, "A4") == "=_xlfn.XLOOKUP(1,B1:B3,C1:C3)&\"IFS(\""
+        XLSX.setFormula(s, "A5", "=COUNTIFS(B1:B3,1)")                   # part of a longer name
+        @test XLSX.getFormula(s, "A5") == "=COUNTIFS(B1:B3,1)"
+    end
+
+    @testset "a value over a formula drops the formula" begin
+        xf = XLSX.newxlsx()
+        s  = xf[1]
+        XLSX.addsheet!(xf, "Sheet2")
+        XLSX.setFormula(s, "A1", "=Sheet2!A1")
+        s["A1"] = 5
+        @test !haskey(xf.workbook.formulas, XLSX.SheetCellRef(s.name, XLSX.CellRef("A1")))
+        XLSX.deletesheet!(xf, "Sheet2")     # once turned the value into #REF!
+        @test s["A1"] == 5
+        @test isnothing(XLSX.getFormula(s, "A1"))
+    end
+end
+
+@testset "a shared formula's master overwritten" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    XLSX.setFormula(s, "A1:C1", "=D1")
+    XLSX.setFormula(s, "B1", "=99")
+    s["C2"] = 1
+    XLSX.setFormula(s, "A1", "=5")
+    @test XLSX.getFormula(s, "B1") == "=99"
+    @test XLSX.getFormula(s, "C1") == "=F1"
+    @test XLSX.getFormula(s, "A1") == "=5"
+
+    xf = XLSX.newxlsx(); s = xf[1]
+    XLSX.setFormula(s, "A1:C1", "=D1")
+    s["B1"] = 7
+    XLSX.setFormula(s, "A1", "=5")
+    @test s["B1"] == 7 && isnothing(XLSX.getFormula(s, "B1"))
+    @test XLSX.getFormula(s, "C1") == "=F1"
+end
+
+@testset "a # in a string is not a spill reference" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    XLSX.setFormula(s, "A1", "=\"Item#\"&B1")
+    @test XLSX.getFormula(s, "A1") == "=\"Item#\"&B1"
+    XLSX.setFormula(s, "A2", "=SUM(B1#)&\"#\"")
+    @test XLSX.getFormula(s, "A2") == "=SUM(_xlfn.ANCHORARRAY(B1))&\"#\""
+end
+
+@testset "prefixes in ranges, and spill=false" begin
+    fcache(ws, r) = XLSX.get_formula_from_cache(ws, XLSX.CellRef(r))
+    xf = XLSX.newxlsx(); s = xf[1]
+    XLSX.setFormula(s, "B1:B3", "=XLOOKUP(A1,C1:C3,D1:D3)")
+    @test XLSX.getFormula(s, "B1") == "=_xlfn.XLOOKUP(A1,C1:C3,D1:D3)"
+    XLSX.setFormula(s, "E1", "=SORT(A1:A3)"; spill=false)
+    @test isnothing(fcache(s, "E1").type)
+    XLSX.setFormula(s, "E2", "=SORT(A1:A3)")
+    @test fcache(s, "E2").type == "array"
+    XLSX.setFormula(s, "E3", "=sort(A1:A3)")
+    @test fcache(s, "E3").type == "array"
+    XLSX.setFormula(s, 4, 5, "=SORT(A1:A3)")          # the row, column form decides too
+    @test fcache(s, "E4").type == "array"
+end
+
+@testset "a What-If data table formula is kept" begin
+    wb = XLSX.newxlsx().workbook
+    f = XLSX.parse_formula_from_element(wb, first(XML.children(XML.parse("<f t=\"dataTable\" ref=\"B2:B4\" dt2D=\"0\" dtr=\"0\" r1=\"A1\"/>", XML.LazyNode))))
+    @test f isa XLSX.Formula && f.type == "dataTable" && f.ref == "B2:B4"
+end
+
+@testset "whole columns of a deleted sheet" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    XLSX.addsheet!(xf, "Data")
+    XLSX.setFormula(s, "A1", "=COUNTA(Data!\$A:\$A)+SUM(Data!3:5)")
+    XLSX.deletesheet!(xf, "Data")
+    @test XLSX.getFormula(s, "A1") == "=COUNTA(#REF!)+SUM(#REF!)"
+end
+
+@testset "a #REF! formula with get_external_refs" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    XLSX.addsheet!(xf, "Two")
+    XLSX.setFormula(s, "A1", "=Two!A1")
+    XLSX.deletesheet!(xf, "Two")
+    @test_throws XLSX.XLSXError XLSX.getFormula(s, "A1"; get_external_refs = true)
+end
+
+@testset "whole columns in shared formulas" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    XLSX.setFormula(s, "A1:C1", "=SUM(D:D)+SUM(\$D:\$E)")
+    @test XLSX.getFormula(s, "B1") == "=SUM(E:E)+SUM(\$D:\$E)"
+    XLSX.setFormula(s, "F1:F3", "=SUM(2:2)+A1")
+    @test XLSX.getFormula(s, "F3") == "=SUM(4:4)+A3"
+end

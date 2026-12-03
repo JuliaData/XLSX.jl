@@ -80,15 +80,13 @@ function getBorder(wb::Workbook, cell_style::XML.Node)::Union{Nothing,CellBorder
                 for (k, v) in XML.attributes(side) # style is the only possible attribute of a side
                     border_atts[localname(side)] = Dict(k => v)
                     if localname(side) == "diagonal" && !isnothing(diag_atts)
-                        if haskey(diag_atts, "diagonalUp") && haskey(diag_atts, "diagonalDown")
-                            border_atts[localname(side)]["direction"] = "both"
-                        elseif haskey(diag_atts, "diagonalUp")
-                            border_atts[localname(side)]["direction"] = "up"
-                        elseif haskey(diag_atts, "diagonalDown")
-                            border_atts[localname(side)]["direction"] = "down"
-                        else
-                            throw(XLSXError("No direction set for `diagonal` border"))
-                        end
+                        # A flag counts only if set: `diagonalUp="0"` is as good as absent.
+                        # With neither set, the line is styled but not drawn, which the
+                        # schema allows: it has no direction.
+                        up   = get(diag_atts, "diagonalUp", "0") in ("1", "true")
+                        down = get(diag_atts, "diagonalDown", "0") in ("1", "true")
+                        dir  = up && down ? "both" : up ? "up" : down ? "down" : nothing
+                        isnothing(dir) || (border_atts[localname(side)]["direction"] = dir)
                     end
                     for subc in xml_elements(side) # color is a child of a border element
                         for (k, v) in XML.attributes(subc)

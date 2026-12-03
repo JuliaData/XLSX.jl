@@ -195,3 +195,51 @@ end
         SAVE_FILES && save_outfile(f)
     end
 end
+
+@testset "a failed write keeps the file" begin
+    XLSX.writexlsx("keep.xlsx", XLSX.newxlsx(); overwrite=true)
+    before = read("keep.xlsx")
+    # A workbook that fails part way through being written: its sheet has no cache.
+    xf = XLSX.newxlsx()
+    xf[1]["A1"] = 1
+    xf[1].cache = nothing
+    @test_throws XLSX.XLSXError XLSX.writexlsx("keep.xlsx", xf; overwrite=true)
+    @test read("keep.xlsx") == before
+    # Streaming never holds the file, so a failure removes what was written.
+    @test_throws ErrorException XLSX.streamxlsx("streamed.xlsx"; overwrite=true) do s
+        error("stop")
+    end
+    @test !isfile("streamed.xlsx")
+end
+
+@testset "an empty shared string table" begin
+    xf = XLSX.newxlsx()
+    XLSX.create_new_sst(xf.workbook, XLSX.get_sst(xf.workbook))   # the relationship, no strings
+    io = IOBuffer(); XLSX.writexlsx(io, xf)
+    z = ZipReader(take!(io))
+    @test "xl/sharedStrings.xml" in zip_names(z)
+end
+
+@testset "a workbook without calcPr" begin
+    function rezip(xf, part, f)
+        io = IOBuffer(); XLSX.writexlsx(io, xf)
+        src = ZipReader(take!(io))
+        out = IOBuffer()
+        ZipWriter(out) do w
+            for n in zip_names(src)
+                zip_newfile(w, n)
+                t = zip_readentry(src, n, String)
+                write(w, n == part ? f(t) : t)
+            end
+        end
+        return take!(out)
+    end
+    for wbxml in (t -> replace(t, r"<calcPr[^>]*/>" => ""), t -> replace(t, r"<calcPr[^>]*/>" => "<calcPr/>"))
+        xf = XLSX.newxlsx(); xf[1]["A1"] = 1
+        bytes = rezip(xf, "xl/workbook.xml", wbxml)
+        f = XLSX.opentemplate(IOBuffer(bytes))
+        io = IOBuffer(); XLSX.writexlsx(io, f)
+        w = zip_readentry(ZipReader(take!(io)), "xl/workbook.xml", String)
+        @test occursin("fullCalcOnLoad=\"1\"", w)
+    end
+end

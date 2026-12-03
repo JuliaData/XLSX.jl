@@ -159,18 +159,6 @@ function parse_table_style_info(table_doc::XML.Node)
     )
 end
 
-"""
-    remove_attr!(node::XML.Node, key::String)
-
-Remove the attribute `key` from `node`, if present. No-op if `node` has no
-attributes at all, or doesn't have `key`.
-"""
-function remove_attr!(node::XML.Node, key::String)
-    attrs = XML.attributes(node)
-    isnothing(attrs) && return nothing
-    filter!(p -> first(p) != key, node.attributes)
-    return nothing
-end
 
 """
     _is_valid_table_display_name(name::AbstractString) -> Bool
@@ -183,8 +171,8 @@ so a name normalized via `normalizename` is always accepted here.
 """
 function _is_valid_table_display_name(name::AbstractString)::Bool
     isempty(name) && return false
-    Base.is_id_start_char(first(name)) || return false
-    return all(c -> c == '.' || Base.is_id_char(c), name)
+    _is_id_start_char(first(name)) || return false
+    return all(c -> c == '.' || _is_id_char(c), name)
 end
 
 function parse_table_columns(table_doc::XML.Node)
@@ -628,7 +616,7 @@ function _attach_table_part!(xf::XLSXFile, sheet::Worksheet, table_path::String)
         push!(tp_container, tp_node)
         children = XML.children(sheet_root)
         ext_idx = findfirst(c -> localname(c) == "extLst", children)
-        isnothing(ext_idx) ? push!(sheet_root, tp_container) : insert!(children, ext_idx, tp_container)
+        isnothing(ext_idx) ? push!(sheet_root, tp_container) : _insert_child!(sheet_root, ext_idx, tp_container)
     else
         tp_container = tp_container_els[1]
         tp_node = XML.Element("$(pfx_c)tablePart")
@@ -668,12 +656,33 @@ end
 _structured_ref(table::AbstractString, column::AbstractString) =
     table * "[" * replace(column, r"(['\[\]#])" => s"'\1") * "]"
 
+# Replace each `Table[Column]` reference to table `t` in the workbook's cell formulas
+# by the column's data range, as Excel does when the table becomes a plain range.
+# Table names are compared without case, and a longer name (`MySales[...]`) is not
+# a reference to `Sales`.
+function _unstructure_column_refs!(wb::Workbook, t::Table)
+    col0  = _col_start(t)
+    first_data, last_data = _first_data_row(t), _last_data_row(t)
+    qsheet = quoteit(t.sheet.name)
+    reps = [Regex("(?<![\\w.])\\Q" * _structured_ref(t.name, col) * "\\E", "i") =>
+                (l = encode_column_number(col0 + j - 1);
+                 "$(qsheet)!\$$(l)\$$(first_data):\$$(l)\$$(last_data)")
+            for (j, col) in enumerate(t.columns)]
+    needle = lowercase(t.name) * "["
+    for f in values(wb.formulas)
+        f isa ExplicitFormula || continue
+        occursin(needle, lowercase(f.formula)) || continue
+        f.formula = replace(f.formula, reps...)
+    end
+    return nothing
+end
+
 """
     deletetable!(t::Table)
     deletetable!(sheet::Worksheet, name::AbstractString)
     deletetable!(sheet::Worksheet, id::Integer)
 
-Delete the given Excel Table, provided directly as `t` or by fron `sheet` by 
+Delete the given Excel Table, provided directly as `t`, or from `sheet` by 
 its `name` or workbook-scoped numeric `id`.
 
 This removes the table *object* only: its `xl/tables/tableN.xml` part, its
@@ -687,7 +696,14 @@ This mirrors what Excel itself does when you use **Table Design → Convert to
 Range** (or right-click → Table → Convert to Range): the table's structure
 (banding, filter dropdowns, structured references, and the Table object
 itself) is removed, but the cells and their values remain in place as an
-ordinary range. There is no single-step Excel operation that removes a table
+ordinary range. As Excel does, a cell formula anywhere in the workbook that
+refers to one of the table's columns (`Sales[Amount]`) is rewritten to refer to
+that column's data as a range (`Sheet1!\$B\$2:\$B\$10`). Other forms of reference
+to the table (`Sales[#All]`, `Sales[[#Headers],[Amount]]`, `[@Amount]`), and
+references in conditional formats, data validations, defined names and charts,
+are not rewritten, and no longer work once the table is gone.
+
+There is no single-step Excel operation that removes a table
 and its data together; if you want the data gone too, clear or delete those
 cells yourself as a separate step, e.g.:
 
@@ -707,7 +723,7 @@ deletetable!(t::Table)                                = _deletetable!(table(t.sh
 deletetable!(sheet::Worksheet, name::AbstractString)  = _deletetable!(table(sheet, name))
 deletetable!(sheet::Worksheet, id::Integer)           = _deletetable!(table(sheet, id))
 
-function _deletetable!(t::Table)
+function _deletetable!(t::Table; convert_refs::Bool = true)
     sheet = t.sheet
     name = t.name
     xf = get_xlsxfile(sheet)
@@ -715,42 +731,13 @@ function _deletetable!(t::Table)
 
     t=table(sheet, name)  # throws KeyError if not found — fail fast
 
-    # Before removing the Table: totals-row formulas refer to the Table by name
-    # (e.g. SUBTOTAL(109,Sales[amount])), which becomes #REF! once it's gone.
-    # Excel rewrites such references to a static, sheet-qualified absolute range
-    # (SUBTOTAL(109,Sheet1!$B$2:$B$5)) when converting a Table to a range; do the
-    # same here. Only the structured reference is substituted — the surrounding
-    # formula is left alone.
-    if t.has_totals_row
-        col0 = _col_start(t)
-        totals_row = t.ref.stop.row_number
-        first_data = _first_data_row(t)
-        last_data  = _last_data_row(t)
-        qsheet = quoteit(sheet.name)
-
-        for (idx, col_name) in enumerate(t.columns)
-            cell_ref = CellRef(totals_row, col0 + idx - 1)
-            c = getcell(sheet, cell_ref)
-            (c isa EmptyCell || !c.formula) && continue
-
-            f = getFormula(sheet, cell_ref)
-            isnothing(f) && continue
-
-            col_letter = encode_column_number(col0 + idx - 1)
-            static_range = "$(qsheet)!\$$(col_letter)\$$(first_data):\$$(col_letter)\$$(last_data)"
-
-            # substitute every column reference of this Table, not just this
-            # column's own — a custom formula may reference several.
-            new_f = f
-            for (j, other) in enumerate(t.columns)
-                other_letter = encode_column_number(col0 + j - 1)
-                other_range = "$(qsheet)!\$$(other_letter)\$$(first_data):\$$(other_letter)\$$(last_data)"
-                new_f = replace(new_f, _structured_ref(name, other) => other_range)
-            end
-
-            setFormula(sheet, cell_ref; val=lstrip(new_f, '='))
-        end
-    end
+    # Before removing the Table: formulas refer to its columns by name (e.g.
+    # SUBTOTAL(109,Sales[amount]) in its totals row, or SUM(Sales[amount]) anywhere
+    # in the workbook), which become #REF! once it's gone. Excel rewrites such
+    # references to a static, sheet-qualified absolute range of the column's data
+    # (Sheet1!$B$2:$B$5) when converting a Table to a range; do the same here. Only
+    # the structured reference is substituted — the surrounding formula is left alone.
+    convert_refs && _unstructure_column_refs!(get_workbook(sheet), t)
 
     target_rid, target_path = _find_table_part(sheet, name)
 
@@ -765,10 +752,10 @@ function _deletetable!(t::Table)
     tp_children = XML.children(tp_container)
     tp_idx = findfirst(tp -> XML.nodetype(tp) === XML.Element && get_prefixed_attr(tp, "id") == target_rid, tp_children)
     isnothing(tp_idx) && throw(XLSXError("Internal error: <tablePart> for `$name` not found."))
-    deleteat!(tp_children, tp_idx)
+    _delete_child!(tp_container, tp_idx)
 
     if isempty(tp_children)
-        deleteat!(XML.children(sheet_root), findfirst(c -> localname(c) == "tableParts", XML.children(sheet_root)))
+        _delete_child!(sheet_root, findfirst(c -> localname(c) == "tableParts", XML.children(sheet_root)))
     else
         tp_container["count"] = string(length(tp_children))
     end
@@ -777,7 +764,7 @@ function _deletetable!(t::Table)
     rel_children = XML.children(rels_root)
     rel_idx = findfirst(r -> XML.nodetype(r) === XML.Element && get_attr(r, "Id") == target_rid, rel_children)
     isnothing(rel_idx) && throw(XLSXError("Internal error: relationship `$target_rid` not found in $rels_path."))
-    deleteat!(rel_children, rel_idx)
+    _delete_child!(rels_root, rel_idx)
 
     delete_part_and_orphans!(xf, target_path)  # handles the table part + its Content_Types override
 

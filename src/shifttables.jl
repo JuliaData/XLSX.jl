@@ -50,7 +50,7 @@ function _delete_tables!(plan, dead::Dict{String,Union{Nothing,Set{String}}})
     for (t, action) in plan
         action === :delete || continue
         dead[uppercase(t.name)] = nothing
-        _deletetable!(t)
+        _deletetable!(t; convert_refs = false)   # its references become #REF!, as in Excel
     end
     return nothing
 end
@@ -114,7 +114,7 @@ function _edit_table_columns!(ws::Worksheet, t::Table, root::XML.Node, e::RowCol
         pos = findall(c -> XML.nodetype(c) == XML.Element, kids)
         insert_at = j < length(pos) ? pos[j+1] : length(kids) + 1
         for (i, c) in enumerate(new)
-            insert!(kids, insert_at + i - 1, c)
+            _insert_child!(cols_el, insert_at + i - 1, c)
         end
         _shift_filter_columns!(root, i -> i >= j ? i + e.count : i)
     else

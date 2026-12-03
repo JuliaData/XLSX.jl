@@ -235,7 +235,7 @@ end
 One `cx:data` block. Series refer to a block by `id` through `cx:dataId`.
 """
 struct ChartExData
-    id::Int
+    id::Int64
     dimensions::Vector{ChartExDimension}
 end
 
@@ -772,9 +772,9 @@ axis. `raw` is never used to address the part.
 """
 struct ChartAxis
     kind::Symbol
-    axid::Union{Nothing,Int}
+    axid::Union{Nothing,Int64}
     pos::Union{Nothing,Symbol}
-    crossax::Union{Nothing,Int}
+    crossax::Union{Nothing,Int64}
     deleted::Bool
     raw::Union{Nothing,XML.Node}
 end
@@ -801,7 +801,7 @@ Equality and hashing use the key alone. `raw` is never used to address the part.
 """
 struct ChartGroup
     kind::Symbol
-    axids::Vector{Int}
+    axids::Vector{Int64}
     raw::Union{Nothing,XML.Node}
 end
 
@@ -947,7 +947,7 @@ knowing which resolver built it: `:shape` for an `spPr` on the element itself,
 `:marker` for an `spPr` on its `c:marker`, `:text` for a `txPr`.
 """
 struct FormatSite
-    level::Symbol                      # :point, :series, :group, :plotarea, :chartspace, :style, :theme
+    level::Symbol                      # :point, :series, :group, :chartspace, :style, :theme
     kind::Symbol                       # :shape, :marker, :text
     container::XML.Node
     props::Union{Nothing,XML.Node}

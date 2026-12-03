@@ -2825,7 +2825,8 @@
             XLSX.clearConditionalFormats(xf[1], "A1:B3")
             @test isempty(XLSX.getConditionalFormats(xf[1]))
             @test isnothing(XLSX._x14_cf_block(XLSX.xmlroot(XLSX.get_workbook(xf), xf[1].relationship_id)))   # no empty block left
-            @test length(exts(xf)) == 2   # the sparkline ext is untouched
+            # the sparkline ext is untouched; the emptied one goes, as an <ext> must hold an element
+            @test length(exts(xf)) == 1 && isempty(sqrefs(only(exts(xf))))
             SAVE_FILES && save_outfile(xf)
         end
 
@@ -3043,4 +3044,52 @@ end
     @test rule["type"] == "endsWith"
     @test_throws XLSX.XLSXError XLSX.setConditionalFormat(s, "C1:C3", :endsWith; value="z", operator="beginsWith")
     SAVE_FILES && save_outfile(f)
+end
+
+@testset "built elements in a part's prefix" begin
+    n = XML.parse("<cfRule type=\"expression\"><formula>A1</formula><x14:id xmlns:x14=\"u\"/></cfRule>", XML.Node)[1]
+    p = XLSX._with_prefix(n, "x:")
+    @test XML.tag(p) == "x:cfRule"
+    @test [XML.tag(k) for k in XLSX.xml_elements(p)] == ["x:formula", "x14:id"]
+    @test XML.attributes(p)["type"] == "expression"
+    @test XLSX._with_prefix(n, "") === n
+end
+
+@testset "a whole-column conditional format" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    s["A1:A3"] = [1, 2, 3]
+    XLSX.setConditionalFormat(s, "A1:A3", :cellIs)
+    for n in XLSX.xml_elements(XLSX.xml_root_element(XLSX.get_worksheet_xml_document(s)))
+        XLSX.localname(n) == "conditionalFormatting" && (n["sqref"] = "A:A")
+    end
+    s.next_cf_priority = nothing
+    cfs = XLSX.getConditionalFormats(s)
+    @test first(only(cfs)) == XLSX.CellRange("A1:A1048576")
+    XLSX.setConditionalFormat(s, "A1:A3", :cellIs)
+end
+
+@testset "styles without dxfs" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    s["A1:A3"] = [1, 2, 3]
+    sty = XLSX.xml_root_element(XLSX.styles_xmlroot(xf.workbook))
+    filter!(n -> !(XML.nodetype(n) == XML.Element && XLSX.localname(n) == "dxfs"), XML.children(sty))
+    XLSX.setConditionalFormat(s, "A1:A3", :cellIs; value = "1")
+    @test any(n -> XLSX.localname(n) == "dxfs", XLSX.xml_elements(sty))
+end
+
+@testset "conditional format errors" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    s["A1:A3"] = [1, 2, 3]
+    @test_throws XLSX.XLSXError XLSX.setConditionalFormat(s, "A1:A3", :colorScale; min_type = "min", mid_type = "percentile", max_type = "max")
+    s["B1:B3"] = ["a", "b", "c"]
+    @test_throws XLSX.XLSXError XLSX.setConditionalFormat(s, "B1:B3", :cellIs)
+end
+
+@testset "data bars cleared once" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    s["A1:A3"] = [1, 2, 3]
+    XLSX.setConditionalFormat(s, "A1:A3", :dataBar)
+    @test XLSX.clearConditionalFormats(s, "A1:A3") == 1
+    x = XML.write(XLSX.get_worksheet_xml_document(s))
+    @test !occursin("conditionalFormattings", x) && !occursin("<extLst", x)
 end

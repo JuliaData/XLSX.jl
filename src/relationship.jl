@@ -33,6 +33,8 @@ function parse_relationship_target(prefix::String, target::String)::String
     if target[begin] == '/'
         sizeof(target) <= 1 && throw(XLSXError("Incomplete target path $target."))
         return target[nextind(target, begin):end]
+    elseif startswith(target, '.') || occursin("/.", target)
+        return resolve_relative_target(prefix, target)   # `./sheet1.xml`, `../media/x.png`
     else
         return prefix * '/' * target
     end
@@ -103,23 +105,15 @@ function add_relationship!(wb::Workbook, target::String, _type::String)::String
     return rId
 end
 
+# Remove the workbook's relationship `rel`, found by its Id, which is unique (a Target
+# need not be). The part is otherwise left as it is, with any other attributes its root
+# has (`mc:Ignorable`, namespace declarations).
 function delete_relationships!(xf::XLSXFile, rel::Relationship)
-    #TODO renumber worksheet files in relationships - if necessary.
-
-    xroot = xmlroot(xf, "xl/_rels/workbook.xml.rels")
-    root_el = xml_root_element(xroot)
-
-    c=XML.children(root_el)
-    d = findfirst(r -> XML.nodetype(r) == XML.Element && r["Target"] == rel.Target, c)
-    deleteat!(c, d)
-    new_rels=XML.Element("Relationships",  xmlns="http://schemas.openxmlformats.org/package/2006/relationships")
-    for child in xml_elements(root_el)
-        push!(new_rels, child)
-    end
-    root_idx = findfirst(n -> XML.nodetype(n) == XML.Element, XML.children(xroot))
-    xroot[root_idx]=new_rels
-    xf.data["xl/_rels/workbook.xml.rels"]=xroot
-
+    root_el = xml_root_element(xmlroot(xf, "xl/_rels/workbook.xml.rels"))
+    c = XML.children(root_el)
+    d = findfirst(r -> XML.nodetype(r) == XML.Element && get_attr(r, "Id") == rel.Id, c)
+    isnothing(d) || _delete_child!(root_el, d)
+    return nothing
 end
 
 function is_chartsheet(wb::Workbook, sheetname::AbstractString)::Bool
@@ -455,7 +449,7 @@ function _empty_cx_refs!(node::XML.Node, prefix::String, dead::Dict{String,Strin
             if !isnothing(ref)
                 n   = _ref_levels(ref, get_attr(f, "dir"))
                 lvl = _same_prefix_tag(f, "lvl")
-                empty!(XML.children(child))
+                _empty_children!(child)
                 for _ in 1:n
                     push!(child, XML.Element(lvl; ptCount = "0"))
                 end
@@ -468,7 +462,7 @@ function _empty_cx_refs!(node::XML.Node, prefix::String, dead::Dict{String,Strin
             _empty_cx_refs!(child, prefix, dead)
         end
     end
-    isempty(drop) || filter!(c -> !any(d -> d === c, drop), XML.children(node))
+    isempty(drop) || _filter_children!(c -> !any(d -> d === c, drop), node)
     return nothing
 end
 

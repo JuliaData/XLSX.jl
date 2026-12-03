@@ -121,10 +121,10 @@ function setAutoFilter(ws::Worksheet, rng::CellRange; filters=nothing, sort=noth
     foreach(c -> push!(el, c), columns)
     isnothing(state) || push!(el, state)
     same && foreach(c -> localname(c) in ("filterColumn", "sortState") || push!(el, c), xml_elements(old))   # an extLst
-    isnothing(idx) ? insert!(chn, insert_index(root, "autoFilter", WORKSHEET_ORDER) + 1, el) : (chn[idx] = el)
+    isnothing(idx) ? _insert_child!(root, insert_index(root, "autoFilter", WORKSHEET_ORDER) + 1, el) : (root[idx] = el)
     if !(same && isnothing(keys))   # Excel writes the sort after the filter too
         _remove_sheet_element!(get_xlsxfile(ws), _sheet_path(ws), "sortState")
-        isnothing(state) || insert!(chn, insert_index(root, "sortState", WORKSHEET_ORDER) + 1, copynode(state))
+        isnothing(state) || _insert_child!(root, insert_index(root, "sortState", WORKSHEET_ORDER) + 1, copynode(state))
     end
     _set_filter_mode!(ws, !isempty(columns))
     get_workbook(ws).worksheet_names[(ws.sheetId, FILTER_DATABASE)] =
@@ -173,12 +173,15 @@ function _set_filter_mode!(ws::Worksheet, on::Bool)
         if isnothing(idx)
             pushfirst!(chn, _xml_element(something(_ns_prefix(XML.tag(root)), "") * "sheetPr", ["filterMode" => "1"]))
         else
-            chn[idx]["filterMode"] = "1"
+            # Rebuilt rather than set in place: a parsed element with no attributes
+            # (`<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>`) has nowhere to put one.
+            pr = chn[idx]
+            chn[idx] = _with_atts(pr, ("filterMode" => "1",))
         end
     elseif !isnothing(idx)
         pr = chn[idx]
         remove_attr!(pr, "filterMode")
-        isempty(_atts_vector(pr)) && isempty(xml_elements(pr)) && deleteat!(chn, idx)
+        isempty(_atts_vector(pr)) && isempty(xml_elements(pr)) && _delete_child!(root, idx)
     end
     return nothing
 end
@@ -213,7 +216,7 @@ function removeAutoFilter(ws::Worksheet)::Bool
     root = _sheet_root(ws)
     idx = findfirst(c -> localname(c) == "autoFilter", XML.children(root))
     isnothing(idx) && return false
-    deleteat!(XML.children(root), idx)
+    _delete_child!(root, idx)
     _remove_sheet_element!(get_xlsxfile(ws), _sheet_path(ws), "sortState")
     _set_filter_mode!(ws, false)
     update_worksheets_xml!(get_xlsxfile(ws))

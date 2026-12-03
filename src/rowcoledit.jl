@@ -268,7 +268,7 @@ end
 # shared formula after edit `e`, with its master moved.
 function _stays_shared(mk::SheetCellRef, master::ReferencedFormula, ks::Vector{SheetCellRef}, e::RowColEdit)::Bool
     if mk.sheet == e.sheet   # the block must move whole, keeping its shape
-        block = CellRange(master.ref)
+        block = _range_of(master.ref)
         moved = _shift_cellrange(block, e)
         (isnothing(moved) || size(moved) != size(block) || _shift_cellref(block.start, e) != moved.start) && return false
     end
@@ -294,7 +294,7 @@ function _shift_cell_formulas!(wb::Workbook, e::RowColEdit)
         if f isa Formula && !isnothing(f.ref) && !isempty(f.ref)   # an array or spill range
             f.ref = something(_shift_ref_body(f.ref, e), string(c))
         elseif f isa ReferencedFormula                              # a shared formula's block, moved whole
-            f.ref = string(_shift_cellrange(CellRange(f.ref), e))
+            f.ref = string(_shift_cellrange(_range_of(f.ref), e))
         end
         moved[SheetCellRef(k.sheet, c)] = f
     end
@@ -387,7 +387,7 @@ _filter_elements!(keep::Function, parent::XML.Node) = _filter_elements!(parent, 
 function _filter_elements!(parent::XML.Node, keep::Function)
     kids = XML.children(parent)
     kids isa Vector || return nothing
-    filter!(c -> XML.nodetype(c) != XML.Element || keep(c), kids)
+    _filter_children!(c -> XML.nodetype(c) != XML.Element || keep(c), parent)
     return nothing
 end
 
@@ -406,7 +406,7 @@ function _shift_ranges_in!(root::XML.Node, block::String, item::String, att::Str
     end
     n = length(xml_elements(b))
     if n == 0
-        deleteat!(XML.children(root), idx)
+        _delete_child!(root, idx)
     elseif haskey(b, "count")
         b["count"] = string(n)
     end
@@ -449,13 +449,20 @@ function _shift_hyperlinks!(xf::XLSXFile, ws::Worksheet, root::XML.Node, e::RowC
     idx = findfirst(c -> localname(c) == "hyperlinks", XML.children(root))
     isnothing(idx) && return nothing
     block = XML.children(root)[idx]
+    gone = Set{String}()   # the relationships of the hyperlinks deleted
     _filter_elements!(block) do h
         _shift_attr!(h, "ref", e) && return true
         rid = get_prefixed_attr(h, "id")
-        isnothing(rid) || _remove_sheet_rel!(xf, _sheet_path(ws), rid)
+        isnothing(rid) || push!(gone, rid)
         return false
     end
-    isempty(xml_elements(block)) && deleteat!(XML.children(root), idx)
+    # Each unless a hyperlink that is kept shares it (as Excel writes one for each
+    # cell of a hyperlink set on a range).
+    kept = Set(get_prefixed_attr(h, "id") for h in elements_with_tag(block, "hyperlink"))
+    for rid in setdiff(gone, kept)
+        _remove_sheet_rel!(xf, _sheet_path(ws), rid)
+    end
+    isempty(xml_elements(block)) && _delete_child!(root, idx)
     return nothing
 end
 
@@ -466,7 +473,7 @@ function _shift_autofilter!(ws::Worksheet, root::XML.Node, e::RowColEdit)
     old = CellRange(af["ref"])
     new = _shift_cellrange(old, e)
     if isnothing(new)
-        deleteat!(XML.children(root), idx)
+        _delete_child!(root, idx)
         delete!(get_workbook(ws).worksheet_names, (ws.sheetId, FILTER_DATABASE))
         return nothing
     end
@@ -501,7 +508,7 @@ function _shift_breaks!(root::XML.Node, e::RowColEdit)
         return true
     end
     n = length(xml_elements(b))
-    n == 0 && return deleteat!(XML.children(root), idx)
+    n == 0 && return _delete_child!(root, idx)
     for att in ("count", "manualBreakCount")
         haskey(b, att) && (b[att] = string(n))
     end

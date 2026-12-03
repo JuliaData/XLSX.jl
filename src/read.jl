@@ -124,80 +124,6 @@ end
 @inline get_workbook(ws::Worksheet)::Workbook = get_xlsxfile(ws).workbook
 @inline get_workbook(xl::XLSXFile)::Workbook = xl.workbook
 
-const ZIP_FILE_HEADER = [0x50, 0x4b, 0x03, 0x04]
-const XLS_FILE_HEADER = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1] #[0xd0, 0xcf, 0x11, 0xe0]
-
-function is_encrypted_xlsx(io::IO) # This function suggested by Claude AI
-
-    # Read sector size from header (bytes 0x1E-0x1F)
-    seek(io, 0x1E)
-    sector_shift = read(io, UInt16)
-    sector_size = 1 << sector_shift
-    
-    # Read the directory entries starting position (bytes 0x30-0x33)
-    seek(io, 0x30)
-    first_dir_sector = read(io, UInt32)
-    
-    # Calculate directory position
-    dir_offset = 512 + first_dir_sector * sector_size
-    
-    # Read directory entries and look for encryption markers
-    seek(io, dir_offset)
-    
-    # Check first several directory entries (each is 128 bytes)
-    for i in 1:20
-        entry_start = position(io)
-        
-        # Read name (64 bytes, UTF-16LE)
-        name_bytes = read(io, 64)
-        # Read name length in bytes (includes null terminator)
-        name_length = read(io, UInt16)
-        
-        if name_length > 2 && name_length <= 64
-            # Convert UTF-16LE to String
-            # Take pairs of bytes and convert to Char
-            chars = Char[]
-            for j in 1:2:min(name_length-2, 64)
-                if j+1 <= length(name_bytes)
-                    code_point = UInt16(name_bytes[j]) | (UInt16(name_bytes[j+1]) << 8)
-                    if code_point != 0
-                        push!(chars, Char(code_point))
-                    end
-                end
-            end
-            name = String(chars)
-            
-            if occursin("EncryptionInfo", name) || occursin("EncryptedPackage", name)
-                return true
-            end
-        end
-        
-        # Move to next directory entry (128 bytes total)
-        seek(io, entry_start + 128)
-    end
-    return false
-end
-
-function check_for_xlsx_file_format(source::IO, label::AbstractString="input")
-#    local header::Vector{UInt8}
-
-    mark(source)
-    header = Base.read(source, 8)
-    reset(source)
-
-    length(header) < 4 && throw(XLSXError("`$label` is not a valid XLSX file: it is empty or too short."))
-    if header[1:4] == ZIP_FILE_HEADER # valid Zip file header
-        return
-    elseif header == XLS_FILE_HEADER # either an old XLS file or a password protected XLSX file
-        if is_encrypted_xlsx(source) # Issue #251
-            throw(XLSXError("`$label` looks like a password protected XLSX file. This package does not support password protected files. Consider using XLSXDecrypt.jl to decrypt the file first."))
-        else
-            throw(XLSXError("`$label` looks like an old XLS file (not XLSX). This package does not support XLS file format."))
-        end
-    else
-        throw(XLSXError("`$label` is not a valid XLSX file."))
-    end
-end
 
 function check_for_xlsx_file_format(filepath::AbstractString)
     !isfile(filepath) && throw(XLSXError("File $filepath not found."))
@@ -253,7 +179,9 @@ function _get_ns_prefix_from_string(xml_str::Union{String,Nothing})::Union{Strin
         XML.nodetype(c) == XML.Element || continue
         # Found root element — scan its attributes for spreadsheet namespace
         for (k, v) in XML.eachattribute!(c)
-            v == "http://schemas.openxmlformats.org/spreadsheetml/2006/main" || continue
+            # Transitional, or Strict before it is converted (see STRICT_TO_TRANSITIONAL)
+            (v == "http://schemas.openxmlformats.org/spreadsheetml/2006/main" ||
+             v == "http://purl.oclc.org/ooxml/spreadsheetml/main") || continue
             # k is either "xmlns" (default ns) or "xmlns:prefix"
             k == "xmlns" && return nothing  # default namespace, no prefix
             return String(k)[7:end]  # strip "xmlns:" prefix
@@ -275,6 +203,9 @@ end
 # Returns the prefix (possibly "") that maps to the default/spreadsheet namespace,
 # or `nothing` if there is no prefixed default. Used by `build_ns_dict!` for the
 # Strict-OOXML namespace-prefix feature.
+# Unlike `_get_ns_prefix_from_string`, which looks only for SpreadsheetML (in
+# worksheets and shared strings), this serves every part: a part declaring one
+# namespace, such as `<x:Relationships xmlns:x="...">`, has that one's prefix.
 function get_default_namespace_prefix(r::XML.Node)
     nss = get_namespaces(r)
     isempty(nss) && return nothing
@@ -659,15 +590,14 @@ end
 # `purl.oclc.org/ooxml` namespaces and relationship types to their
 # `schemas.openxmlformats.org` equivalents, and dropping the `conformance="strict"` attribute.
 # Remap a single element's attributes from strict OOXML to transitional, in place.
-# XML.jl 0.4 exposes attributes as a read-only `Attributes` view, so mutate the
-# node directly (`node[k] = v`) and drop attributes via the backing vector.
+# XML.jl 0.4 has no public call to remove an attribute: `remove_attr!` (xmlutil.jl) does it.
 function _strict_to_transitional_node!(node::XML.Node, filename::AbstractString)
-    isnothing(node.attributes) && return nothing
+    isnothing(XML.attributes(node)) && return nothing
     # Snapshot keys/values first since we mutate while inspecting.
-    pairs = collect(node.attributes)
+    pairs = _atts_vector(node)
     for (k, v) in pairs
         if k == "conformance" && v == "strict"
-            filter!(p -> first(p) != "conformance", node.attributes)
+            remove_attr!(node, "conformance")
         elseif startswith(v, "http://purl.oclc.org/ooxml")
             if haskey(STRICT_TO_TRANSITIONAL, v)
                 node[k] = STRICT_TO_TRANSITIONAL[v]
@@ -943,7 +873,8 @@ function parse_workbook!(xf::XLSXFile)
         for dn_node in xml_elements(node)
             localname(dn_node) != "definedName" && continue
 
-            raw = XML.value(dn_node[1])
+            kids = XML.children(dn_node)
+            raw = isempty(kids) ? "" : something(XML.value(kids[1]), "")   # `<definedName .../>` is empty
             name = XML.attributes(dn_node)["name"]
 
             defined_value, isabs = parse_defined_name_value(raw)
@@ -964,12 +895,13 @@ function parse_workbook!(xf::XLSXFile)
 end
 
 function parse_defined_name_value(s::String)::Tuple{DefinedNameValueTypes, Any}
-    unquote_sheet(str) = let sp = split(str, '!')
-        unquoteit(sp[1]) * "!" * sp[2]
+    # The sheet name may itself contain `!` (`'a!b'!$A$1`): the reference follows the last.
+    unquote_sheet(str) = let i = findlast('!', str)
+        unquoteit(str[1:prevind(str, i)]) * str[i:end]
     end
 
     if is_valid_non_contiguous_range(s)
-        parts = split(s, ',')
+        parts = _split_refs(s)
         rng = [String(unquote_sheet(r)) for r in parts]
         defined_value = NonContiguousRange(join(rng, ','))
         isabs = [is_valid_fixed_sheet_cellname(d) || is_valid_fixed_sheet_cellrange(d) for d in parts]
@@ -1020,11 +952,10 @@ end
 
 # delete Override PartName=calcChain since this was never loaded (#31)
 function remove_calcChain!(xf::XLSXFile)
-    xf.data["[Content_Types].xml"]
     ctype_root = xml_root_element(xmlroot(xf, "[Content_Types].xml"))
     for (i, c) in enumerate(XML.children(ctype_root))
         if XML.tag(c) == "Override" && haskey(c, "PartName") && c["PartName"]=="/xl/calcChain.xml"
-            deleteat!(ctype_root.children, i)
+            _delete_child!(ctype_root, i)
             break
         end
     end
@@ -1044,7 +975,7 @@ function internal_xml_file_add!(xl::XLSXFile, filename::String)
     xl.files[filename] = false
     nothing
 end
-# src/XLSX.jl:59
+
 """
     max_threads()
 
@@ -1075,7 +1006,7 @@ function splitNode(xml_str::String, skipnode::String)
     while !XML.eof(c) && XML.nodetype(c) != XML.Element
         XML.next!(c)
     end
-    XML.eof(c) && return xml_str, ""
+    XML.eof(c) && return xml_str
 
     target_lazy = nothing
 
@@ -1091,7 +1022,7 @@ function splitNode(xml_str::String, skipnode::String)
         XML.skip_element!(c)
     end
 
-    isnothing(target_lazy) && return xml_str, ""
+    isnothing(target_lazy) && return xml_str
 
     target_tag = XML.tag(target_lazy)
     attrs = XML.attributes(target_lazy)
@@ -1102,7 +1033,7 @@ function splitNode(xml_str::String, skipnode::String)
         "<$(target_tag) $(attr_str)/>"
     end
 
-    return String(XML.splicetext(target_lazy, replacement)), ""
+    return String(XML.splicetext(target_lazy, replacement))
 end
 
 # A worksheet part. Not only `sheetN.xml`: the part name is the producer's choice
@@ -1137,9 +1068,29 @@ end
 # pass 1 - read all but worksheets and sharedStrings
 # pass 2 - only read sharedStrings (needed before worksheets)
 # pass 3 - only read worksheets
-function load_files!(xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int,
-                     target_file::Union{Nothing,String}=nothing,
-                     split_sheets::Bool=true)
+#
+# The parts are read on several tasks. An `XLSXError` raised on any of them (a
+# malformed part, say) is thrown as itself, not wrapped in the task's failure, so
+# callers can catch it as they would anywhere else.
+function load_files!(xf::XLSXFile, zip_io::ZipArchives.ZipReader; kw...)
+    try
+        _load_files!(xf, zip_io; kw...)
+    catch e
+        root = _task_root_exception(e)
+        root isa XLSXError ? throw(root) : rethrow()
+    end
+end
+
+# The exception that failed a task, through the wrappers `@sync` and `wait` add.
+function _task_root_exception(e)
+    e isa CompositeException && !isempty(e) && return _task_root_exception(first(e))
+    e isa TaskFailedException && return _task_root_exception(last(current_exceptions(e.task)).exception)
+    return e
+end
+
+function _load_files!(xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int,
+                      target_file::Union{Nothing,String}=nothing,
+                      split_sheets::Bool=true)
 
     (pass < 1 || pass > 3) && throw(XLSXError("Unknown pass to read files."))
     wb = get_workbook(xf)
@@ -1186,6 +1137,8 @@ function load_files!(xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int,
                         xf.namespace[file.name] = _get_ns_prefix_from_string(file.raw)
                         if xf.is_writable
                             sst_load!(wb)
+                        else
+                            get_sst(wb).raw = file.raw   # loaded from this when a string is first read
                         end
                     end
                 end
@@ -1195,7 +1148,7 @@ function load_files!(xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int,
                 will_eager_fill = xf.use_cache_for_sheet_data && xf.is_writable
                 if will_eager_fill
                     # store stub now; full raw only needed transiently for the fill below
-                    xf.data[file.name] = something(file.node, first(splitNode(file.raw, "sheetData")))
+                    xf.data[file.name] = something(file.node, splitNode(file.raw, "sheetData"))
                     xf.files[file.name] = true
                     for sheet in wb.sheets
                         get_relationship_target_by_id("xl", wb, sheet.relationship_id) == file.name &&
@@ -1240,16 +1193,28 @@ function load_files!(xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int,
     end
 
     nworkers = min(max_threads(), length(ZipArchives.zip_names(zip_io)))
-    @sync for _ in 1:max(nworkers, 1)
-        Threads.@spawn begin
-            for file in filtered_files
-                readfile = process_file(zip_io, file, split_sheets)
-                put!(read_files, readfile)
+    readers_done = false
+    try
+        @sync for _ in 1:max(nworkers, 1)
+            Threads.@spawn begin
+                for file in filtered_files
+                    readfile = process_file(zip_io, file, split_sheets)
+                    put!(read_files, readfile)
+                end
+            end
+        end
+        readers_done = true
+    finally
+        # Closed even when a reader fails, or the consumer would wait on it forever.
+        close(read_files)
+        if !readers_done
+            try
+                wait(consumer)   # let it stop before reporting the readers' error
+            catch consumer_error  # a consequence of that error, which is the one reported
+                consumer_error isa InterruptException && rethrow()
             end
         end
     end
-
-    close(read_files)
     wait(consumer)
 end
 
@@ -1294,7 +1259,7 @@ function process_file(zip_io::ZipArchives.ZipReader, filename::String, split_she
                 node = XML.Element("sst")  # placeholder; SST is loaded via sst_load!
                 raw  = xml_str
             elseif _is_worksheet_part(filename)
-                node = split_sheets ? first(splitNode(xml_str, "sheetData")) : nothing
+                node = split_sheets ? splitNode(xml_str, "sheetData") : nothing
                 raw  = xml_str      # full worksheet for LazyNode construction
             else
                 node = parse(xml_str, XML.Node)

@@ -130,7 +130,7 @@ function _protected_style(ws::Worksheet, allXfNodes::Vector{XML.Node}, style::In
     old = _xf_protection(styles_cell_xf(allXfNodes, style))
     l = something(locked, old.locked)
     h = something(hidden, old.hidden)
-    node = XML.Node{String}(XML.Element, "protection", ["locked" => (l ? "1" : "0"), "hidden" => (h ? "1" : "0")], nothing, nothing)
+    node = _element_node("protection", ["locked" => (l ? "1" : "0"), "hidden" => (h ? "1" : "0")], nothing)
     return Int(update_template_xf(ws, allXfNodes, CellDataFormat(style), node; apply="applyProtection").id)
 end
 

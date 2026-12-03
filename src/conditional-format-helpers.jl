@@ -101,7 +101,7 @@ function add_cf_to_XML(ws, new_cf)
     l = insert_index(root, "conditionalFormatting", WORKSHEET_ORDER)
     len = length(root)
     if l != len
-        insert!(root.children, l+1, new_cf)
+        _insert_child!(root, l+1, new_cf)
     else
         push!(root, new_cf)
     end
@@ -130,8 +130,9 @@ function update_worksheet_cfx!(cfx, ws, rng)
     allcfs = _cfs_in(xmlroot(get_workbook(ws), ws.relationship_id))
     matchcfs = filter(x -> x["sqref"] == sq, allcfs)
     l = length(matchcfs)
+    cfx = _with_prefix(cfx, pfx)     # in the sheet's namespace prefix, if it has one
     if l == 0
-        new_cf = XML.Element("conditionalFormatting"; sqref=sq)
+        new_cf = XML.Element(pfx * "conditionalFormatting"; sqref=sq)
         push!(new_cf, cfx)
         add_cf_to_XML(ws, new_cf)
     elseif l == 1
@@ -264,6 +265,8 @@ end
 function _check_cfvo(name::AbstractString, type, val, types; optional::Bool=true)
     (optional && isnothing(type)) || type in types ||
         throw(XLSXError("Invalid $(name)_type: $type. Valid options are: $(join(types, ", "))."))
+    type in ("percentile", "percent", "num", "formula") && isnothing(val) &&
+        throw(XLSXError("A $(name)_type of `$type` needs a $(name)_val."))
     (!isnothing(type) && type == "formula") || isnothing(val) || is_valid_fixed_cellname(val) ||
         is_valid_fixed_sheet_cellname(val) || !isnothing(tryparse(Float64, val)) ||
         throw(XLSXError("Invalid $(name)_val: `$val`. Valid options (unless $(name)_type is `formula`) are a CellRef (e.g. `\$A\$1`) or a number."))
@@ -280,29 +283,33 @@ function Add_Cf_Dx(wb::Workbook, new_dx::XML.Node)::DxFormat
     
     i, j = get_idces(xroot, "styleSheet", "dxfs")
 
-    if isnothing(j) # No existing conditional formats so need to add a block (is this even possible?). Push everything lower down one.
-        throw(XLSXError("No <dxfs> block found in the styles.xml file. Please submit an issue to report this and attach the Excel file you were working with."))
-    else
-        existing_dxf_elements_count = length(xml_elements(xroot[i][j]))
-
-        if parse(Int, xroot[i][j]["count"]) != existing_dxf_elements_count
-            throw(XLSXError("Wrong number of xf elements found: $existing_dxf_elements_count. Expected $(parse(Int, xroot[i][j]["count"]))."))
-        end
+    if isnothing(j)
+        # `<dxfs>` is optional; Excel writes one, other writers may not. Add an empty one
+        # in its place in the schema's order, before the parts that follow it.
+        root = xroot[i]
+        kids = XML.children(root)
+        k = findfirst(c -> XML.nodetype(c) == XML.Element &&
+                           localname(c) in ("tableStyles", "colors", "extLst"), kids)
+        _insert_child!(root, something(k, length(kids) + 1), XML.Element(pfx * "dxfs"; count = "0"))
+        i, j = get_idces(xroot, "styleSheet", "dxfs")
     end
+    existing_dxf_elements_count = length(xml_elements(xroot[i][j]))
+    _count_matches(xroot[i][j], existing_dxf_elements_count) ||
+        throw(XLSXError("Wrong number of dxf elements found: $existing_dxf_elements_count. Expected $(xroot[i][j]["count"])."))
 
     #   Don't reuse duplicates here. Always create new!
     existingdx = xml_elements(xroot[i][j])
-    dxfs = unlink(xroot[i][j], ("dxfs", "dxf")) # Create the new <dxfs> Node
+    dxfs = unlink(xroot[i][j], ("dxfs", "dxf"), pfx) # Create the new <dxfs> Node
     if length(existingdx) > 0
         for c in existingdx
             push!(dxfs, c) # Copy each existing <dxf> into the new <dxfs> Node
         end
     end
-    push!(dxfs, new_dx)
+    push!(dxfs, _with_prefix(new_dx, pfx))   # in styles.xml's namespace prefix, if it has one
 
     xroot[i][j] = dxfs # Update the worksheet with the new cols.
 
-    xroot[i][j]["count"] = string(existing_dxf_elements_count + 1)
+    _set_count!(xroot[i][j], existing_dxf_elements_count + 1)
 
     return DxFormat(existing_dxf_elements_count) # turns out this is the new index (because it's zero-based)
 
@@ -408,12 +415,9 @@ _cf_anchor(rng::CellRange) = rng.start
 _cf_anchor(ncr::NonContiguousRange) =
     (a = first(ncr.rng); a isa CellRef ? a : a.start)
 
-function _cf_range(ws::Worksheet, sqref::AbstractString)
-    s = join(split(strip(sqref)), ",")
-    occursin(',', s) && return NonContiguousRange(ws, s)
-    is_valid_cellname(s) && return CellRange(CellRef(s), CellRef(s))
-    return CellRange(s)
-end
+# The range of a conditional format's `sqref` as read, which may name whole
+# columns or rows (`A:A`, `1:3`).
+_cf_range(ws::Worksheet, sqref::AbstractString) = _sqref_range(ws, sqref, "a conditional format")
 
 function _check_cf_areas(ws::Worksheet, rng::CfRange)
     dim = get_dimension(ws)

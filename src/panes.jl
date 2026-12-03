@@ -151,7 +151,7 @@ function _update_sheet_view!(f, ws::Worksheet)
     wroot_idx, sv_idx = get_idces(doc, "worksheet", "sheetViews")
     wroot_idx === nothing && throw(XLSXError("Malformed worksheet: no <worksheet> root element found."))
     xroot = doc[wroot_idx]
-    isnothing(xroot.children) && throw(XLSXError("Malformed worksheet: <worksheet> element has no children."))
+    isempty(XML.children(xroot)) && throw(XLSXError("Malformed worksheet: <worksheet> element has no children."))
     root_children = XML.children(xroot)
 
     existing_attrs = Pair{String,String}[]
@@ -161,7 +161,7 @@ function _update_sheet_view!(f, ws::Worksheet)
 
     if sv_idx !== nothing
         sheetViews_node = root_children[sv_idx]
-        sheetViews_children = sheetViews_node.children  # may be `nothing` if self-closed <sheetViews/>
+        sheetViews_children = XML.children(sheetViews_node)  # may be `nothing` if self-closed <sheetViews/>
         if !isnothing(sheetViews_children)
             existing_sv_idx = find_child_index(sheetViews_children, "sheetView")
             if existing_sv_idx !== nothing
@@ -189,7 +189,7 @@ function _update_sheet_view!(f, ws::Worksheet)
                 break
             end
         end
-        insert!(root_children, insertpos, new_sheetViews)
+        _insert_child!(xroot, insertpos, new_sheetViews)
     elseif isnothing(sheetViews_children)
         # <sheetViews/> exists but is self-closed (no children vector to splice
         # into) -- replace the whole node, built together with its <sheetView>.

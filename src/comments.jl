@@ -211,7 +211,7 @@ function _remove_note!(xf::XLSXFile, sheet_path::String, ref::CellRef)::Bool
     i = findfirst(c -> XML.nodetype(c) == XML.Element && localname(c) == "comment" && get_attr(c, "ref") == r,
                   XML.children(list))
     isnothing(i) && return false
-    deleteat!(XML.children(list), i)
+    _delete_child!(list, i)
 
     vml_path = _legacy_vml_path(xf, sheet_path)
     if !isnothing(vml_path) && haskey(xf.binary_data, vml_path)
@@ -369,7 +369,7 @@ function _set_comment_xml!(xf::XLSXFile, path::String, ref::String, author::Abst
     if isnothing(list)
         list = XML.Element(tag("commentList"))
         j = findfirst(n -> XML.nodetype(n) == XML.Element && localname(n) == "authors", XML.children(root))
-        insert!(XML.children(root), j + 1, list)
+        _insert_child!(root, j + 1, list)
     end
 
     t = XML.Element(tag("t"), XML.Text(String(text)); var"xml:space"="preserve")
@@ -394,7 +394,7 @@ function _set_comment_xml!(xf::XLSXFile, path::String, ref::String, author::Abst
 
     kids = XML.children(list)
     i = findfirst(c -> XML.nodetype(c) == XML.Element && localname(c) == "comment" && get_attr(c, "ref") == ref, kids)
-    isnothing(i) ? push!(list, comment) : (kids[i] = comment)
+    isnothing(i) ? push!(list, comment) : (list[i] = comment)
     return nothing
 end
 
@@ -446,7 +446,7 @@ function ensure_legacy_vml!(xf::XLSXFile, sheet_path::String)::String
     _ensure_r_namespace!(sheet_root)
     el = XML.Element(prefixed_tag(_root_prefix(sheet_root), "legacyDrawing"))
     el["r:id"] = rid
-    insert!(XML.children(sheet_root), insert_index(sheet_root, "legacyDrawing", WORKSHEET_ORDER) + 1, el)
+    _insert_child!(sheet_root, insert_index(sheet_root, "legacyDrawing", WORKSHEET_ORDER) + 1, el)
     return path
 end
 
@@ -562,7 +562,7 @@ function _remove_sheet_part!(xf::XLSXFile, sheet_path::String, type::String; tar
         XML.nodetype(n) == XML.Element && get_attr(n, "Type") == type || continue
         path = resolve_relative_target(dir, get_attr(n, "Target"))
         isnothing(target) || path == target || continue
-        deleteat!(kids, i)
+        _delete_child!(root, i)
         delete_part_and_orphans!(xf, path)
     end
     return nothing
@@ -571,6 +571,6 @@ end
 function _remove_sheet_element!(xf::XLSXFile, sheet_path::String, name::String)
     root = xml_root_element(get_xml_data(xf, sheet_path))
     i = findfirst(n -> XML.nodetype(n) == XML.Element && localname(n) == name, XML.children(root))
-    isnothing(i) || deleteat!(XML.children(root), i)
+    isnothing(i) || _delete_child!(root, i)
     return nothing
 end

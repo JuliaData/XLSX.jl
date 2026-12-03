@@ -700,6 +700,10 @@ mutable struct SharedStringTable
     rich::Dict{Int64, String}       # 0-based index => raw `<si>` XML
     index::Dict{String, Int64}      # plain text => 0-based index
     rich_index::Dict{String, Int64} # raw `<si>` XML => 0-based index
+    # The part's text as read, until the table is loaded from it: a read-only file
+    # loads its table only when a string is first read, and must not need its source
+    # again for that (it may be gone, or an `IO` that can't be read twice).
+    raw::Union{Nothing,String}
     # Atomic: a read-only file loads its table on the first string read, and sheets
     # may be read from several tasks at once (see `sst_unformatted_string`).
     @atomic is_loaded::Bool
@@ -927,7 +931,7 @@ sh = xf["mysheet"] # get a reference to a Worksheet
 mutable struct XLSXFile <: MSOfficePackage
     source::Union{AbstractString, IO}
     use_cache_for_sheet_data::Bool
-    load_formulas::Bool                          # ← new
+    load_formulas::Bool
     files::Dict{String, Bool}
     data::Dict{String, Union{XML.Node, String}}
     namespace::Dict{String, Union{String, Nothing}}
@@ -1023,7 +1027,6 @@ struct TableRowIterator{I<:SheetRowIterator}
     stop_in_row_function::Union{Nothing, Function}
     keep_empty_rows::Bool
     missing_strings::Set{String}
-    resume::Union{Nothing, Tuple{SheetRow, Any}}  # pre-fetched (row, state) to start from, or nothing
 end
 
 struct TableRow

@@ -27,7 +27,11 @@ Returns the filepath of the written file if a filename is supplied, or `nothing`
 """
 function savexlsx(f::XLSXFile)
     if f.source isa IO
-        _reset_io_for_save!(f.source)
+        # Made in full before the source is emptied, so that a failure leaves it as it was.
+        buf = IOBuffer()
+        writexlsx(buf, f)
+        write(_reset_io_for_save!(f.source), take!(buf))
+        return nothing
     elseif isa(f.source, AbstractString)
         if f.source == "blank.xlsx"
             throw(XLSXError("Can't save to a blank `XLSXFile` instance. Use `writexlsx` instead to specify a file name."))
@@ -90,8 +94,7 @@ function writexlsx(output_source::Union{AbstractString,IO}, xf::XLSXFile; overwr
         throw(XLSXError("Some internal files were not loaded into memory for unknown reasons."))
     end
     _check_overwrite(output_source, overwrite)
-
-    ZipArchives.ZipWriter(output_source) do xlsx
+    _write_zip(output_source) do xlsx
         _write_package!(xlsx, xf)
     end
 
@@ -102,6 +105,19 @@ function writexlsx(output_source::Union{AbstractString,IO}, xf::XLSXFile; overwr
         return nothing
     end
 
+end
+
+# Write a zip with `f(::ZipWriter)` to an `IO`, or to a file. For a file the zip is
+# made in memory and written only once complete, so a failure part way leaves the file
+# as it was rather than half-written. (Not a temporary file moved over the target: a
+# synced folder, such as OneDrive's, or a virus scanner can hold the target open, and
+# the move then fails where writing over it does not.)
+_write_zip(f, io::IO) = ZipArchives.ZipWriter(f, io)
+function _write_zip(f, path::AbstractString)
+    buf = IOBuffer()
+    ZipArchives.ZipWriter(f, buf)
+    write(path, take!(buf))
+    return nothing
 end
 
 _check_overwrite(::IO, ::Bool) = nothing
@@ -147,8 +163,10 @@ function _write_package!(xlsx::ZipArchives.ZipWriter, xf::XLSXFile; streamed=())
         write(xlsx, xf.binary_data[f])
     end
 
-    # write sharedString table
-    if !isempty(get_sst(wb))
+    # Write the sharedString table if it has strings, or if the workbook has a
+    # relationship to one, which would otherwise name a part the package lacks.
+    if !isempty(get_sst(wb)) || has_sst(wb)
+        sst_load!(wb)
         ZipArchives.zip_newfile(xlsx, "xl/sharedStrings.xml"; compress=true)
         write_sst_xml(xlsx, wb)
     end
@@ -303,7 +321,7 @@ function _sheet_xml_frame(sheet::Worksheet, dimension::Union{Nothing,CellRange})
     i, j = get_idces(doc, "worksheet", "dimension")
     if !isnothing(j)
         if isnothing(dimension)
-            deleteat!(doc[i].children, j)
+            _delete_child!(doc[i], j)
         else
             doc[i][j]["ref"] = string(dimension)
         end
@@ -323,7 +341,7 @@ function _sheet_xml_frame(sheet::Worksheet, dimension::Union{Nothing,CellRange})
     a = XML.attributes(doc[i][j])
     if !isnothing(a)
         for (k, v) in a
-            print(head, " ",k,"=\"",v,"\"")
+            print(head, " ", k, "=\"", XML.escape(v; attribute = true), "\"")
         end
     end
     print(head, ">")
@@ -539,7 +557,12 @@ function _write_cache_rows!(out::IO, sheet::Worksheet, pfx::String)
         close(free, e)    # a channel closed with `e` throws `e`: the workers stop
         close(chunks, e)
     end
-    wait(workers)   # rethrows a worker's error, or the writer's as they stopped on it
+    try
+        wait(workers)   # rethrows a worker's error, or the writer's as they stopped on it
+    catch e
+        root = _task_root_exception(e)   # an XLSXError as itself, not as a task's failure
+        root isa XLSXError ? throw(root) : rethrow()
+    end
     isnothing(failed) || throw(failed)
     return nothing
 end
@@ -667,27 +690,7 @@ function encode(d::CellValueType)
         throw(XLSXError("Unknown CellDatatype: $d"))
     end
 end
-function encode(d::CellErrorType)
-    if d == XL_NULL
-        return "#NULL!"
-    elseif d == XL_DIV0
-        return "#DIV/0!"
-    elseif d == XL_VALUE
-        return "#VALUE!"
-    elseif d == XL_REF
-        return "#REF!"
-    elseif d == XL_NAME
-        return "#NAME?"
-    elseif d == XL_NUM
-        return "#NUM!"
-    elseif d == XL_NA
-        return "#N/A"
-    elseif d == XL_SPILL
-        return "#SPILL!"
-    else
-        throw(XLSXError("Unknown CellErrorType: $d"))
-    end
-end
+encode(d::CellErrorType) = get_error_string(UInt64(d))   # the text Excel writes, "#REF!"
 
 # Write one row of the cache as XML to `row_node`. `w` holds what every row needs
 # (see `_RowWriter`); integers and cell references are written without making
@@ -746,10 +749,7 @@ function process_cache_row!(row_node::IOBuffer, cacherow, w::_RowWriter)
         elseif cell.datatype == CT_RICHVALUE   # what programs without rich values show
             v_other = "#VALUE!"
             has_value = true
-        elseif !is_raw && cell.datatype != CT_EMPTY
-            v_other = getdata(ws, cell)
-            has_value = !ismissing(v_other) && v_other != ""
-        end
+        end   # every other type is raw (`_is_raw_value_type`), or empty
 
         if !has_value && !has_formula
             write(row_node, "/>")
@@ -855,9 +855,16 @@ function update_workbook_xml!(xl::XLSXFile) # Need to update <sheets> and <defin
 
     # Have Excel recalculate every formula when it opens the file, keeping the
     # workbook's own calculation settings (manual calculation, iteration, R1C1, ...).
+    # A workbook without `<calcPr>` (Excel always writes one; other writers may not)
+    # is given one. Rebuilt rather than set in place: `<calcPr/>` has no attributes
+    # to add to.
     i, j = get_idces(wbdoc, "workbook", "calcPr")
-    if !isnothing(j)
-        wbdoc[i][j]["fullCalcOnLoad"] = "1"
+    if isnothing(j)
+        root = wbdoc[i]
+        _insert_child!(root, insert_index(root, "calcPr", WORKBOOK_ORDER) + 1,
+                XML.Element("$(pfx)calcPr"; fullCalcOnLoad = "1"))
+    else
+        wbdoc[i][j] = _with_atts(wbdoc[i][j], ("fullCalcOnLoad" => "1",))
     end
 
     #update defined names
@@ -866,7 +873,7 @@ function update_workbook_xml!(xl::XLSXFile) # Need to update <sheets> and <defin
     if isempty(wb.workbook_names) && isempty(wb.worksheet_names)
         # No defined names left: drop any existing block rather than leaving a
         # stale one behind (an empty <definedNames/> is not valid ECMA-376).
-        isnothing(j) || deleteat!(wbdoc[i].children, j)
+        isnothing(j) || _delete_child!(wbdoc[i], j)
     else
         if isnothing(j)
             # there is no <definedNames> block in the workbook's xml file, so we'll need to create one
@@ -875,7 +882,7 @@ function update_workbook_xml!(xl::XLSXFile) # Need to update <sheets> and <defin
             definedNames = XML.Element("$(pfx)definedNames")
             len = length(wbdoc[i])
             if l != len
-                insert!(wbdoc[i].children, l + 1, definedNames)
+                _insert_child!(wbdoc[i], l + 1, definedNames)
             else
                 push!(wbdoc[i], definedNames)
             end

@@ -281,7 +281,7 @@ the workbook's current theme.
 - `theme`   : an index into the workbook's theme palette (`xl/theme/theme1.xml`), optionally
               adjusted by `tint`. This reads the workbook's actual theme colors, so it
               reflects custom themes correctly rather than assuming the Excel default.
-- `indexed` : an index into the legacy 56-color indexed palette.
+- `indexed` : an index into the legacy 64-color indexed palette.
 - `auto`    : Excel's automatic color, resolved to black ("FF000000").
 
 If none of these keys is present, `resolveColor` returns "FF000000".

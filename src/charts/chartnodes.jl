@@ -77,14 +77,19 @@ _chartnode(c::Chart) = first_element_with_tag(chart_root(c), "chart")
 # Read a boolean `val` attribute from a child element. Returns `nothing` when
 # the element is absent, which throughout the chart schema means "inherit" or
 # "Excel's default" rather than false.
-_bool_val(el::Union{Nothing,XML.Node}, tag::AbstractString) =
-    (v = _attr(first_element_with_tag(el, tag), "val");
-     isnothing(v) ? nothing : v in ("1", "true"))
+# An xsd:boolean as text, `nothing` if absent: true for "1" or "true", false otherwise.
+_xsd_bool(v::Union{Nothing,AbstractString}) = isnothing(v) ? nothing : v in ("1", "true")
 
+# A child element's boolean `val`.
+_bool_val(el::Union{Nothing,XML.Node}, tag::AbstractString) = _xsd_bool(_attr(first_element_with_tag(el, tag), "val"))
+
+# An integer `val`. Parsed to Int64: c:axId and c:crossAx carry unsigned 32-bit values,
+# which Excel writes near the top of the range, past Int32 on 32-bit Julia.
 _int_val(el::Union{Nothing,XML.Node}, tag::AbstractString) =
     (v = _attr(first_element_with_tag(el, tag), "val");
-     isnothing(v) ? nothing : parse(Int, v))
+     isnothing(v) ? nothing : parse(Int64, v))
 
+# A number `val`: xsd:double throughout; a date on a dateAx is a serial number.
 _num_val(el::Union{Nothing,XML.Node}, tag::AbstractString) =
     (v = _attr(first_element_with_tag(el, tag), "val");
      isnothing(v) ? nothing : parse(Float64, v))
@@ -105,10 +110,22 @@ in `xf.data`.
 Splices into the existing document so the declaration and any other top-level
 nodes survive.
 """
+# The edit every chart setter makes: read the part, rebuild it along a path, store it.
+# `plan(root, pfx)` gives the path's steps and the function to apply at its end.
+function _edit_chart!(plan, c::AbstractChart)
+    root = chart_root(c)
+    pfx  = chart_ns_prefixes(root)
+    steps, f = plan(root, pfx)
+    set_chart_root!(c, rebuild_path(root, steps, f; prefixes = pfx, parent_key = _root_key(c)))
+    return c
+end
+_root_key(::Chart)   = (NS_C, "chartSpace")
+_root_key(::ChartEx) = _CX_ROOT_KEY
+
 function set_chart_root!(c::AbstractChart, newroot::XML.Node)
     doc = get_xml_data(c.package, c.path)
     old = xml_root_element(doc)
-    c.package.data[c.path] = replace_child(doc, old, newroot)
+    c.package.data[c.path] = replace_child(doc, old, _with_drawingml_ns(newroot))
     return nothing
 end
 
@@ -175,7 +192,7 @@ end
 _dlbl_node(ser::XML.Node, point::Integer) = _point_node(first_element_with_tag(ser, "dLbls"), "dLbl", point)
 
 _group_axids(n::XML.Node) =
-    Int[parse(Int, v) for a in elements_with_tag(n, "axId") for v in (_attr(a, "val"),) if !isnothing(v)]
+    Int64[parse(Int64, v) for a in elements_with_tag(n, "axId") for v in (_attr(a, "val"),) if !isnothing(v)]
 
 function _group_node(c::Chart, root::XML.Node, g::ChartGroup)
     tag  = String(g.kind)
@@ -264,7 +281,7 @@ function _check_sym(v, allowed, what)
 end
 
 # xsd:double as Excel writes it: integers without a trailing `.0`.
-_xsd_double(x::Float64) = isinteger(x) && abs(x) < 1e15 ? string(Int(x)) : string(x)
+_xsd_double(x::Float64) = isinteger(x) && abs(x) < 1e15 ? string(Int64(x)) : string(x)
 
 function _finite(v, what)
     v === :inherit && return :inherit
@@ -280,13 +297,8 @@ function _check_pct(v, lo, hi, what)
 end
 
 # Rebuild the spPr under the element `stepsof(root)` addresses, applying g(sp, pfx).
-function _set_shape_under(c::Chart, stepsof, g)
-    root = chart_root(c)
-    pfx  = ns_prefixes(root)
-    new  = rebuild_path(root, [stepsof(root)...; (NS_A, "spPr") => "spPr"],
-                        sp -> g(sp, pfx); prefixes = pfx)
-    set_chart_root!(c, new)
-    return c
+_set_shape_under(c::Chart, stepsof, g) = _edit_chart!(c) do root, pfx
+    [stepsof(root)...; (NS_A, "spPr") => "spPr"], sp -> g(sp, pfx)
 end
 
 _ln_setter(kw) = (sp, pfx) -> _sp_with_line(sp, (NS_A, "spPr"), ln -> _ln_with(ln, pfx; kw...), pfx)

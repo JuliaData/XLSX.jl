@@ -80,6 +80,10 @@ const _REF_PART = r"^(\$?)([A-Za-z]{1,3})?(\$?)([0-9]+)?$"
 function _shift_ref_body(body::AbstractString, e::RowColEdit)::Union{Nothing,String}
     parts = [match(_REF_PART, p) for p in split(body, ':')]
     any(isnothing, parts) && return String(body)   # not a reference we understand: leave it
+    # Past the last column (XFD) or row, it is a name, such as `XYZ1` or `TAX2024`.
+    any(m -> (!isnothing(m[2]) && decode_column_number(m[2]) > EXCEL_MAX_COLS) ||
+             (!isnothing(m[4]) && something(tryparse(Int64, m[4]), typemax(Int64)) > EXCEL_MAX_ROWS), parts) &&
+        return String(body)
     cap = e.axis === :row ? 4 : 2                     # the row digits, or the column letters
     any(m -> isnothing(m[cap]), parts) && return String(body)   # a whole row (column) range: unmoved
     pos = [e.axis === :row ? parse(Int, m[4]) : decode_column_number(m[2]) for m in parts]

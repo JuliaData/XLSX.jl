@@ -38,7 +38,7 @@ function _worksheet_ext!(root::XML.Node, uri::AbstractString)
     chn = XML.children(root)
     i = findfirst(c -> XML.nodetype(c) == XML.Element && localname(c) == "extLst", chn)
     if isnothing(i)
-        push!(chn, XML.Element(pfx * "extLst"))   # `extLst` is last in `WORKSHEET_ORDER`
+        push!(root, XML.Element(pfx * "extLst"))   # `extLst` is last in `WORKSHEET_ORDER`
         i = length(chn)
     end
     extlst = chn[i]
@@ -50,7 +50,7 @@ function _worksheet_ext!(root::XML.Node, uri::AbstractString)
     kids = XML.children(extlst)
     j = isnothing(mine) ? nothing :
         findfirst(c -> XML.nodetype(c) == XML.Element && (r = rank(c); !isnothing(r) && r > mine), kids)
-    isnothing(j) ? push!(extlst, ext) : insert!(kids, j, ext)
+    isnothing(j) ? push!(extlst, ext) : _insert_child!(extlst, j, ext)
     return ext
 end
 
@@ -142,7 +142,7 @@ function addSparklines(ws::Worksheet, location::Union{AbstractString,CellRef,Cel
         b = xml_elements(ext)[block]
         kids = XML.children(b)
         j = findfirst(c -> XML.nodetype(c) == XML.Element, kids)
-        insert!(kids, something(j, length(kids) + 1), group)   # Excel puts a new group first
+        _insert_child!(b, something(j, length(kids) + 1), group)   # Excel puts a new group first
     end
     update_worksheets_xml!(get_xlsxfile(ws))
     return nothing
@@ -403,7 +403,7 @@ function _inherit_sparklines!(ws::Worksheet, e::RowColEdit)
                 cell = e.axis === :row ? CellRef(n, c.column_number) : CellRef(c.row_number, n)
                 el = XML.Element(XML.tag(s), XML.Element(tag("f"), XML.Text(shift_excel_references(f, offset))),
                                  XML.Element(tag("sqref"), XML.Text(string(cell))))
-                insert!(XML.children(sparks), i + k, el)
+                _insert_child!(sparks, i + k, el)
             end
         end
     end

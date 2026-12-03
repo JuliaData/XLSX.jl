@@ -117,7 +117,8 @@ end
     getLabelTextProp(c::Chart, i::Integer, field::Symbol) -> Effective
 
 Resolve one field of the data-label text formatting for series `i`, walking
-`c:txPr` from the series up through the group, plot area and chart space.
+`c:txPr` from the series up through the group and the chart space. (The plot area
+has no `c:txPr` of its own in the schema, so it is not a rung.)
 
 `field` is one of $(_doc_syms(_RUN_PROP_FIELDS)) — the DrawingML names in the
 table at [`setChartTitleTextProp`](@ref); unlike the setters, this does not take
@@ -160,9 +161,6 @@ function _text_chain(c::Chart, i::Integer)
         _site_path(:series, :text, _series(c, i).raw,      "dLbls", "txPr"),
         _site_path(:group,  :text, getSeriesGroup(c, i).raw, "dLbls", "txPr"),
     ]
-    chrt = first_element_with_tag(root, "chart")
-    pa = isnothing(chrt) ? nothing : first_element_with_tag(chrt, "plotArea")
-    isnothing(pa) || push!(chain, _site_path(:plotarea, :text, pa, "txPr"))
     push!(chain, _site_path(:chartspace, :text, root, "txPr"))
     return chain
 end

@@ -460,9 +460,18 @@ const _NSDECL = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main
                          <a:lnSpc><a:spcPct val="150000"/></a:lnSpc>
                          <a:spcBef><a:spcPts val="1200"/></a:spcBef>
                        </a:pPr>""")
-        @test XLSX.Charts._attr_spacing(pPr, "lnSpc") == (:frac, 1.5)
+        @test XLSX.Charts._attr_spacing(pPr, "lnSpc") == (:pct, 150.0)
         @test XLSX.Charts._attr_spacing(pPr, "spcBef") == (:pts, 12.0)
         @test XLSX.Charts._attr_spacing(pPr, "spcAft") === nothing
+
+        # Read and written back unchanged: a percentage was once written as points.
+        wb = XLSX.get_workbook(XLSX.newxlsx())
+        pp = XLSX.Charts.parse_drawing_paragraph_props(wb, pPr)
+        s  = XML.write(XLSX.Charts._para_props_node(pp, Dict(XLSX.NS_A => "a")))
+        @test occursin("<a:spcPct val=\"150000\"/>", s)
+        @test occursin("<a:spcPts val=\"1200\"/>", s)
+        bad = XLSX.Charts.DrawingParaProps(linespacing = (:frac, 1.5))
+        @test_throws XLSX.XLSXError XLSX.Charts._para_props_node(bad, Dict(XLSX.NS_A => "a"))
     end
 
     # -----------------------------------------------------------------------

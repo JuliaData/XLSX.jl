@@ -412,9 +412,9 @@ function _check_sortable(ws::Worksheet, area::CellRange)
         cell = getcell(ws, r, c)
         cell isa Cell && cell.formula || continue
         f = get_formula_from_cache(ws, cell.ref)
-        spans = f isa Formula && !isnothing(f.ref) && f.ref != string(cell.ref) && size(CellRange(f.ref)) != (1, 1)
+        spans = f isa Formula && !isnothing(f.ref) && f.ref != string(cell.ref) && size(_range_of(f.ref)) != (1, 1)
         spans && throw(XLSXError("Cannot sort `$area`: cell $(cell.ref) has an array formula over `$(f.ref)`."))
-        f isa ReferencedFormula && !issubset(CellRange(f.ref), area) &&
+        f isa ReferencedFormula && !issubset(_range_of(f.ref), area) &&
             throw(XLSXError("Cannot sort `$area`: the formula in $(cell.ref) is shared with cells outside it (`$(f.ref)`)."))
     end
     for n in _hyperlink_nodes(get_xlsxfile(ws), _sheet_path(ws))

@@ -1184,3 +1184,66 @@ end
         SAVE_FILES && save_outfile(xf2)
     end
 end
+
+@testset "copysheet! gives the copy its own relationships" begin
+    xf = XLSX.newxlsx()
+    s  = xf[1]
+    XLSX.addHyperlink(s, "A1"; url = "https://example.com")   # the original's rId1
+    XLSX.addImage(s, "C3", joinpath(data_directory, "track_start.png"))
+    XLSX.setPageSetup(s; orientation = :landscape)
+    # as if it had printer settings, which the copy can't share
+    ps = only(n for n in XML.children(XLSX.xml_root_element(XLSX.get_worksheet_xml_document(s)))
+              if XML.nodetype(n) == XML.Element && XLSX.localname(n) == "pageSetup")
+    ps["r:id"] = "rId99"
+    cp = XLSX.copysheet!(s, "Copy")
+    path = XLSX.get_relationship_target_by_id("xl", xf.workbook, cp.relationship_id)
+    root = XLSX.xml_root_element(XLSX.get_xml_data(xf, path))
+    tops = [n for n in XML.children(root) if XML.nodetype(n) == XML.Element]
+    drawing = only(n for n in tops if XLSX.localname(n) == "drawing")
+    rels = XLSX.xml_root_element(xf.data[XLSX._sheet_rels_path(path)])
+    rel  = only(n for n in XLSX.elements_with_tag(rels, "Relationship")
+                if XLSX.get_attr(n, "Id") == XML.attributes(drawing)["r:id"])
+    @test XLSX.get_attr(rel, "Type") == XLSX.REL_DRAWING     # once the hyperlink's
+    # no r:id the copy has no relationship for
+    ids = Set(XLSX.get_attr(n, "Id") for n in XLSX.elements_with_tag(rels, "Relationship"))
+    for n in tops, (k, v) in something(XML.attributes(n), Dict{String,String}())
+        endswith(k, ":id") && @test v in ids
+    end
+    @test XLSX.getPageSetup(cp).orientation === :landscape
+    io = IOBuffer(); XLSX.writexlsx(io, xf)
+    @test length(XLSX.getImages(XLSX.readxlsx(IOBuffer(take!(io)))["Copy"])) == 1
+    SAVE_FILES && save_outfile(xf)
+end
+
+@testset "deletesheet! keeps shared parts" begin
+    xf = XLSX.newxlsx()
+    XLSX.addsheet!(xf, "Two")
+    p = "xl/pivotCache/pivotCacheDefinition1.xml"
+    xf.data[p] = XML.parse("<pivotCacheDefinition/>", XML.Node); xf.files[p] = true
+    sheet_path = XLSX.get_worksheet_internal_file(xf["Two"])
+    rels = XLSX._sheet_rels_path(sheet_path)
+    xf.data[rels] = XLSX.empty_rels_doc(); xf.files[rels] = true
+    push!(XLSX.xml_root_element(xf.data[rels]), XML.Element("Relationship"; Id="rId1", Type="x", Target="../pivotCache/pivotCacheDefinition1.xml"))
+    wbrels = XLSX.xml_root_element(xf.data["xl/_rels/workbook.xml.rels"])
+    push!(wbrels, XML.Element("Relationship"; Id="rId99", Type="x", Target="pivotCache/pivotCacheDefinition1.xml"))
+    XLSX.deletesheet!(xf, "Two")
+    @test haskey(xf.data, p)
+end
+
+@testset "workbook rels keep root attributes" begin
+    xf = XLSX.newxlsx()
+    XLSX.addsheet!(xf, "Two")
+    rels = XLSX.xml_root_element(xf.data["xl/_rels/workbook.xml.rels"])
+    rels["xmlns:mc"] = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+    XLSX.deletesheet!(xf, "Two")
+    rels = XLSX.xml_root_element(xf.data["xl/_rels/workbook.xml.rels"])
+    @test haskey(XML.attributes(rels), "xmlns:mc")
+end
+
+@testset "a long sheet's copy name" begin
+    xf = XLSX.newxlsx()
+    XLSX.renamesheet!(xf[1], "a"^30)
+    c1 = XLSX.copysheet!(xf[1]); c2 = XLSX.copysheet!(xf[1])
+    @test length(c1.name) <= 31 && length(c2.name) <= 31 && c1.name != c2.name
+    @test endswith(c1.name, " (copy)") && endswith(c2.name, " (copy) 2")
+end

@@ -138,14 +138,14 @@ function setLegendEntryDeleted(c::Chart, positions, deleted::Union{Bool,Symbol})
     isempty(ps) && return c
 
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     isnothing(_legend_node(root)) && throw(XLSXError(
         "Chart `$(c.name)` has no legend, so it has no legend entries to set."))
     idxs = unique(Int[_series_idx(c, root, i) for i in ps])
     lkey = (NS_C, "legend")
 
     new = rebuild_path(root, [(NS_C, "chart") => "chart", lkey => "legend"], lg -> begin
-        kids    = isnothing(lg.children) ? XML.Node[] : lg.children
+        kids    = XML.children(lg)
         others  = XML.Node[k for k in kids if localname(k) != "legendEntry"]
         entries = XML.Node[k for k in kids
                            if localname(k) == "legendEntry" && !(_int_val(k, "idx") in idxs)]
@@ -173,14 +173,9 @@ function _legend_overlay(v)
 end
 
 # Apply `f(lg, key, pfx)` to `c:legend`, creating it if absent, in one rebuild.
-function _set_legend(c::Chart, f)
-    root = chart_root(c)
-    pfx  = ns_prefixes(root)
+_set_legend(c::Chart, f) = _edit_chart!(c) do root, pfx
     lkey = (NS_C, "legend")
-    new  = rebuild_path(root, [(NS_C, "chart") => "chart", lkey => "legend"],
-                        lg -> f(lg, lkey, pfx); prefixes = pfx)
-    set_chart_root!(c, new)
-    return c
+    [(NS_C, "chart") => "chart", lkey => "legend"], lg -> f(lg, lkey, pfx)
 end
 
 """
@@ -268,7 +263,7 @@ Empty Cells* sets it:
 function setChartDispBlanksAs(c::Chart, how::Symbol)
     v    = _check_sym(get(_DISP_BLANKS_ALIASES, how, how), _DISP_BLANKS, "way to show empty cells")
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     key  = (NS_C, "chart")
     new  = rebuild_path(root, [key => "chart"], ch -> _with_val(ch, key, pfx, "dispBlanksAs", v);
                         prefixes = pfx)

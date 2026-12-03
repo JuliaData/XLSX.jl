@@ -147,7 +147,7 @@ function _splitnode_reference(xml_str::String, skipnode::String)
     while !XML.eof(c) && XML.nodetype(c) != XML.Element
         XML.next!(c)
     end
-    XML.eof(c) && return xml_str, ""
+    XML.eof(c) && return xml_str
     target_lazy = nothing
     while XML.next!(c) !== nothing
         XML.depth(c) == 0 && break
@@ -160,7 +160,7 @@ function _splitnode_reference(xml_str::String, skipnode::String)
         end
         XML.skip_element!(c)
     end
-    isnothing(target_lazy) && return xml_str, ""
+    isnothing(target_lazy) && return xml_str
     target_tag = XML.tag(target_lazy)
     attrs = XML.attributes(target_lazy)
     replacement = if isnothing(attrs) || isempty(attrs)
@@ -168,7 +168,7 @@ function _splitnode_reference(xml_str::String, skipnode::String)
     else
         "<$(target_tag) $(join(("$(k)=\"$(XML.escape(v; attribute = true))\"" for (k,v) in attrs), " "))/>"
     end
-    return XML.splicetext(target_lazy, replacement), ""
+    return String(XML.splicetext(target_lazy, replacement))
 end
 
 # Both must return the same result, or throw the same type of exception.
@@ -177,7 +177,7 @@ function _splitnode_agree(xml_str::String)
     actual   = try XLSX.splitNode(xml_str, "sheetData") catch e; e end
     expected isa Exception && return actual isa Exception && typeof(actual) == typeof(expected)
     actual isa Exception && return false
-    return actual[1] isa String && actual == expected
+    return actual isa String && actual == expected
 end
 
 @testset "splitNode" begin
@@ -237,13 +237,13 @@ end
             @test ok
         end
         # The result itself, for the cases where it's easy to state
-        @test XLSX.splitNode(ws("<sheetData foo=\"1\">$rows</sheetData><pageMargins left=\"0.7\"/>"), "sheetData")[1] ==
+        @test XLSX.splitNode(ws("<sheetData foo=\"1\">$rows</sheetData><pageMargins left=\"0.7\"/>"), "sheetData") ==
               ws("<sheetData foo=\"1\"/><pageMargins left=\"0.7\"/>")
-        @test XLSX.splitNode(ws("<sheetPr codeName=\"é\"/><sheetData>$rows</sheetData><!--ü-->"), "sheetData")[1] ==
+        @test XLSX.splitNode(ws("<sheetPr codeName=\"é\"/><sheetData>$rows</sheetData><!--ü-->"), "sheetData") ==
               ws("<sheetPr codeName=\"é\"/><sheetData/><!--ü-->")
-        @test XLSX.splitNode(ws("<dimension ref=\"A1\"/>"), "sheetData")[1] == ws("<dimension ref=\"A1\"/>")
+        @test XLSX.splitNode(ws("<dimension ref=\"A1\"/>"), "sheetData") == ws("<dimension ref=\"A1\"/>")
         # An attribute value is written back escaped, so the stub stays well-formed
-        stub = XLSX.splitNode(ws("<sheetData bar=\"a&amp;b&#10;c\">$rows</sheetData>"), "sheetData")[1]
+        stub = XLSX.splitNode(ws("<sheetData bar=\"a&amp;b&#10;c\">$rows</sheetData>"), "sheetData")
         @test stub == ws("<sheetData bar=\"a&amp;b&#10;c\"/>")
         sd = XLSX.xml_root_element(XML.parse(stub, XML.Node))[1]
         @test XML.attributes(sd)["bar"] == "a&b\nc"
@@ -260,14 +260,14 @@ end
         for eol in ("\r\n", "\r"), (name, (body, expected)) in cases
             xml = replace(ws(body), "\n" => eol)
             @test _splitnode_agree(xml)
-            out = XLSX.splitNode(xml, "sheetData")[1]
+            out = XLSX.splitNode(xml, "sheetData")
             out == replace(ws(expected), "\n" => eol) || println("splitNode CR case failed: $name, $(repr(eol))")
             @test out == replace(ws(expected), "\n" => eol)
             @test XML.parse(out, XML.Node) isa XML.Node
         end
         # The #482 shape: one CR LF, after the declaration, in a large sheet
         big = replace(ws("<sheetData>" * repeat(rows, 20_000) * "</sheetData><pageMargins left=\"0.7\"/>"), "?>\n" => "?>\r\n")
-        @test XLSX.splitNode(big, "sheetData")[1] == replace(ws("<sheetData/><pageMargins left=\"0.7\"/>"), "?>\n" => "?>\r\n")
+        @test XLSX.splitNode(big, "sheetData") == replace(ws("<sheetData/><pageMargins left=\"0.7\"/>"), "?>\n" => "?>\r\n")
     end
 
     @testset "uses no XML.jl internals" begin

@@ -61,16 +61,11 @@ setUniformStyle(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, col::Un
 function setUniformStyle(ws::Worksheet, rng::CellRange)::Union{Nothing,Int}
     _require_writable(ws, "set styles")
 
-    newid::Union{Nothing,Int} = nothing
-    is_first   = true
-    first_font = nothing
-
+    # Every cell of `rng`, which may reach past the sheet's dimension (see `_uniform!`).
+    st = _UniformStyle(nothing, true, nothing)
     for cellref in rng
-        newid, is_first, first_font = process_uniform_core(ws, cellref, newid, is_first, first_font)
+        cell = getcell(ws, cellref)
+        cell isa EmptyCell || _visit!(st, ws, cellref, cell)
     end
-
-    # -1 signals that all cells in the range were EmptyCells
-    is_first && return -1
-
-    return newid
+    return _uniform_result(st)   # -1 if every cell was empty
 end

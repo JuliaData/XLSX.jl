@@ -161,7 +161,7 @@ function get_referenced_formula(ws::Worksheet, cellref::CellRef; refs::Union{Not
             id = f.id
             master = isnothing(refs) ? _find_referenced_formula(ws, id) : get(refs, id, nothing)
             isnothing(master) && throw(XLSXError("No ReferencedFormula found for id=$id"))
-            offset = cell_offset(CellRange(master.ref).start, cellref)
+            offset = cell_offset(_range_of(master.ref).start, cellref)
             return shift_excel_references(master.formula, offset)
         else
             throw(XLSXError("Cell `$cellref` does not contain a formula reference!"))
@@ -183,7 +183,7 @@ end
 # 
 function rereference_formulae(ws::Worksheet, cell::Cell)
     wb = get_workbook(ws)
-    old_range = CellRange(get_formula_from_cache(ws, cell.ref).ref)
+    old_range = _range_of(get_formula_from_cache(ws, cell.ref).ref)
     ranges = CellRange[]
     if old_range.stop.column_number > old_range.start.column_number
         push!(ranges, CellRange(CellRef(old_range.start.row_number, old_range.start.column_number + 1), CellRef(old_range.start.row_number, old_range.stop.column_number)))
@@ -194,10 +194,17 @@ function rereference_formulae(ws::Worksheet, cell::Cell)
 
     f = get_formula_from_cache(ws, cell.ref)
     for newrng in ranges
-        if size(newrng) == (1, 1) # replace with simple formula for single cell
-            offset = cell_offset(cell.ref, newrng.start)
-            shifted = shift_excel_references(f.formula, offset)
-            add_formula_to_cache(ws, newrng.stop, Formula(shifted, nothing, nothing, f.unhandled))
+        # Only the cells still using the shared formula: any other may since have been
+        # given a value or a formula of its own, which must be left alone.
+        members = [c for c in newrng if _uses_shared_formula(ws, c, f.id)]
+        isempty(members) && continue
+        if length(members) == 1 || !(newrng.start in members)
+            # No cell to be the new master at the range's start: each cell left gets
+            # the formula as its own.
+            for c in members
+                shifted = shift_excel_references(f.formula, cell_offset(cell.ref, c))
+                add_formula_to_cache(ws, c, Formula(shifted, nothing, nothing, f.unhandled))
+            end
         else # update reference and re-index all referring formulas
             newid = new_ReferencedFormula_Id(ws)
             rereference_formulae(ws, cell, f, newrng, newid)
@@ -205,6 +212,14 @@ function rereference_formulae(ws::Worksheet, cell::Cell)
     end
     delete!(wb.formulas, SheetCellRef(ws.name, cell.ref))
     _updatecell!(ws, cell.ref; formula=false)   # read again: re-referencing changed cells
+end
+
+# Whether the cell at `ref` is one of the shared formula `id`'s other cells.
+function _uses_shared_formula(ws::Worksheet, ref::CellRef, id::Integer)::Bool
+    c = getcell(ws, ref)
+    (c isa EmptyCell || !c.formula) && return false
+    f = get(get_workbook(ws).formulas, SheetCellRef(ws.name, ref), nothing)
+    return f isa FormulaReference && f.id == id
 end
 
 # The cells keep their cached values and styles: only the formula each refers to changes.
@@ -285,20 +300,36 @@ end
 # shift the relative cell references in a formula when shifting a ReferencedFormula
 function shift_excel_references(formula::AbstractString, offset::Tuple{Integer,Integer})
     row_shift, col_shift = offset
+    col(abs, letters) = abs == "\$" ? letters : encode_column_number(decode_column_number(letters) + col_shift)
+    row(abs, digits)  = abs == "\$" ? digits  : string(parse(Int, digits) + row_shift)
     shift_one(ref) = begin
+        m = match(RGX_SHIFT_COLS, ref)
+        isnothing(m) || return m[1] * col(m[1], m[2]) * ":" * m[3] * col(m[3], m[4])
+        m = match(RGX_SHIFT_ROWS, ref)
+        isnothing(m) || return m[1] * row(m[1], m[2]) * ":" * m[3] * row(m[3], m[4])
         col_abs, col_letters, row_abs, row_digits = match(RGX_SHIFT_REF, ref).captures
-        new_col = col_abs == "\$" ? col_letters : encode_column_number(decode_column_number(col_letters) + col_shift)
-        new_row = row_abs == "\$" ? row_digits : string(parse(Int, row_digits) + row_shift)
-        col_abs * new_col * row_abs * new_row
+        col_abs * col(col_abs, col_letters) * row_abs * row(row_abs, row_digits)
     end
-    return _map_formula_code(code -> replace(code, RGX_SHIFT_REF => shift_one), formula)
+    return _map_formula_code(code -> replace(code, RGX_SHIFT_ANY => shift_one), formula)
 end
 
+# Whole columns (`A:C`) and whole rows (`1:3`), which shift as cells do, in their one
+# direction. Matched in the same pass as cell references, so nothing shifts twice.
+const RGX_SHIFT_COLS = r"^(\$?)([A-Z]{1,3}):(\$?)([A-Z]{1,3})$"
+const RGX_SHIFT_ROWS = r"^(\$?)([1-9][0-9]*):(\$?)([1-9][0-9]*)$"
+const RGX_SHIFT_ANY = Regex(
+    raw"(?<![A-Za-z0-9_.$])\$?[A-Z]{1,3}:\$?[A-Z]{1,3}(?![A-Za-z0-9_(!])" * "|" *
+    raw"(?<![A-Za-z0-9_.$:])\$?[1-9][0-9]*:\$?[1-9][0-9]*(?![A-Za-z0-9_(!:.])" * "|" *
+    RGX_SHIFT_REF.pattern)
+
 # The replacement pair that turns a reference to a cell or range on the deleted sheet
-# `name` into #REF! (the whole of it). Case-insensitive, as Excel compares sheet names.
+# `name` into #REF! (the whole of it): a cell or range (`A1`, `A1:B2`), whole columns
+# (`A:C`) or whole rows (`1:3`). Case-insensitive, as Excel compares sheet names.
 _missing_sheet_ref(name::String) =
-    Regex(_formula_sheet_ref_pattern(quoteit(name) * "!") *
-          raw"\$?[A-Z]{1,3}\$?[1-9][0-9]*(?::\$?[A-Z]{1,3}\$?[1-9][0-9]*)?", "i") => "#REF!"
+    Regex(_formula_sheet_ref_pattern(quoteit(name) * "!") * "(?:" *
+          raw"\$?[A-Z]{1,3}\$?[1-9][0-9]*(?::\$?[A-Z]{1,3}\$?[1-9][0-9]*)?" * "|" *
+          raw"\$?[A-Z]{1,3}:\$?[A-Z]{1,3}" * "|" *
+          raw"\$?[1-9][0-9]*:\$?[1-9][0-9]*" * ")", "i") => "#REF!"
 
 # Replace formula references to a sheet that has been deleted with #REF errors
 function update_formulas_missing_sheet!(wb::Workbook, name::String)
@@ -412,6 +443,9 @@ function update_sheet_xml_formulas_renamed_sheet!(wb::Workbook, old_name::String
     for ws in wb.sheets
         is_chartsheet(wb, ws.name) || _repoint_sheet_xml_formulas!(ws, repoint)
     end
+    # and the formulas tables keep in their own parts (calculated columns, totals rows)
+    is_writable(get_xlsxfile(wb)) &&
+        _rewrite_table_formulas!((f, _) -> replace(f, repoint), get_xlsxfile(wb))
     return nothing
 end
 
@@ -425,6 +459,7 @@ function update_sheet_xml_formulas_missing_sheet!(wb::Workbook, name::String)
     for ws in wb.sheets
         is_chartsheet(wb, ws.name) || _repoint_sheet_xml_formulas!(ws, repoint)
     end
+    _rewrite_table_formulas!((f, _) -> replace(f, repoint), get_xlsxfile(wb))   # and the tables' own
     return nothing
 end
 
@@ -440,46 +475,68 @@ If not, it will match the first identifier followed by '('.
 """
 function split_function_args(formula::AbstractString; fname::Union{Nothing,String}=nothing)
     pat = isnothing(fname) ? _GENERIC_FNAME_RE : _fname_pattern(fname)
-    m = match(pat, formula)
+    s = String(formula)
+    m = match(pat, s)
     isnothing(m) && return String[]
-    start = m.offset + length(m.match)
     depth = 1
-    buf = IOBuffer()
     args = String[]
-    i = start
-    while i <= lastindex(formula) && depth > 0
-        c = formula[i]
-        if c == '('
+    from = i = m.offset + ncodeunits(m.match)   # first byte after the `(`
+    while i <= lastindex(s)
+        c = s[i]
+        if c == '"' || c == '\''                 # a comma or parenthesis in quotes is text
+            i = _quote_end(s, i)
+        elseif c == '('
             depth += 1
-            print(buf, c)
         elseif c == ')'
             depth -= 1
-            if depth > 0
-                print(buf, c)
+            if depth == 0
+                push!(args, strip(SubString(s, from, prevind(s, i))))
+                return args
             end
         elseif c == ',' && depth == 1
-            push!(args, strip(String(take!(buf))))
-        else
-            print(buf, c)
+            push!(args, strip(SubString(s, from, prevind(s, i))))
+            from = nextind(s, i)
         end
-        i += 1
+        i = nextind(s, i)
     end
-    if position(buf) > 0
-        push!(args, strip(String(take!(buf))))
-    end
+    from <= lastindex(s) && push!(args, strip(SubString(s, from, lastindex(s))))   # unclosed call
     return args
+end
+
+# Index of the quote closing the string literal ("…") or quoted sheet name ('…') that
+# opens at `i`, where a doubled quote is an escaped one; the last index if unclosed.
+function _quote_end(s::AbstractString, i::Int)
+    q = s[i]
+    j = nextind(s, i)
+    while j <= lastindex(s)
+        if s[j] == q
+            k = nextind(s, j)
+            (k <= lastindex(s) && s[k] == q) || return j
+            j = k
+        end
+        j = nextind(s, j)
+    end
+    return lastindex(s)
 end
 
 # Simplified regex for cell/range references
 const RGX_RANGE_RE = r"[A-Z]+\$?\d+:[A-Z]+\$?\d+"
 
 # Index of the `)` closing a call whose arguments start at byte `start`, or `nothing`.
+# Parentheses inside string literals and quoted sheet names don't count.
 function _closing_paren(s::AbstractString, start::Int)
     depth = 1
     i = start
     while i <= lastindex(s)
-        s[i] == '(' && (depth += 1)
-        s[i] == ')' && (depth -= 1; depth == 0 && return i)
+        c = s[i]
+        if c == '"' || c == '\''
+            i = _quote_end(s, i)
+        elseif c == '('
+            depth += 1
+        elseif c == ')'
+            depth -= 1
+            depth == 0 && return i
+        end
         i = nextind(s, i)
     end
     return nothing
@@ -534,9 +591,10 @@ end
 
 const _RANGE_RE = r"^\=[A-Z\$]+\d+:[A-Z\$]+\d+$"
 const _BINOP_RANGE_RE = Regex("[+\\-*/^]\\s*[\\\$]?[A-Z]+[\\\$]?\\d+:[\\\$]?[A-Z]+[\\\$]?\\d+|[\\\$]?[A-Z]+[\\\$]?\\d+:[\\\$]?[A-Z]+[\\\$]?\\d+\\s*[+\\-*/^]")
-const _ARRAY_FUNC_RE = Regex("\\b(?:FREQUENCY|LINEST|LOGEST|MINVERSE|MMULT|MUNIT|MODE\\.MULT|TRANSPOSE|TREND|GROWTH)\\s*\\(")
-const _SPILL_FUNC_RE = Regex("\\b(?:" * join(SPILL_FUNCTIONS, "|") * ")\\s*\\(")
-const _INDEX_OFFSET_RE = Regex("\\b(?:INDEX|OFFSET|IF|CHOOSE)\\s*\\(")
+# Function names in any case, as Excel reads them.
+const _ARRAY_FUNC_RE = Regex("\\b(?:FREQUENCY|LINEST|LOGEST|MINVERSE|MMULT|MUNIT|MODE\\.MULT|TRANSPOSE|TREND|GROWTH)\\s*\\(", "i")
+const _SPILL_FUNC_RE = Regex("\\b(?:" * join(SPILL_FUNCTIONS, "|") * ")\\s*\\(", "i")
+const _INDEX_OFFSET_RE = Regex("\\b(?:INDEX|OFFSET|IF|CHOOSE)\\s*\\(", "i")
 const _GENERIC_FNAME_RE = r"([A-Za-z_][A-Za-z0-9_]*)\s*\("
 const _FNAME_PATTERN_CACHE = Dict{String, Regex}()
 const _FNAME_PATTERN_LOCK = ReentrantLock()
@@ -576,7 +634,7 @@ function is_array_formula(formula::AbstractString)
     end
     return false
 end
-# Finally got one that works from Claude
+# A spill reference (`A1#`, `name#`, `'My Sheet'!A1#`), with its `#`.
 const SPILL_REF_RE = r"""
     (                                       # capture group 1: full reference before #
         (?:                                 # optional sheet/workbook prefix
@@ -602,57 +660,47 @@ const SPILL_REF_RE = r"""
     \#                                      # literal spill operator
 """x
 
+# Each spill reference (`A1#`, `'My Sheet'!A1#`, `name#`) as `ANCHORARRAY(…)`. A `#`
+# in a string literal is text, so string literals are skipped; quoted sheet names and
+# brackets are not, as they are part of the references.
 function anchor_spill_refs(formula::AbstractString)
-    return replace(formula, SPILL_REF_RE => s -> "ANCHORARRAY($(s[1:end-1]))")
-end
-
-function split_quoted(s::String)
-    parts = String[]
-    i = 1
-    n = lastindex(s)
-
-    while i <= n
+    s = String(formula)
+    out = IOBuffer()
+    from = i = firstindex(s)
+    anchor(code) = replace(code, SPILL_REF_RE => r -> "ANCHORARRAY($(r[1:prevind(r, end)]))")
+    while i <= lastindex(s)
         if s[i] == '"'
-            # start of quoted segment
-            j = i + 1
-            while j <= n && s[j] != '"'
-                j += 1
-            end
-            # include the quotes
-            push!(parts, s[i:j])
-            i = j + 1
+            write(out, anchor(SubString(s, from, prevind(s, i))))
+            j = _quote_end(s, i)
+            write(out, SubString(s, i, j))
+            from = i = nextind(s, j)
         else
-            # unquoted segment
-            j = i
-            while j <= n && s[j] != '"'
-                j += 1
-            end
-            push!(parts, s[i:j-1])
-            i = j
+            i = nextind(s, i)
         end
     end
-
-    return parts
+    from <= lastindex(s) && write(out, anchor(SubString(s, from, lastindex(s))))
+    return String(take!(out))
 end
 
-const EXCEL_FUNCTION_REGEXES = Dict(
-    k => (Regex("(?i)\\b" * k * "\\b"), v * k)
+# A known function's name where it is called, in any case: not part of a longer name,
+# not already prefixed (`_xlfn.SORT`), and followed by `(`, so that a defined name
+# such as `Filter` is left alone. `prefix_excel_functions` applies these only outside
+# string literals, quoted sheet names and brackets.
+const EXCEL_FUNCTION_REGEXES = [
+    (Regex("(?i)(?<![\\w.])" * k * "(?=\\s*\\()"), v * k)
     for (k, v) in EXCEL_FUNCTION_PREFIX
-)
+]
 
 function prefix_excel_functions(formula::AbstractString, prefixes::Dict{String,String})
     # Fast path: no Excel functions present
-    any(k -> occursin(k, uppercase(formula)) , keys(prefixes)) || return formula
-    
-    parts = split_quoted(formula)
-    for idx in 1:2:length(parts)
-        seg = parts[idx]
-        for (k, (r, replacement)) in EXCEL_FUNCTION_REGEXES
-            seg = replace(seg, r => replacement)
+    up = uppercase(formula)
+    any(k -> occursin(k, up), keys(prefixes)) || return formula
+    return _map_formula_code(formula) do code
+        for (r, replacement) in EXCEL_FUNCTION_REGEXES
+            code = replace(code, r => replacement)
         end
-        parts[idx] = seg
+        code
     end
-    return join(parts)
 end
 
 function process_dynamic_array_functions(xf::XLSXFile, cellref::CellRef, val::AbstractString; raw::Bool, spill::Union{Nothing,Bool})
@@ -698,7 +746,7 @@ function process_dynamic_array_functions(xf::XLSXFile, cellref::CellRef, val::Ab
     end
 
     iaf = is_array_formula(formula)
-    if !isnothing(spill) && (spill || !spill && iaf) || isnothing(spill) && iaf
+    if something(spill, iaf)   # `spill` given decides; `nothing` leaves it to the formula
         t = "array"
         ref = cellname(cellref) * ":" * cellname(cellref)
         cm = string(_dynamic_array_cm!(xf))
@@ -780,10 +828,10 @@ function add_formula_to_cache(ws::Worksheet, ref::CellRef, f::AbstractFormula)
 end
 
 """
-    setFormula(ws::Worksheet, RefOrRange::AbstractString, formula::AbstractString; raw=false, spill=false, value=nothing)
-    setFormula(xf::XLSXFile,  RefOrRange::AbstractString, formula::AbstractString; raw=false, spill=false, value=nothing)
+    setFormula(ws::Worksheet, RefOrRange::AbstractString, formula::AbstractString; raw=false, spill=nothing, value=nothing)
+    setFormula(xf::XLSXFile,  RefOrRange::AbstractString, formula::AbstractString; raw=false, spill=nothing, value=nothing)
 
-    setFormula(sh::Worksheet, row, col, formula::AbstractString; raw=false, spill=false, value=nothing)
+    setFormula(sh::Worksheet, row, col, formula::AbstractString; raw=false, spill=nothing, value=nothing)
 
 Set the Excel formula to be used in the given cell or cell range.
 
@@ -929,7 +977,7 @@ XLSX.setFormula(f[1], "G10", "_xlfn.GROUPBY(E1:E151,A1:D151,_xlfn.LAMBDA(_xlpm.x
 
 """
 setFormula(w, r, f::AbstractString; raw::Bool=false, spill::Union{Nothing,Bool}=nothing, value=nothing) = setFormula(w, r; val=String(f), raw=raw, spill=spill, value=value) # move formula to a kw to take advantage of cellformat-helpers functions
-setFormula(w, r, c, f::AbstractString; raw::Bool=false, spill::Bool=false, value=nothing) = setFormula(w, r, c; val=String(f), raw=raw, spill=spill, value=value) # move formula to a kw to take advantage of cellformat-helpers functions
+setFormula(w, r, c, f::AbstractString; raw::Bool=false, spill::Union{Nothing,Bool}=nothing, value=nothing) = setFormula(w, r, c; val=String(f), raw=raw, spill=spill, value=value) # move formula to a kw to take advantage of cellformat-helpers functions
 setFormula(ws::Worksheet, ref::SheetCellRef; kw...) = do_sheet_names_match(ws, ref) && setFormula(ws, ref.cellref; kw...)
 setFormula(ws::Worksheet, rng::SheetCellRange; kw...) = do_sheet_names_match(ws, rng) && setFormula(ws, rng.rng; kw...)
 setFormula(ws::Worksheet, rng::SheetColumnRange; kw...) = do_sheet_names_match(ws, rng) && setFormula(ws, rng.colrng; kw...)
@@ -991,12 +1039,14 @@ function _set_range_formula!(ws::Worksheet, rng::CellRange, val::AbstractString,
         return f1
     end
 
-    # now we know the formula does not include a dynamic array function, so no need to process for prefixes
+    # Not a dynamic array formula, but it may still call a function Excel writes with
+    # a prefix (`_xlfn.XLOOKUP`, `_xlfn.IFS`), which a shared formula needs as much.
+    raw || (val = prefix_excel_functions(val, EXCEL_FUNCTION_PREFIX))
     first_cell = getcell(ws, rng.start)
     if !(first_cell isa EmptyCell) && first_cell.formula
         formula = get_formula_from_cache(ws, first_cell.ref)
         if formula isa ReferencedFormula
-            if CellRange(formula.ref) == rng # range matches, so just need to change the referenced formula
+            if _range_of(formula.ref) == rng # range matches, so just need to change the referenced formula
                 formula.formula = val
                 return val
             end
@@ -1143,7 +1193,8 @@ function getFormula(ws::Worksheet, cellref::CellRef; get_external_refs::Bool=fal
     end
 
     if get_external_refs # to address #224
-        iserror(cell) && cell.value == XL_REF && throw(XLSXError("Cell $cellref contains a `#REF!` error - external reference not found"))
+        cell.datatype == CT_ERROR && cell.value == UInt64(XL_REF) &&   # an error cell holds its code
+        throw(XLSXError("Cell $cellref contains a `#REF!` error - external reference not found"))
         ext = get_ext_refs(f)
         for e in ext
             extLink = get_external_workbook_path(get_xlsxfile(ws), e.index)

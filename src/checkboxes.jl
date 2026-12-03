@@ -75,7 +75,7 @@ function _checkbox_complement!(xf::XLSXFile)::Int
             push!(bag, _xml_element(pfx * "bagId", ["k" => k], [XML.Text(string(id))]))
         end
         m = findfirst(k -> XML.nodetype(k) == XML.Element && get_attr(k, "type") == "XFComplements", kids)
-        isnothing(m) ? push!(kids, bag) : insert!(kids, m, bag)
+        isnothing(m) ? push!(root, bag) : _insert_child!(root, m, bag)
         return findfirst(b -> b === bag, elements_with_tag(root, "bag")) - 1
     end
     box, ctl, cmp, mapper = _checkbox_bags(root)
@@ -128,7 +128,7 @@ function _checkbox_style(ws::Worksheet, allXfNodes::Vector{XML.Node}, style::Int
         foreach(e -> push!(lst, e), exts)
         push!(kids, lst)   # extLst is an xf's last child
     end
-    new = XML.Node{String}(XML.Element, XML.tag(old), old.attributes, nothing, kids)
+    new = _rebuilt(old; children = kids)
     return Int(styles_add_cell_xf(get_workbook(ws), new).id)
 end
 

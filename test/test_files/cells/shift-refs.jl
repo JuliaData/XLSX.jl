@@ -100,3 +100,18 @@
         @test F("=A5 — é", ins_rows(1)) == "=A6 — é"                      # non-ASCII text around
     end
 end
+
+@testset "lowercase references shift" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    s["A1"] = 1; s["B1"] = 2
+    XLSX.setFormula(s, "D1", "=b1*2")
+    XLSX.insertColumns(s, "A")
+    @test uppercase(XLSX.getFormula(s, "E1")) == "=C1*2"
+end
+
+@testset "names past column XFD" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    XLSX.setFormula(s, "A1", "=XYZ1+B1")
+    XLSX.insertRows(s, 1)
+    @test XLSX.getFormula(s, "A2") == "=XYZ1+B2"
+end

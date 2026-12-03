@@ -23,11 +23,6 @@ const MIME_CHART_STYLE  = "application/vnd.ms-office.chartstyle+xml"
 const MIME_CHART_COLORS = "application/vnd.ms-office.chartcolorstyle+xml"
 const NS_MC             = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 
-const CT_CHART   = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml"
-const CT_CHARTEX = "application/vnd.ms-office.chartex+xml"
-
-const MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006"
-
 const NS_C  = "http://schemas.openxmlformats.org/drawingml/2006/chart"
 const NS_CX = "http://schemas.microsoft.com/office/drawing/2014/chartex"
 
@@ -101,6 +96,17 @@ function effective_shapes(anchor::XML.Node)::Vector{XML.Node}
         elseif name in SHAPE_TAGS
             push!(out, child)
         end
+    end
+    return out
+end
+
+# `shapes` with the members of each group shape (`grpSp`) among them, at any depth:
+# a chart grouped with other shapes in Excel sits inside one.
+function _shapes_in_groups(shapes::Vector{XML.Node})::Vector{XML.Node}
+    out = XML.Node[]
+    for s in shapes
+        push!(out, s)
+        has_localname(s, "grpSp") && append!(out, _shapes_in_groups(effective_shapes(s)))
     end
     return out
 end
@@ -285,8 +291,8 @@ end
 
 chart_name(path::AbstractString) = first(splitext(last(_split_zip_path(String(path)))))
 
-chart_parts(xf::XLSXFile)   = filter(p -> haskey(xf.data, p), parts_with_content_type(xf, CT_CHART))
-chartex_parts(xf::XLSXFile) = filter(p -> haskey(xf.data, p), parts_with_content_type(xf, CT_CHARTEX))
+chart_parts(xf::XLSXFile)   = filter(p -> haskey(xf.data, p), parts_with_content_type(xf, MIME_CHART))
+chartex_parts(xf::XLSXFile) = filter(p -> haskey(xf.data, p), parts_with_content_type(xf, MIME_CHARTEX))
 
 
 # ===========================================================================
@@ -349,7 +355,7 @@ function parse_chartex_part(
     to::Union{Nothing,String}=nothing,
 )::ChartEx
     haskey(xf.data, path) || throw(XLSXError("Chart part `$path` not found in the package."))
-    chartspace = xml_root_element(xf.data[path])
+    chartspace = xml_root_element(get_xml_data(xf, path))
     !has_localname(chartspace, "chartSpace") &&
         throw(XLSXError("Malformed chartEx part $path. Root node name should be `chartSpace`. Found $(localname(chartspace))."))
     _, fname = _split_zip_path(path)
@@ -359,7 +365,7 @@ end
 # ---- ChartEx readers. Every call reads the current part, so a ChartEx
 #      never goes stale.
 
-_cx_root(c::ChartEx) = xml_root_element(c.package.data[c.path])
+_cx_root(c::ChartEx) = chart_root(c)   # checks the part is still there, and parses a lazily kept one
 _cx_chart(c::ChartEx) = first_element_with_tag(_cx_root(c), "chart")
 
 # cx:series nodes in `root`, in document order.
@@ -442,7 +448,7 @@ function charts_for_sheet!(found::Vector{ChartLocation}, xf::XLSXFile,
         endswith(localname(anchor), "Anchor") || continue
         from = _parse_cell_marker(anchor, "from"; is_to=false)
         to   = _parse_cell_marker(anchor, "to"; is_to=true)
-        for shape in effective_shapes(anchor)
+        for shape in _shapes_in_groups(effective_shapes(anchor))
             chart_el = frame_chart_element(shape)
             isnothing(chart_el) && continue
             rId = get_prefixed_attr(chart_el, "id")
@@ -712,10 +718,16 @@ function getChart(x::Union{Worksheet,XLSXFile}, name::AbstractString)::AbstractC
     positions = chart_positions(x)
     stem = chart_name(name)
     for loc in positions
-        loc.path == name || chart_name(loc.path) == stem ||
-            (!isnothing(loc.anchor) && loc.anchor.rId == name) || continue
-        return parse_chart_at(xf, loc)
+        (loc.path == name || chart_name(loc.path) == stem) && return parse_chart_at(xf, loc)
     end
+    # A relationship id is unique only within its drawing, so across a workbook it may
+    # name a chart on each of several sheets.
+    byrid = [loc for loc in positions if !isnothing(loc.anchor) && loc.anchor.rId == name]
+    length(byrid) > 1 && throw(XLSXError(
+        "`$name` is the relationship id of a chart on each of the sheets " *
+        join(unique(l.anchor.sheet for l in byrid), ", ") *
+        ". Give the chart's part name, or look it up on its Worksheet."))
+    isempty(byrid) || return parse_chart_at(xf, only(byrid))
     throw(XLSXError("No chart matching `$name`. Found: " *
                     join((chart_name(l.path) for l in positions), ", ") * "."))
 end
@@ -895,7 +907,7 @@ function parse_chart_range(ref::Union{Nothing,AbstractString})
     if startswith(s, '(') && endswith(s, ')')           # multi-area
         s = s[nextind(s, firstindex(s)):prevind(s, lastindex(s))]
     end
-    occursin(',', s) && return NonContiguousRange(String(s))
+    length(_split_refs(s)) > 1 && return NonContiguousRange(String(s))   # not a comma in 'Q1, Q2'!A1
     (is_valid_fixed_sheet_cellrange(s)    || is_valid_sheet_cellrange(s))    && return SheetCellRange(s)
     (is_valid_fixed_sheet_cellname(s)     || is_valid_sheet_cellname(s))     && return SheetCellRef(s)
     (is_valid_fixed_sheet_column_range(s) || is_valid_sheet_column_range(s)) && return SheetColumnRange(s)

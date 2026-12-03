@@ -52,7 +52,8 @@ end
         @test !isempty(datestyle)
         @test id(datestyle) == UInt64(2)
 
-        @test XLSX.styles_get_cellXf_with_numFmtId(wb, numfmt) == numstyle
+        # not `numstyle`, which sets a font too: only a plain format is found for reuse
+        @test XLSX.styles_get_cellXf_with_numFmtId(wb, numfmt) == XLSX.EmptyCellDataFormat()
         @test XLSX.styles_numFmt_formatCode(wb, string(numfmt)) == "\$* #,##0.00;\$* (#,##0.00);\$* \"-\"??;[Magenta]@"
         @test numstyle isa XLSX.CellDataFormat
         @test !isempty(numstyle)
@@ -316,9 +317,9 @@ end
         @test XLSX.getFont(xfile, "Sheet1!A1").applyFont == XLSX.getFont(sheet, "A1").applyFont
 
         XLSX.setFont(xfile, "Sheet1!A2"; size=18)
-        @test XLSX.getFont(xfile, "Sheet1!A2").font == Dict("sz" => Dict("val" => "18"), "name" => Dict("val" => dname), "color" => Dict(dcolorkey => dcolorval))
+        @test XLSX.getFont(xfile, "Sheet1!A2").font == Dict("sz" => Dict("val" => "18"), "name" => Dict("val" => dname), "family" => Dict("val" => "2"), "color" => Dict(dcolorkey => dcolorval))
         XLSX.setFont(sheet, "A2"; size=24)
-        @test XLSX.getFont(sheet, "A2").font == Dict("sz" => Dict("val" => "24"), "name" => Dict("val" => dname), "color" => Dict(dcolorkey => dcolorval))
+        @test XLSX.getFont(sheet, "A2").font == Dict("sz" => Dict("val" => "24"), "name" => Dict("val" => dname), "family" => Dict("val" => "2"), "color" => Dict(dcolorkey => dcolorval))
         XLSX.setFont(sheet, "A2"; size=28, name="Aptos")
         @test XLSX.getFont(sheet, "A2").font == Dict("sz" => Dict("val" => "28"), "name" => Dict("val" => "Aptos"), "color" => Dict(dcolorkey => dcolorval))
 
@@ -331,14 +332,14 @@ end
         @test XLSX.getFont(xfile, "Sheet1!A4").font == Dict("sz" => Dict("val" => "28"), "name" => Dict("val" => "Aptos"), "color" => Dict(dcolorkey => dcolorval))
 
         XLSX.setFont(sheet, "B1"; bold=true, italic=true, size=14, color="FF00FF00")
-        @test XLSX.getFont(sheet, "B1").font == Dict("b" => nothing, "i" => nothing, "sz" => Dict("val" => "14"), "name" => Dict("val" => dname), "color" => Dict("rgb" => "FF00FF00"))
+        @test XLSX.getFont(sheet, "B1").font == Dict("b" => nothing, "i" => nothing, "sz" => Dict("val" => "14"), "name" => Dict("val" => dname), "family" => Dict("val" => "2"), "color" => Dict("rgb" => "FF00FF00"))
         XLSX.setFont(xfile, "Sheet1!B1"; bold=false, italic=false, size=12, name="Berlin Sans FB Demi")
         @test XLSX.getFont(xfile, "Sheet1!B1").font == Dict("sz" => Dict("val" => "12"), "name" => Dict("val" => "Berlin Sans FB Demi"), "color" => Dict("rgb" => "FF00FF00"))
 
         XLSX.setFont(sheet, "B2"; color="FF000000")
-        @test XLSX.getFont(sheet, "B2").font == Dict("sz" => Dict("val" => dsize), "name" => Dict("val" => dname), "color" => Dict("rgb" => "FF000000"))
+        @test XLSX.getFont(sheet, "B2").font == Dict("sz" => Dict("val" => dsize), "name" => Dict("val" => dname), "family" => Dict("val" => "2"), "color" => Dict("rgb" => "FF000000"))
         XLSX.setFont(xfile, "Sheet1!B2"; bold=true, italic=true, size=14, color="FF00FF00")
-        @test XLSX.getFont(xfile, "Sheet1!B2").font == Dict("b" => nothing, "i" => nothing, "sz" => Dict("val" => "14"), "name" => Dict("val" => dname), "color" => Dict("rgb" => "FF00FF00"))
+        @test XLSX.getFont(xfile, "Sheet1!B2").font == Dict("b" => nothing, "i" => nothing, "sz" => Dict("val" => "14"), "name" => Dict("val" => dname), "family" => Dict("val" => "2"), "color" => Dict("rgb" => "FF00FF00"))
 
         XLSX.setFont(xfile, "Sheet1!B3"; name="Berlin Sans FB Demi", color="FF000000")
         @test XLSX.getFont(xfile, "Sheet1!B3").font == Dict("sz" => Dict("val" => dsize), "name" => Dict("val" => "Berlin Sans FB Demi"), "color" => Dict("rgb" => "FF000000"))
@@ -1561,7 +1562,7 @@ end
         dname = default_font["name"]["val"]
         dsize = default_font["sz"]["val"]
         XLSX.setFont(s, "A1"; color="grey42")
-        @test XLSX.getFont(s, "A1").font == Dict("name" => Dict("val" => dname), "sz" => Dict("val" => dsize), "color" => Dict("rgb" => "FF6B6B6B"))
+        @test XLSX.getFont(s, "A1").font == Dict("name" => Dict("val" => dname), "family" => Dict("val" => "2"), "sz" => Dict("val" => dsize), "color" => Dict("rgb" => "FF6B6B6B"))
         XLSX.setFont(s, 2, 2; color="grey43", name="Ariel")
         @test XLSX.getFont(s, 2, 2).font == Dict("name" => Dict("val" => "Ariel"), "sz" => Dict("val" => dsize), "color" => Dict("rgb" => "FF6E6E6E"))
         XLSX.setFont(s, [2, 3], 1:3; color="grey44", name="Courier New")
@@ -2583,4 +2584,69 @@ end
               [20.7109375, 20.7109375, 8 + XLSX.EXCEL_COLUMN_WIDTH_PADDING, 20.7109375, 20.7109375]
         SAVE_FILES && save_outfile(f)
     end
+end
+
+@testset "a border side set to none" begin
+    xf = XLSX.newxlsx()
+    s  = xf[1]
+    s["A1"] = 1
+    XLSX.setBorder(s, "A1"; allsides = ["style" => "thin", "color" => "FFFF0000"],
+                            diagonal = ["style" => "thin", "direction" => "up"])
+    XLSX.setBorder(s, "A1"; left = ["style" => "none"], diagonal = ["style" => "none"])
+    b = XLSX.getBorder(s, "A1")
+    @test isnothing(b.border["left"]) && isnothing(b.border["diagonal"])
+    @test b.border["top"]["style"] == "thin"
+    # the cell's own <border> is valid: no `style` on <color>, no diagonal flags
+    sty  = XLSX.xml_root_element(XLSX.styles_xmlroot(xf.workbook))
+    bdrs = XLSX.xml_elements(only(n for n in XLSX.xml_elements(sty) if XLSX.localname(n) == "borders"))
+    s_bd = XML.write(bdrs[b.borderId + 1])
+    @test !occursin("<color style", s_bd)
+    @test !occursin("diagonalUp", s_bd) && !occursin("diagonalDown", s_bd)
+    SAVE_FILES && save_outfile(xf)
+end
+
+@testset "a date in an empty cell is plain" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    s["A1"] = 1
+    XLSX.setFont(s, "A1"; bold = true)
+    XLSX.setFormat(s, "A1"; format = "Date")          # a bold xf with numFmt 14 comes first
+    s["B1"] = Dates.Date(2020, 1, 1)
+    @test !haskey(XLSX.getFont(s, "B1").font, "b")
+    @test s["B1"] == Dates.Date(2020, 1, 1)
+end
+
+@testset "styles without a count" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    sty = XLSX.xml_root_element(XLSX.styles_xmlroot(xf.workbook))
+    for n in XLSX.xml_elements(sty)
+        XLSX.localname(n) in ("cellXfs", "fonts") && XLSX.remove_attr!(n, "count")
+    end
+    s["A1"] = Dates.Date(2020, 1, 1)
+    XLSX.setFont(s, "A1"; bold = true)
+    @test haskey(XLSX.getFont(s, "A1").font, "b")
+end
+
+@testset "setFont keeps family and charset" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    s["A1"] = 1
+    sty = XLSX.xml_root_element(XLSX.styles_xmlroot(xf.workbook))
+    font0 = first(XLSX.xml_elements(only(n for n in XLSX.xml_elements(sty) if XLSX.localname(n) == "fonts")))
+    push!(font0, XML.Element("charset"; val = "128")); push!(font0, XML.Element("outline"))
+    empty!(xf.workbook.style_table_cache)
+    XLSX.setFont(s, "A1"; bold = true)
+    f = XLSX.getFont(s, "A1").font
+    @test f["charset"] == Dict("val" => "128") && haskey(f, "outline") && haskey(f, "b")
+    XLSX.setFont(s, "A1"; name = "Arial")
+    f = XLSX.getFont(s, "A1").font
+    @test !haskey(f, "charset") && haskey(f, "outline")
+end
+
+@testset "border diagonal flags" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    s["A1"] = 1
+    XLSX.setBorder(s, "A1"; diagonal = ["style" => "thin", "direction" => "up"])
+    b = XLSX.getBorder(s, "A1")
+    node = XLSX.get_style_nodes(xf.workbook, "borders")[b.borderId + 1]
+    node["diagonalUp"] = "0"
+    @test !haskey(XLSX.getBorder(s, "A1").border["diagonal"], "direction")
 end

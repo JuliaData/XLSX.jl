@@ -490,7 +490,7 @@
     @testset "empty txPr does not answer" begin
         e = XLSX.Charts.getLabelTextProp(c, 3, :size)          # series 3 has no dLbls at all
         @test isnothing(e.value) && isnothing(e.site)
-        @test length(e.chain) == 4                    # series, group, plotarea, chartspace
+        @test length(e.chain) == 3                    # series, group, chartspace (a plot area has no txPr)
         @test e.chain[1].level === :series && isnothing(e.chain[1].props)
         @test e.chain[end].level === :chartspace && !isnothing(e.chain[end].props)  # present, empty
     end
@@ -2323,4 +2323,30 @@
         @test style(C.getChartTitleText(nt)) == t0
         SAVE_FILES && save_outfile(xf)
     end
+end
+
+@testset "text props on every paragraph, and 32-bit ids" begin
+    C  = XLSX.Charts
+    xf = XLSX.newxlsx()
+    ws = xf[1]
+    ws["A1"] = ["X" "Y"; 1 10; 2 20; 3 30]
+    c = C.addChart(ws, :line; anchor = "D2:K16")
+    C.addSeries(c, "B2:B4"; categories = "A2:A4")
+    C.setChartTitleText(c, "Sales\n2024")
+    C.setChartTitleTextProp(c, :size, 24)
+    title = XLSX.first_element_with_tag(XLSX.first_element_with_tag(C.chart_root(c), "chart"), "title")
+    rich  = XLSX.first_element_with_tag(XLSX.first_element_with_tag(title, "tx"), "rich")
+    paras = [p for p in XLSX.elements_with_tag(rich, "p")]
+    @test length(paras) == 2
+    # each line's default, not only the first's: the runs lost their own size
+    @test all(p -> XLSX.get_attr(XLSX.first_element_with_tag(XLSX.first_element_with_tag(p, "pPr"), "defRPr"), "sz") == "2400", paras)
+
+    # axis ids are unsigned 32-bit, past Int32 on 32-bit Julia
+    @test C._xsd_double(3e9) == "3000000000"
+    ax = C.getChartAxes(c)
+    @test all(a -> a.axid isa Int64, ax)
+    @test_throws XLSX.XLSXError C.setSeriesLineWidth(c, 1, NaN)
+    @test_throws XLSX.XLSXError C.setSeriesLineWidth(c, 1, 1e12)
+    @test_throws XLSX.XLSXError C.setMarkerSize(c, 1, NaN)
+    SAVE_FILES && save_outfile(xf)
 end

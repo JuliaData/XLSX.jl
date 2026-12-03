@@ -138,7 +138,7 @@ function _inherit_columns!(ws::Worksheet, src::Int, news::UnitRange{Int}, restyl
         plain && return nothing
         parts = XML.Node[d, new]
     end
-    splice!(kids, at, parts)
+    _splice_children!(cols, at, parts)
     haskey(cols, "count") && (cols["count"] = string(length(xml_elements(cols))))
     return nothing
 end

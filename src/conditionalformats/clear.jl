@@ -42,21 +42,9 @@ clearConditionalFormats(ws::Worksheet, ::Colon) =
 function _clear_range(ws::Worksheet, s::AbstractString)::CfRange
     parts = Union{CellRef,CellRange}[]
     for p in split(s, ',')
-        p = strip(p)
-        if is_valid_column_range(p)
-            c = ColumnRange(p)
-            push!(parts, CellRange(CellRef(1, c.start), CellRef(EXCEL_MAX_ROWS, c.stop)))
-        elseif is_valid_row_range(p)
-            r = RowRange(p)
-            push!(parts, CellRange(CellRef(r.start, 1), CellRef(r.stop, EXCEL_MAX_COLS)))
-        elseif is_valid_cellname(p)
-            c = CellRef(p)
-            push!(parts, CellRange(c, c))
-        elseif is_valid_cellrange(p)
-            push!(parts, CellRange(p))
-        else
-            throw(XLSXError("`$p` is not a cell range, a column range or a row range."))
-        end
+        a = _area(strip(p))
+        isnothing(a) && throw(XLSXError("`$(strip(p))` is not a cell range, a column range or a row range."))
+        push!(parts, a)
     end
     return length(parts) == 1 ? only(parts) : NonContiguousRange(ws.name, parts)
 end
@@ -64,6 +52,7 @@ end
 function clearConditionalFormats(ws::Worksheet, rng::CfRange)
     sheetdoc = xmlroot(get_workbook(ws), ws.relationship_id)
     n = 0
+    paired = Set{String}()   # the x14 ids of the 2007 rules removed
 
     # 2007 blocks: direct children of <worksheet>
     ws_el = sheetdoc[find_child_index(XML.children(sheetdoc), "worksheet")]
@@ -73,11 +62,13 @@ function clearConditionalFormats(ws::Worksheet, rng::CfRange)
         haskey(c, "sqref") || continue
         if _cf_within(ws, c["sqref"], rng)
             n += length(xml_elements(c))
-            deleteat!(ws_el.children, i)
+            _collect_x14_ids!(paired, c)
+            _delete_child!(ws_el, i)
         end
     end
 
-    # x14 counterparts under <extLst>
+    # x14 counterparts under <extLst>. A rule there that pairs with a 2007 rule (a data
+    # bar's extra settings) was counted with it; one that doesn't is a rule of its own.
     blk = _x14_cf_block(sheetdoc)
     if !isnothing(blk)
         for q in reverse(eachindex(XML.children(blk)))
@@ -86,14 +77,21 @@ function clearConditionalFormats(ws::Worksheet, rng::CfRange)
             s = findlast(e -> localname(e) == "sqref", els)
             isnothing(s) && continue
             if _cf_within(ws, XML.simple_value(els[s]), rng)
-                deleteat!(blk.children, q)
+                n += count(r -> localname(r) == "cfRule" && !(get_attr(r, "id") in paired), els)
+                _delete_child!(blk, q)
             end
         end
-        # Excel refuses to open a file with an empty `<x14:conditionalFormattings/>`.
+        # Excel refuses to open a file with an empty `<x14:conditionalFormattings/>`,
+        # and an `<ext>`, or `<extLst>`, left empty is of no use either.
         if isempty(xml_elements(blk))
             i, j = get_idces(sheetdoc, "worksheet", "extLst")
-            ext = _x14_cf_ext(sheetdoc[i][j])
-            filter!(c -> c !== blk, ext.children)
+            extlst = sheetdoc[i][j]
+            ext = _x14_cf_ext(extlst)
+            _filter_children!(c -> c !== blk, ext)
+            if isempty(xml_elements(ext))
+                _filter_children!(c -> c !== ext, extlst)
+                isempty(xml_elements(extlst)) && _delete_child!(sheetdoc[i], j)
+            end
         end
     end
 
@@ -110,4 +108,18 @@ function _cf_within(ws::Worksheet, sqref::AbstractString, rng::CfRange)
         any(o -> issubset(r, o), outer) || return false
     end
     return true
+end
+
+# Add to `ids` the x14 ids (`<x14:id>`) a 2007 `<conditionalFormatting>` block's rules
+# carry, pairing each with its x14 counterpart.
+function _collect_x14_ids!(ids::Set{String}, node::XML.Node)
+    for e in xml_elements(node)
+        if localname(e) == "id" && occursin(':', XML.tag(e))
+            v = XML.simple_value(e)
+            isnothing(v) || push!(ids, String(v))
+        else
+            _collect_x14_ids!(ids, e)
+        end
+    end
+    return ids
 end

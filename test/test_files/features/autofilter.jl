@@ -152,3 +152,21 @@
         @test_throws XLSX.XLSXError XLSX.removeAutoFilter(xf["Trend"])
     end
 end
+
+@testset "AutoFilter on a sheet set to fit to page" begin
+    # Excel writes <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>: a sheetPr with
+    # no attributes, which filtering once failed to mark as filtered.
+    xf = XLSX.newxlsx()
+    s  = xf[1]
+    s["A1"] = ["H" "K"; 1 2; 3 4; 5 6]
+    XLSX.setPageSetup(s; fitToWidth = 1, fitToHeight = 1)
+    io = IOBuffer(); XLSX.writexlsx(io, xf)
+    xf = XLSX.opentemplate(IOBuffer(take!(io)))
+    s  = xf[1]
+    XLSX.setAutoFilter(s, "A1:B4"; filters = ["H" => 3])
+    x = XML.write(XLSX.get_worksheet_xml_document(s))
+    @test occursin("filterMode=\"1\"", x)
+    @test occursin("fitToPage=\"1\"", x)
+    @test XLSX.isRowHidden(s, 2) && !XLSX.isRowHidden(s, 3)
+    SAVE_FILES && save_outfile(xf)
+end

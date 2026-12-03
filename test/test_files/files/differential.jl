@@ -1226,7 +1226,7 @@ end
 # All rows the old iterator gives, as (table row, values).
 function _old_tablerows(itr)
     out = Tuple{Int,Vector{Any}}[]
-    next = isnothing(itr.resume) ? iterate(itr.itr) : itr.resume
+    next = iterate(itr.itr)
     while !isnothing(next) && XLSX.row_number(next[1]) < itr.first_data_row
         next = iterate(itr.itr, next[2])
     end

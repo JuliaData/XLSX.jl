@@ -217,13 +217,17 @@ _extra_attrs(d::Dict) = isempty(d) ? nothing : d
     return _cell_attribute_values(ref_str, t, s_str, m_str, vm_str)
 end
 
+# A cell's metadata index (`cm`), as `Cell.meta` holds it.
+_parse_cm(cm::AbstractString, ref) = (v = tryparse(UInt16, cm); isnothing(v) ? _bad_cm(cm, ref) : v)
+@noinline _bad_cm(cm, ref) = throw(XLSXError("Cell $ref has cell metadata index `cm=\"$cm\"`, which is not a valid index."))
+
 # The decoded `_cell_attributes` from the texts of `r`, `t`, `s`, `cm` and `vm` (empty when
 # absent); shared with the byte scanner (src/valuescan.jl).
 @inline function _cell_attribute_values(ref_str::SubString{String}, t::SubString{String}, s_str::SubString{String},
                                         m_str::SubString{String}, vm_str::SubString{String})
     ref = CellRef(ref_str)
     style, num_style = _parse_style(s_str)
-    meta = isempty(m_str) ? UInt32(0) : parse(UInt32, m_str)
+    meta = isempty(m_str) ? UInt16(0) : _parse_cm(m_str, ref_str)
     vm = isempty(vm_str) ? UInt32(0) : parse(UInt32, vm_str)
     return ref, ref_str, t, style, num_style, meta, vm
 end
@@ -376,8 +380,8 @@ function parse_formula_from_element(wb, c_child_element)::AbstractFormula
             return isnothing(ref_val) ?
                 FormulaReference(si, extra) :
                 ReferencedFormula(formula_string, si, ref_val, extra)
-        elseif t_val == "array"
-            return Formula(formula_string, "array", ref_val, _extra_attrs(unhandled))
+        elseif t_val != "normal"   # "array", or "dataTable" (a What-If data table): kept to write back
+            return Formula(formula_string, t_val, ref_val, _extra_attrs(unhandled))
         end
     end
 
@@ -503,7 +507,7 @@ end
 # Constructor with simple formula string, for backward compatibility and tests.
 function Cell(wb::Workbook, ref::CellRef, t::String, s::String, v::String, m::String, f::Bool)
     style, num_style = _parse_style(s)
-    meta::UInt32     = isempty(m) ? UInt32(0) : parse(UInt32, m)
+    meta::UInt16     = isempty(m) ? UInt16(0) : _parse_cm(m, ref)
     datatype, value  = process_tv(wb, t, v, num_style)
     return Cell(ref, value, style, meta, datatype, f)
 end
@@ -539,7 +543,9 @@ end
 function excel_value_to_datetime(x::Float64, is1904::Bool)::Dates.DateTime
     x >= 0 || throw(XLSXError("Cannot have a datetime value < 0. Got $x"))
     dt_part = trunc(Int64, x)
-    # Round to nearest second to absorb float precision drift. Added as a period, not
+    # Round to the nearest second, as Excel shows a date-time (`NOW()` typed in Excel
+    # keeps fractions of a second it doesn't show), which also absorbs float drift.
+    # Milliseconds written from a `DateTime` are lost by this. Added as a period, not
     # a `Time`, so a value that rounds up to midnight moves on to the next day.
     secs = round(Int64, (x - dt_part) * 86_400)
     return Dates.DateTime(excel_value_to_date(dt_part, is1904)) + Dates.Second(secs)

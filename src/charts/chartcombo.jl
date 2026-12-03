@@ -84,7 +84,7 @@ function makeCombo(c::Chart)::Chart
         "`makeCombo` makes a combo chart from a " * join((":$k" for k in _COMBO_SOURCES), ", ", " or ") *
         " chart, not a :$kind one."))
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     g    = only(groups)
     sers = sort(collect(elements_with_tag(g, "ser")); by = s -> something(_int_val(s, "order"), 0))
     length(sers) >= 2 || throw(XLSXError(
@@ -98,7 +98,7 @@ function makeCombo(c::Chart)::Chart
     troot = xml_root_element(parse(CHART_KIND_TEMPLATES[:combo], XML.Node))
     tbar, tline = _group_nodes(troot)
     taxes = [k for k in _plotarea_children(troot) if localname(k) in ("catAx", "valAx")]
-    used  = [parse(Int, v) for n in _plotarea_children(root) for v in _axis_ids(n)]
+    used  = Int64[v for n in _plotarea_children(root) for v in _group_axids(n)]
     top   = maximum(used; init = 0)
     newid = Dict(v => string(top + i) for (i, v) in enumerate(_axis_ids(tline)))
     renum(n) = _rewrite(n) do e

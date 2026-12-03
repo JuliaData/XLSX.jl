@@ -176,7 +176,7 @@ function _restyle_alignment(sh::Worksheet, allXfNodes::Vector{XML.Node}, style::
     _merge_alignment_att(atts, "indent",       indent,     old_atts)
     _merge_alignment_att(atts, "textRotation", rotation,   old_atts)
 
-    alignment_node = XML.Node{String}(XML.Element, "alignment", Pair{String,String}[k => v for (k,v) in atts], nothing, nothing)
+    alignment_node = _element_node("alignment", Pair{String,String}[k => v for (k,v) in atts], nothing)
     newstyle       = update_template_xf(sh, allXfNodes, CellDataFormat(style), alignment_node).id
     return Int(newstyle), newstyle
 end

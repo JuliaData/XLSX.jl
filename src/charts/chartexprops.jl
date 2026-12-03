@@ -43,6 +43,8 @@ _cx_attr(node, name) = isnothing(node) ? nothing : (s = get_attr(node, name); is
 
 _cx_symbol(node, name) = (s = _cx_attr(node, name); isnothing(s) ? nothing : Symbol(s))
 
+# A cx: attribute's xsd:boolean, checked: unlike `_xsd_bool`, any other text is an
+# error, as a cx: setter reads back what it is about to change.
 function _cx_bool(node, name)::Union{Nothing,Bool}
     s = _cx_attr(node, name)
     isnothing(s) && return nothing
@@ -121,7 +123,7 @@ function getChartDataBlocks(c::ChartEx)::Vector{ChartExData}
     for d in elements_with_tag(chartdata, "data")
         dims = [_cx_dimension(c.package, dim) for dim in XML.eachelement(d)
                 if localname(dim) in ("numDim", "strDim")]
-        push!(out, ChartExData(parse(Int, get_attr(d, "id")), dims))
+        push!(out, ChartExData(parse(Int64, get_attr(d, "id")), dims))
     end
     return out
 end
@@ -136,7 +138,7 @@ The data block series `i` draws from, found through its `cx:dataId`. With
 function getSeriesData(c::ChartEx, i::Integer; pareto::Bool = false)::Union{Nothing,ChartExData}
     idnode = first_element_with_tag(_cx_series_node(c, i; pareto), "dataId")
     isnothing(idnode) && return nothing
-    id = parse(Int, get_attr(idnode, "val"))
+    id = parse(Int64, get_attr(idnode, "val"))
     blocks = getChartDataBlocks(c)
     k = findfirst(b -> b.id == id, blocks)
     isnothing(k) &&
@@ -162,7 +164,7 @@ These are axis ids, not positions. Empty if the series names none.
 With `pareto = true`, series `i`'s Pareto line instead; an error if it has none.
 """
 getSeriesAxisIds(c::ChartEx, i::Integer; pareto::Bool = false)::Vector{Int} =
-    [parse(Int, get_attr(n, "val")) for n in elements_with_tag(_cx_series_node(c, i; pareto), "axisId")]
+    [parse(Int64, get_attr(n, "val")) for n in elements_with_tag(_cx_series_node(c, i; pareto), "axisId")]
 
 # ---- names and titles ------------------------------------------------------
 
@@ -456,7 +458,7 @@ end
 # `f` leaves the part untouched.
 function _cx_edit_series!(c::ChartEx, i::Integer, f; pareto::Bool = false)
     root = _cx_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     new  = rebuild_path(root, _cx_series_path(c, root, i; pareto), ser -> f(ser, pfx);
                         prefixes = pfx, parent_key = _CX_ROOT_KEY)
     set_chart_root!(c, new)
@@ -471,7 +473,7 @@ _cx_idx(n) = tryparse(Int, get_attr(n, "idx"))
 # index from a sibling; `parent_key` is `parent`'s SchemaKey.
 function _with_indexed_child(parent::XML.Node, parent_key::SchemaKey, tag::AbstractString,
                              idx::Integer, idx_of, make, f)
-    kids = isnothing(parent.children) ? XML.Node[] : parent.children
+    kids = XML.children(parent)
     j = findfirst(k -> localname(k) == tag && idx_of(k) == idx, kids)
     if isnothing(j)
         fresh = make()
@@ -486,9 +488,9 @@ function _with_indexed_child(parent::XML.Node, parent_key::SchemaKey, tag::Abstr
             append!(new_kids, kids[1:at-1]); push!(new_kids, fresh); append!(new_kids, kids[at:end])
             parent = _with_children(parent, new_kids)
         end
-        j = findfirst(n -> n === fresh, parent.children)
+        j = findfirst(n -> n === fresh, XML.children(parent))
     end
-    node = parent.children[j]
+    node = parent[j]
     return replace_child(parent, node, f(node))
 end
 
@@ -521,7 +523,7 @@ end
 
 _cx_datapt_in(ser, point) =
     findfirst(k -> localname(k) == "dataPt" && _cx_idx(k) == point - 1,
-              isnothing(ser.children) ? XML.Node[] : ser.children)
+              XML.children(ser))
 
 """
     setSeriesFill(c::ChartEx, i, color; point=nothing, pareto=false) -> ChartEx
@@ -672,7 +674,6 @@ setSeriesLineMiterLimit(c::ChartEx, i::Integer, lim; point::Union{Nothing,Intege
 # A created cx:dataLabels showing no flags would show labels with Excel's
 # defaults, as c:dLbls does, so all three are written off when creating one.
 # Unlike c:, they are attributes on a single cx:visibility child.
-const _CX_LABEL_FLAG_NAMES = ("seriesName", "categoryName", "value")
 
 function _cx_visibility_off(lbl::XML.Node, pfx::Dict{String,String})
     isnothing(first_element_with_tag(lbl, "visibility")) || return lbl
@@ -723,14 +724,7 @@ end
 # ---- chart-level text -------------------------------------------------------
 
 # Apply `f(node, pfx)` at the end of `steps` from the part root, and write back.
-function _cx_edit_at!(c::ChartEx, steps, f)
-    root = _cx_root(c)
-    pfx  = ns_prefixes(root)
-    new  = rebuild_path(root, steps, n -> f(n, pfx);
-                        prefixes = pfx, parent_key = _CX_ROOT_KEY)
-    set_chart_root!(c, new)
-    return c
-end
+_cx_edit_at!(c::ChartEx, steps, f) = _edit_chart!((root, pfx) -> (steps, n -> f(n, pfx)), c)
 
 """
     setChartTitleTextProp(c::ChartEx, field, value) -> ChartEx
@@ -802,7 +796,7 @@ The `id` of each `cx:axis`, in document order. These are the values
 [`getSeriesAxisIds`](@ref) refers to.
 """
 getChartAxisIds(c::ChartEx)::Vector{Int} =
-    [parse(Int, get_attr(a, "id")) for a in
+    [parse(Int64, get_attr(a, "id")) for a in
      elements_with_tag(first_element_with_tag(_cx_chart(c), "plotArea"), "axis")]
 
 # Steps to the cx:axis whose id attribute is `id`.
@@ -812,7 +806,7 @@ function _cx_axis_path(c::ChartEx, id::Integer)
         "Chart `$(c.name)` has no axis with id $id. Axis ids: $(join(ids, ", "))."))
     return [(NS_CX, "chart")    => "chart",
             (NS_CX, "plotArea") => "plotArea",
-            (NS_CX, "axis")     => ("axis", n -> tryparse(Int, get_attr(n, "id")) == id)]
+            (NS_CX, "axis")     => ("axis", n -> tryparse(Int64, get_attr(n, "id")) == id)]
 end
 
 """
@@ -840,7 +834,7 @@ getAxisTitleTextProps(c::ChartEx, id::Integer) =
 function _cx_axis_node(c::ChartEx, id::Integer)
     pa = first_element_with_tag(_cx_chart(c), "plotArea")
     for a in elements_with_tag(pa, "axis")
-        tryparse(Int, get_attr(a, "id")) == id && return a
+        tryparse(Int64, get_attr(a, "id")) == id && return a
     end
     throw(XLSXError("Chart `$(c.name)` has no axis with id $id."))
 end
@@ -867,10 +861,10 @@ function _cx_txpr_retext(el::XML.Node, text::AbstractString, pfx::Dict{String,St
         text isa RichTextString || return el
         tx = _new_text_body("txPr", pfx, NS_CX)
     end
-    kids = isnothing(tx.children) ? XML.Node[] : collect(XML.Node, tx.children)
+    kids = collect(XML.Node, XML.children(tx))
     i    = findfirst(k -> localname(k) == "p", kids)
     p    = isnothing(i) ? XML.Element(prefixed_tag(pfx[NS_A], "p")) : kids[i]
-    pk   = isnothing(p.children) ? XML.Node[] : p.children
+    pk   = XML.children(p)
     ppr  = filter(n -> localname(n) == "pPr", pk)
     epr  = filter(n -> localname(n) == "endParaRPr", pk)
     old  = first_element_with_tag(p, "r")
@@ -1120,7 +1114,7 @@ function setSeriesLayoutFlag(c::ChartEx, i::Integer, flag::Symbol, value)
         vis = something(first_element_with_tag(lp, "visibility"),
                         XML.Element(prefixed_tag(pfx[NS_CX], "visibility")))
         vis = with_attribute(vis, String(flag), value === :inherit ? nothing : (value ? "1" : "0"))
-        return isnothing(vis.attributes) || isempty(vis.attributes) ?
+        return isempty(_atts_vector(vis)) ?
                remove_child(lp, "visibility") :
                insert_child(lp, (NS_CX, "layoutPr"), vis)
     end)
@@ -1163,6 +1157,15 @@ function setSeriesBinning(c::ChartEx, i::Integer;
         throw(XLSXError("`binSize` and `binCount` are alternatives; set only one."))
     isnothing(intervalClosed) || intervalClosed === :inherit || intervalClosed in (:r, :l) ||
         throw(XLSXError("`intervalClosed` is `:r` or `:l`; got `$intervalClosed`."))
+    # Excel rejects a file with any other value.
+    isnothing(binSize) || binSize === :inherit || (binSize isa Real && isfinite(binSize) && binSize > 0) ||
+        throw(XLSXError("`binSize` must be a positive number, or `:inherit`; got `$binSize`."))
+    isnothing(binCount) || binCount === :inherit || (binCount isa Integer && binCount > 0) ||
+        throw(XLSXError("`binCount` must be a positive whole number, or `:inherit`; got `$binCount`."))
+    for (kw, v) in (("underflow", underflow), ("overflow", overflow))
+        isnothing(v) || v === :inherit || v === :auto || (v isa Real && isfinite(v)) ||
+            throw(XLSXError("`$kw` must be a number, `:auto` or `:inherit`; got `$v`."))
+    end
 
     fmt(v) = v === :auto ? "auto" : string(v)
 

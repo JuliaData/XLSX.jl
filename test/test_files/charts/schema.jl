@@ -184,3 +184,20 @@
     end
 
 end # ChartSchema
+@testset "insert into an unbounded choice" begin
+    C = XLSX.Charts
+    pa = XML.parse("""<c:plotArea xmlns:c="$(C.NS_C)"><c:layout/><c:barChart/><c:catAx/><c:valAx/></c:plotArea>""", XML.Node)[1]
+    new = C.insert_child(pa, (C.NS_C, "plotArea"), XML.Element("c:valAx"))
+    @test [XLSX.localname(k) for k in XLSX.xml_elements(new)] == ["layout", "barChart", "catAx", "valAx", "valAx"]
+end
+
+@testset "DrawingML declared below the root" begin
+    C = XLSX.Charts
+    root = XML.parse("""<c:chartSpace xmlns:c="$(C.NS_C)"><c:chart/></c:chartSpace>""", XML.Node)[1]
+    @test !haskey(XLSX.ns_prefixes(root), XLSX.NS_A)   # as declared
+    pfx = XLSX.chart_ns_prefixes(root)
+    @test pfx[XLSX.NS_A] == "a"
+    r2 = XLSX._with_drawingml_ns(C.insert_child(root, (C.NS_C, "chartSpace"), XML.Element("c:spPr", XML.Element("a:noFill"))))
+    @test XML.attributes(r2)["xmlns:a"] == XLSX.NS_A
+    @test XLSX._with_drawingml_ns(root) === root
+end

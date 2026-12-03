@@ -95,6 +95,9 @@ julia> XLSX.streamxlsx("big.xlsx") do s
 function streamxlsx(f::Function, dest::Union{AbstractString,IO}; overwrite::Bool=false, shared_strings::Bool=false)
     _check_overwrite(dest, overwrite)
     xf = open_empty_template()
+    # Written straight to `dest`, not made in memory first as `writexlsx` does: the
+    # point of streaming is never to hold the file. So a failure leaves a half-written
+    # file, which is removed; an `IO` is the caller's to clear.
     finished = false
     try
         ZipArchives.ZipWriter(dest) do zip
@@ -109,7 +112,6 @@ function streamxlsx(f::Function, dest::Union{AbstractString,IO}; overwrite::Bool
         end
         finished = true
     finally
-        # a half-written file is no use; an `IO` is the caller's to clear
         !finished && dest isa AbstractString && rm(dest; force=true)
     end
     return dest isa AbstractString ? abspath(dest) : nothing

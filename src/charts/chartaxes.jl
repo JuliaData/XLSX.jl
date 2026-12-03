@@ -14,7 +14,7 @@ function _axis_node(c::Chart, root::XML.Node, ax::ChartAxis)
     isnothing(ax.axid) && throw(XLSXError(
         "This axis has no `c:axId`, which the schema requires, so it cannot be located."))
     for el in _plotarea_children(root)
-        localname(el) in AXIS_TAGS && _axis_id(el, "axId") == ax.axid && return el
+        localname(el) in AXIS_TAGS && _int_val(el, "axId") == ax.axid && return el
     end
     throw(XLSXError("Chart `$(c.name)` has no axis with axId $(ax.axid)."))
 end
@@ -84,22 +84,14 @@ function _resolve_axis(c::Chart, root::XML.Node, sel::Symbol)::ChartAxis
     return only(hits)
 end
 
-# c:axId and c:crossAx carry unsigned 32-bit values, which Excel writes near the
-# top of the range. Parse to Int (64-bit on every platform we support) rather
-# than Int32 — see the 32-bit portability bug in table.jl.
-function _axis_id(el::Union{Nothing,XML.Node}, tag::AbstractString)
-    v = _attr(first_element_with_tag(el, tag), "val")
-    return isnothing(v) ? nothing : parse(Int, v)
-end
-
 function parse_chart_axis(el::XML.Node)::ChartAxis
     pos = _attr(first_element_with_tag(el, "axPos"), "val")
     del = _attr(first_element_with_tag(el, "delete"), "val")
     return ChartAxis(
         Symbol(localname(el)),
-        _axis_id(el, "axId"),
+        _int_val(el, "axId"),
         isnothing(pos) ? nothing : Symbol(pos),
-        _axis_id(el, "crossAx"),
+        _int_val(el, "crossAx"),
         del in ("1", "true"),
         el,
     )
@@ -284,7 +276,7 @@ end
 The axis that `ax` crosses (`c:crossAx`). `nothing` if unwritten or dangling.
 """
 function getAxisPartner(c::Chart, ax::AxisRef)
-    cross = _axis_id(_axnode(c, ax), "crossAx")
+    cross = _int_val(_axnode(c, ax), "crossAx")
     isnothing(cross) && return nothing
     axes = getChartAxes(c)
     i = findfirst(a -> a.axid == cross, axes)
@@ -297,22 +289,6 @@ end
 # axis — the "elements masquerading as attributes" pattern. `nothing` means the
 # element was not written, which for an axis means Excel applies its own default
 # rather than that the feature is off.
-
-# Read a `val` attribute from a child element of `ax`, as a Symbol.
-_axis_sym(n::XML.Node, tag::AbstractString) =
-    (v = _attr(first_element_with_tag(n, tag), "val"); isnothing(v) ? nothing : Symbol(v))
-
-# Read a `val` attribute from a child element of `ax`, as a Float64.
-# Numeric axis values are xsd:double throughout; dates on a dateAx arrive as
-# serial numbers, matching how the rest of the package handles date cells.
-_axis_num(n::XML.Node, tag::AbstractString) =
-    (v = _attr(first_element_with_tag(n, tag), "val"); isnothing(v) ? nothing : parse(Float64, v))
-
-# As `_axis_num`, but reading from a child of `c:scaling` rather than the axis.
-function _scaling_num(sc::XML.Node, tag::AbstractString)
-    v = _attr(first_element_with_tag(sc, tag), "val")
-    return isnothing(v) ? nothing : parse(Float64, v)
-end
 
 """
     getAxisNumberFormatCode(c::Chart, ax::ChartAxis) -> Union{Nothing,String}
@@ -341,21 +317,21 @@ end
 
 `c:majorTickMark` — `:cross`, `:in`, `:out` or `:none`.
 """
-getAxisMajorTickMark(c::Chart, ax::AxisRef) = _axis_sym(_axnode(c, ax), "majorTickMark")
+getAxisMajorTickMark(c::Chart, ax::AxisRef) = _sym_val(_axnode(c, ax), "majorTickMark")
 
 """
     getAxisMinorTickMark(c::Chart, ax::ChartAxis) -> Union{Nothing,Symbol}
 
 `c:minorTickMark` — `:cross`, `:in`, `:out` or `:none`.
 """
-getAxisMinorTickMark(c::Chart, ax::AxisRef) = _axis_sym(_axnode(c, ax), "minorTickMark")
+getAxisMinorTickMark(c::Chart, ax::AxisRef) = _sym_val(_axnode(c, ax), "minorTickMark")
 
 """
     getAxisTickLabelPos(c::Chart, ax::ChartAxis) -> Union{Nothing,Symbol}
 
 `c:tickLblPos` — `:high`, `:low`, `:nextTo` or `:none`.
 """
-getAxisTickLabelPos(c::Chart, ax::AxisRef)  = _axis_sym(_axnode(c, ax), "tickLblPos")
+getAxisTickLabelPos(c::Chart, ax::AxisRef)  = _sym_val(_axnode(c, ax), "tickLblPos")
 
 """
     getAxisOrientation(c::Chart, ax::ChartAxis) -> Union{Nothing,Symbol}
@@ -366,7 +342,7 @@ plotted in reverse order.
 Throws if the axis has no `c:scaling`: the schema requires it, so its absence
 means a malformed chart part rather than an inherited value.
 """
-getAxisOrientation(c::Chart, ax::AxisRef) = _axis_sym(_axis_scaling(_axnode(c, ax)), "orientation")
+getAxisOrientation(c::Chart, ax::AxisRef) = _sym_val(_axis_scaling(_axnode(c, ax)), "orientation")
 
 """
     getAxisMin(c::Chart, ax::ChartAxis) -> Union{Nothing,Float64}
@@ -374,28 +350,28 @@ getAxisOrientation(c::Chart, ax::AxisRef) = _axis_sym(_axis_scaling(_axnode(c, a
 Fixed lower bound from `c:scaling/c:min`. `nothing` means Excel scales the axis
 automatically, which is the usual case; a value means the user fixed the bound.
 """
-getAxisMin(c::Chart, ax::AxisRef)     = _scaling_num(_axis_scaling(_axnode(c, ax)), "min")
+getAxisMin(c::Chart, ax::AxisRef)     = _num_val(_axis_scaling(_axnode(c, ax)), "min")
 
 """
     getAxisMax(c::Chart, ax::ChartAxis) -> Union{Nothing,Float64}
 
 Fixed upper bound from `c:scaling/c:max`. `nothing` means automatic.
 """
-getAxisMax(c::Chart, ax::AxisRef)     = _scaling_num(_axis_scaling(_axnode(c, ax)), "max")
+getAxisMax(c::Chart, ax::AxisRef)     = _num_val(_axis_scaling(_axnode(c, ax)), "max")
 
 """
     getAxisLogBase(c::Chart, ax::ChartAxis) -> Union{Nothing,Float64}
 
 `c:scaling/c:logBase`. `nothing` means a linear axis.
 """
-getAxisLogBase(c::Chart, ax::AxisRef) = _scaling_num(_axis_scaling(_axnode(c, ax)), "logBase")
+getAxisLogBase(c::Chart, ax::AxisRef) = _num_val(_axis_scaling(_axnode(c, ax)), "logBase")
 
 # c:scaling is required by the schema, so a missing one is a malformed part,
 # not an absent-means-inherit case.
 function _axis_scaling(n::XML.Node)
     sc = first_element_with_tag(n, "scaling")
     isnothing(sc) && throw(XLSXError(
-        "Axis $(something(_axis_id(n, "axId"), "?")) ($(localname(n))) has no `c:scaling` " *
+        "Axis $(something(_int_val(n, "axId"), "?")) ($(localname(n))) has no `c:scaling` " *
         "element, which the schema requires. The chart part is malformed."))
     return sc
 end
@@ -410,7 +386,7 @@ partner: `:autoZero`, `:min` or `:max`. Mutually exclusive with
 Excel's "Horizontal axis crosses: At maximum category", set in the category
 axis's pane, is stored on the value axis.
 """
-getAxisCrosses(c::Chart, ax::AxisRef)       = _axis_sym(_axnode(c, ax), "crosses")
+getAxisCrosses(c::Chart, ax::AxisRef)       = _sym_val(_axnode(c, ax), "crosses")
 
 """
     getAxisCrossesAt(c::Chart, ax::ChartAxis) -> Union{Nothing,Float64}
@@ -418,7 +394,7 @@ getAxisCrosses(c::Chart, ax::AxisRef)       = _axis_sym(_axnode(c, ax), "crosses
 Where this axis crosses its partner, as a value on the partner's scale
 (`c:crossesAt`). Mutually exclusive with [`getAxisCrosses`](@ref).
 """
-getAxisCrossesAt(c::Chart, ax::AxisRef)     = _axis_num(_axnode(c, ax), "crossesAt")
+getAxisCrossesAt(c::Chart, ax::AxisRef)     = _num_val(_axnode(c, ax), "crossesAt")
 
 """
     getAxisMajorUnit(c::Chart, ax::ChartAxis) -> Union{Nothing,Float64}
@@ -429,7 +405,7 @@ Excel chooses automatically. Value and date axes only.
 function getAxisMajorUnit(c::Chart, ax::AxisRef)
     n = _axnode(c, ax)
     _require_kind(n, (:valAx, :dateAx), "majorUnit")
-    return _axis_num(n, "majorUnit")
+    return _num_val(n, "majorUnit")
 end
 
 """
@@ -440,7 +416,7 @@ Interval between minor ticks (`c:minorUnit`). Value and date axes only.
 function getAxisMinorUnit(c::Chart, ax::AxisRef)
     n = _axnode(c, ax)
     _require_kind(n, (:valAx, :dateAx), "minorUnit")
-    return _axis_num(n, "minorUnit")
+    return _num_val(n, "minorUnit")
 end
 
 """
@@ -452,7 +428,7 @@ axes only.
 function getAxisLabelAlign(c::Chart, ax::AxisRef)
     n = _axnode(c, ax)
     _require_kind(n, (:catAx, :dateAx), "lblAlgn")
-    return _axis_sym(n, "lblAlgn")
+    return _sym_val(n, "lblAlgn")
 end
 
 """
@@ -490,7 +466,7 @@ end
 function getAxisCrossBetween(c::Chart, ax::AxisRef)
     n = _axnode(c, ax)
     _require_kind(n, (:valAx,), "crossBetween")
-    return _axis_sym(n, "crossBetween")
+    return _sym_val(n, "crossBetween")
 end
 
 # ── Axis setters ──────────────────────────────────────────────────────────────
@@ -511,13 +487,9 @@ end
 Apply `f(el, key, pfx)` to the axis element and rebuild the chart part once.
 `key` is the axis's schema key, for `insert_child` on the axis.
 """
-function _set_axis(c::Chart, ax::AxisRef, f)
-    root = chart_root(c)
-    pfx  = ns_prefixes(root)
+_set_axis(c::Chart, ax::AxisRef, f) = _edit_chart!(c) do root, pfx
     steps, key, _ = _axis_path(c, root, ax)
-    new = rebuild_path(root, steps, el -> f(el, key, pfx); prefixes = pfx)
-    set_chart_root!(c, new)
-    return c
+    steps, el -> f(el, key, pfx)
 end
 
 const _AX_TICK_LBL_POS = (:high, :low, :nextTo, :none)
@@ -569,7 +541,7 @@ function setAxisScaling(c::Chart, ax::AxisRef;
         isnothing(o)  || (sc = _with_val(sc, skey, pfx, "orientation", o))
         isnothing(lo) || (sc = _with_val(sc, skey, pfx, "min", lo))
         isnothing(hi) || (sc = _with_val(sc, skey, pfx, "max", hi))
-        a, b = _scaling_num(sc, "min"), _scaling_num(sc, "max")
+        a, b = _num_val(sc, "min"), _num_val(sc, "max")
         isnothing(a) || isnothing(b) || a < b || throw(XLSXError(
             "Axis minimum ($a) must be less than its maximum ($b)."))
         insert_child(el, key, sc)

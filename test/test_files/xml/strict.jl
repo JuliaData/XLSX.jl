@@ -274,3 +274,7 @@ end
         SAVE_FILES && save_outfile(xf)
     end
 end
+
+@testset "Strict namespace prefix" begin
+    @test XLSX._get_ns_prefix_from_string("<x:worksheet xmlns:x=\"http://purl.oclc.org/ooxml/spreadsheetml/main\"/>") == "x"
+end

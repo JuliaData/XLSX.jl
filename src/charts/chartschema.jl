@@ -417,9 +417,6 @@ const _LINE_KINDS = (:line, :lineMarkers, :stackedLine, :percentStackedLine,
 const _COMBO_GROUPS = (column = (tag = "barChart",  barDir = :col,   template_group = 1),
                        line   = (tag = "lineChart", barDir = nothing, template_group = 2))
 
-#const CHART_STYLE_REL = "http://schemas.microsoft.com/office/2011/relationships/chartStyle"
-#const CHART_COLOR_REL = "http://schemas.microsoft.com/office/2011/relationships/chartColorStyle"
-
 const _CHARTSTYLE_DIR = joinpath(DATA_DIR, "chartstyles")
 
 const CHART_STYLE_TEMPLATES = Dict{Int,String}()
@@ -497,7 +494,7 @@ const MARKER_SYMBOLS = (:circle, :dash, :diamond, :dot, :none, :picture,
 
 
 _with_children(n::XML.Node, kids::Vector) =
-    typeof(n)(XML.nodetype(n), XML.tag(n), n.attributes, XML.value(n), kids)
+    _rebuilt(n; children = kids)
 
 # Slot index of `tag` in a child order, where a nested vector is one slot whose
 # members may appear in any order (an unbounded xsd:choice). Nothing if unknown.
@@ -568,10 +565,10 @@ same as writing `<a:noFill/>`.
 function remove_choice(parent::XML.Node, key::SchemaKey, member::AbstractString)
     for grp in get(SCHEMA_ALTERNATIVES, key, Vector{String}[])
         member in grp || continue
-        isnothing(parent.children) && return parent
-        i = findfirst(k -> localname(k) in grp, parent.children)
+        isempty(XML.children(parent)) && return parent
+        i = findfirst(k -> localname(k) in grp, XML.children(parent))
         isnothing(i) && return parent
-        kids = copy(parent.children)
+        kids = collect(XML.Node, XML.children(parent))
         deleteat!(kids, i)
         return _with_children(parent, kids)
     end
@@ -601,16 +598,20 @@ function insert_child(parent::XML.Node, key::SchemaKey, child::XML.Node)
     isnothing(order) && throw(XLSXError("No child order known for `$key`."))
 
     tag = localname(child)
-    pos = findfirst(==(tag), order)
+    pos = _slot(order, tag)     # a tag may be one of a slot's unbounded choice
     isnothing(pos) && throw(XLSXError("`$tag` is not a valid child of `$key`."))
 
-    # `parent.children` is nothing for a childless element; XML.children flattens
-    # that to an empty tuple, so only the field distinguishes the two cases.
-    kids = isnothing(parent.children) ? XML.Node[] : copy(parent.children)
+    # A copy to edit: `XML.children` gives an empty tuple for a childless element.
+    kids = collect(XML.Node, XML.children(parent))
 
     _check_choice(key, tag, kids)
 
-    if tag in get(REPEATABLE, key, Set{String}())
+    if !(order[pos] isa AbstractString)
+        # A member of an unbounded choice (a plot area's chart groups or axes): any
+        # number, in any order, so it goes after the slot's last member.
+        last_in_slot = findlast(k -> XML.nodetype(k) == XML.Element && _slot(order, localname(k)) == pos, kids)
+        insert!(kids, isnothing(last_in_slot) ? _schema_position(order, kids, pos) : last_in_slot + 1, child)
+    elseif tag in get(REPEATABLE, key, Set{String}())
         last_same = findlast(k -> localname(k) == tag, kids)
         i = isnothing(last_same) ? _schema_position(order, kids, pos) : last_same + 1
         insert!(kids, i, child)
@@ -632,11 +633,11 @@ Return a node equal to `parent` with the child identical (`===`) to `old`
 replaced by `new`. Throws where `old` is not a child of `parent`.
 """
 function replace_child(parent::XML.Node, old::XML.Node, new::XML.Node)
-    isnothing(parent.children) &&
+    isempty(XML.children(parent)) &&
         throw(XLSXError("`$(localname(parent))` has no children."))
-    i = findfirst(k -> k === old, parent.children)
+    i = findfirst(k -> k === old, XML.children(parent))
     isnothing(i) && throw(XLSXError("Node is not a child of `$(localname(parent))`."))
-    kids = copy(parent.children)
+    kids = collect(XML.Node, XML.children(parent))
     kids[i] = new
     return _with_children(parent, kids)
 end
@@ -651,10 +652,10 @@ unchanged where it has none. Only the first match is removed.
 it — see [`insert_child`](@ref).
 """
 function remove_child(parent::XML.Node, tag::AbstractString)
-    isnothing(parent.children) && return parent
-    i = findfirst(k -> localname(k) == tag, parent.children)
+    isempty(XML.children(parent)) && return parent
+    i = findfirst(k -> localname(k) == tag, XML.children(parent))
     isnothing(i) && return parent
-    kids = copy(parent.children)
+    kids = collect(XML.Node, XML.children(parent))
     deleteat!(kids, i)
     return _with_children(parent, kids)
 end
@@ -699,7 +700,7 @@ would grow empty elements into the file just by looking at them.
                   (NS_C, "barSer")   => ("ser", n -> n === target),
                   (NS_A, "spPr")     => "spPr"],
                  sp -> insert_child(sp, (NS_A, "spPr"), fill_node);
-                 prefixes = ns_prefixes(chart_root(c)))
+                 prefixes = chart_ns_prefixes(chart_root(c)))
 """
 function rebuild_path(node::XML.Node, steps, f;
                       prefixes::Dict{String,String},
@@ -711,7 +712,7 @@ function rebuild_path(node::XML.Node, steps, f;
     tag, pred = spec isa Tuple ? spec : (spec, nothing)
     rest = steps[2:end]
 
-    kids = isnothing(node.children) ? XML.Node[] : node.children
+    kids = XML.children(node)
     i = findfirst(k -> localname(k) == tag && (isnothing(pred) || pred(k)), kids)
 
     if isnothing(i)
@@ -722,10 +723,10 @@ function rebuild_path(node::XML.Node, steps, f;
             throw(XLSXError("Namespace `$ns` is not declared on the chart part."))
         fresh = XML.Element(prefixed_tag(prefixes[ns], tag))
         node  = insert_child(node, parent_key, fresh)
-        i     = findfirst(k -> k === fresh, node.children)
+        i     = findfirst(k -> k === fresh, XML.children(node))
     end
-    return replace_child(node, node.children[i],
-                         rebuild_path(node.children[i], rest, f;
+    return replace_child(node, node[i],
+                         rebuild_path(node[i], rest, f;
                                       prefixes, parent_key = step_key))
 end
 

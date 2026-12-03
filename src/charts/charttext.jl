@@ -152,11 +152,18 @@ function getDataLabelOffset(c::Chart, d::ChartDataLabel)
 end
 
 
+# Each run property's value type: its field type, `Union{Nothing,T}`, without the
+# `Nothing`. Taken by intersecting with the types the fields hold, since Base has no
+# public way to remove a type from a Union; a field of any other type fails the check.
+const _RUN_PROP_VALUE_TYPES = Union{String,Float64,Bool,DrawingFill,DrawingLine}
+
 const _RUN_PROP_TYPES = Dict{Symbol,Type}(
-    f => Base.nonnothingtype(t)
+    f => typeintersect(t, _RUN_PROP_VALUE_TYPES)
     for (f, t) in zip(fieldnames(DrawingRunProps), fieldtypes(DrawingRunProps))
     if f !== :raw
 )
+all(T -> T !== Union{} && !(T isa Union), values(_RUN_PROP_TYPES)) ||
+    error("A DrawingRunProps field has a type missing from _RUN_PROP_VALUE_TYPES: add it there.")
 
 const _RUN_PROP_FIELDS = Tuple(f for f in fieldnames(DrawingRunProps) if haskey(_RUN_PROP_TYPES, f))
 
@@ -241,18 +248,18 @@ undeleting it is a separate operation.
 """
 function setLabelTextProp(c::Chart, i::Integer, field::Symbol, value)
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     steps, ser_key = _series_path(c, root, i)
     new = rebuild_path(root, [steps...; (NS_C, "dLbls") => "dLbls"],
                        lbl -> _label_transform(lbl, field, value, pfx);
-                       prefixes = pfx, parent_key = ser_key)
+                       prefixes = pfx)
     set_chart_root!(c, new)
     return c
 end
 
 function setLabelTextProp(c::Chart, i::Integer, point::Integer, field::Symbol, value)
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     steps, _, ser = _series_path(c, root, i)
     dl = _dlbl_node(ser, point)
     !isnothing(dl) && _bool_val(dl, "delete") === true && throw(XLSXError(
@@ -276,7 +283,7 @@ $(_DOC_TEXT_FIELD_ARG)
 """
 function setGroupLabelTextProp(c::Chart, g::ChartGroup, field::Symbol, value)
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     gn   = _group_node(c, root, g)
     gtag = String(localname(gn))
     new  = rebuild_path(root,
@@ -302,7 +309,7 @@ $(_DOC_TEXT_FIELD_ARG)
 """
 function setChartSpaceTextProp(c::Chart, field::Symbol, value)
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     txpr = something(first_element_with_tag(root, "txPr"), _new_text_body("txPr", pfx))
     new  = insert_child(root, (NS_C, "chartSpace"),
                         _text_with_run_prop(txpr, field, value, pfx))
@@ -350,7 +357,7 @@ beside the plot area rather than over it.
 """
 function setChartTitleText(c::Chart, text::DrawingText)
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     new  = rebuild_path(root,
                [(NS_C, "chart") => "chart",
                 (NS_C, "title") => "title"],
@@ -366,7 +373,7 @@ setChartTitleText(c::Chart, text::AbstractString) =
 function setChartTitleText(c::Chart, ref::Union{CellRef,SheetCellRef})
     strref, cellrich = _title_ref(c, ref)
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     new  = rebuild_path(root,
                [(NS_C, "chart") => "chart",
                 (NS_C, "title") => "title"],
@@ -536,7 +543,7 @@ it reads upwards, turned a quarter (`a:bodyPr rot="-5400000"`), as in Excel.
 """
 function setAxisTitleText(c::Chart, ax::AxisRef, text::DrawingText)
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     steps, _, el = _axis_path(c, root, ax)
     new = rebuild_path(root, [steps...; (NS_C, "title") => "title"],
                        t -> _title_with_text(_axis_title_or_new(t, el, pfx), text, _wb(c), pfx);
@@ -551,7 +558,7 @@ setAxisTitleText(c::Chart, ax::AxisRef, text::AbstractString) =
 function setAxisTitleText(c::Chart, ax::AxisRef, ref::Union{CellRef,SheetCellRef})
     strref, cellrich = _title_ref(c, ref)
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     steps, _, el = _axis_path(c, root, ax)
     new = rebuild_path(root, [steps...; (NS_C, "title") => "title"],
                        t -> _title_with_ref(_axis_title_or_new(t, el, pfx), strref, cellrich, _wb(c), pfx);
@@ -574,7 +581,7 @@ label even on a series whose labels are off.
 """
 function setLabelText(c::Chart, i::Integer, point::Integer, text::DrawingText)
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     steps, _, ser = _series_path(c, root, i)
     dl = _dlbl_node(ser, point)
     !isnothing(dl) && _bool_val(dl, "delete") === true && throw(XLSXError(
@@ -643,7 +650,7 @@ its formatting.
 """
 function setChartTitleTextProp(c::Chart, field::Symbol, value)
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     new  = rebuild_path(root,
                [(NS_C, "chart") => "chart",
                 (NS_C, "title") => "title"],
@@ -664,7 +671,7 @@ $(_DOC_TEXT_FIELD_ARG)
 """
 function setAxisTitleTextProp(c::Chart, ax::AxisRef, field::Symbol, value)
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     axn  = _axis_node(c, root, ax)
     atag = String(localname(axn))
     new  = rebuild_path(root,
@@ -689,7 +696,7 @@ $(_DOC_TEXT_FIELD_ARG)
 """
 function setLegendTextProp(c::Chart, field::Symbol, value)
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     new  = rebuild_path(root,
                [(NS_C, "chart")  => "chart",
                 (NS_C, "legend") => "legend"],
@@ -711,6 +718,9 @@ for a series that had none. Excel writes all six whenever it creates a
 displayed. A `c:dLbls` that already names any flag is left alone.
 """
 function _dlbls_flags_off(lbl::XML.Node, key::SchemaKey, pfx::Dict{String,String})
+    _bool_val(lbl, "delete") === true && throw(XLSXError(
+        "These data labels are deleted, so they have no formatting to set. " *
+        "Show them first with `setLabelFlag`."))
     any(f -> !isnothing(first_element_with_tag(lbl, f)), DLBLS_FLAGS) && return lbl
     for f in DLBLS_FLAGS
         lbl = insert_child(lbl, key, XML.Element(prefixed_tag(pfx[NS_C], f); val = "0"))
@@ -757,7 +767,7 @@ deleted does nothing.
 """
 function setLabelDeleted(c::Chart, i::Integer, point::Integer, deleted::Bool)
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     steps, _, ser = _series_path(c, root, i)
     lbl_steps = [steps...; (NS_C, "dLbls") => "dLbls"]
 
@@ -765,7 +775,7 @@ function setLabelDeleted(c::Chart, i::Integer, point::Integer, deleted::Bool)
         dl = _dlbl_node(ser, point)
         (isnothing(dl) || _bool_val(dl, "delete") !== true) && return c
         new = rebuild_path(root, lbl_steps,
-                  lbls -> _with_children(lbls, filter(k -> k !== dl, lbls.children));
+                  lbls -> _with_children(lbls, filter(k -> k !== dl, XML.children(lbls)));
                   prefixes = pfx)
     else
         new = rebuild_path(root, lbl_steps,
@@ -828,7 +838,7 @@ See [`getLabelFlag`](@ref) to read them back.
 """
 function setLabelFlag(c::Chart, i::Integer, flag::Symbol, on::Bool)
     root = chart_root(c)
-    pfx  = ns_prefixes(root)
+    pfx  = chart_ns_prefixes(root)
     steps, ser_key, _ = _series_path(c, root, i)
     tag  = _label_flag(ser_key, flag)
     grp  = first(_series_pick(c, root, i))
@@ -840,7 +850,7 @@ function setLabelFlag(c::Chart, i::Integer, flag::Symbol, on::Bool)
         return insert_child(lbls, (NS_C, "dLbls"), XML.Element(prefixed_tag(pfx[NS_C], tag); val = on ? "1" : "0"))
     end
     set_chart_root!(c, rebuild_path(root, [steps...; (NS_C, "dLbls") => "dLbls"], set;
-                                    prefixes = pfx, parent_key = ser_key))
+                                    prefixes = pfx))
     return c
 end
 

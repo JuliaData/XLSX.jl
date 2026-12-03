@@ -1,5 +1,5 @@
 
-const font_tags = ["b", "i", "u", "strike", "outline", "shadow", "condense", "extend", "sz", "color", "name", "vertAlign", "scheme"]
+const font_tags = ["b", "i", "u", "strike", "outline", "shadow", "condense", "extend", "sz", "color", "name", "family", "charset", "vertAlign", "scheme"]
 const border_tags = ["left", "right", "top", "bottom", "diagonal"]
 const fill_tags = ["patternFill"]
 const builtinFormats = Dict(
@@ -88,7 +88,7 @@ end
 
 function make_child_node(tag::String, name::String, pfx::String)::XML.Node
     children = tag ∈ ("border", "fill") ? Vector{XML.Node{String}}() : nothing
-    return XML.Node{String}(XML.Element, pfx*name, Pair{String,String}[], nothing, children)
+    return _element_node(pfx*name, Pair{String,String}[], children)
 end
 
 function build_font_child!(new_node::XML.Node, tag::String, name::String, attrs::Union{Nothing,Dict{String,String}}, pfx::String)
@@ -106,8 +106,8 @@ function build_border_child!(new_node::XML.Node, tag::String, name::String, attr
     if !isnothing(attrs)
         color = XML.Element("$(pfx)color")
         for (k, v) in attrs
-            if k == "style" && v != "none"
-                cnode[k] = v
+            if k == "style"
+                v != "none" && (cnode[k] = v)   # "none" is the default, so it is left out
             elseif k == "direction"
                 v ∈ ("up",   "both") && (new_node["diagonalUp"]   = "1")
                 v ∈ ("down", "both") && (new_node["diagonalDown"] = "1")
@@ -284,6 +284,8 @@ function _merge_border_side(
     if haskey(new_val, "style")
         new_val["style"] ∈ VALID_BORDER_STYLES ||
             throw(XLSXError("Invalid border style: $(new_val["style"]). Must be one of: $(join(VALID_BORDER_STYLES, ", "))."))
+        # No line: the side is cleared, color and diagonal direction with it.
+        new_val["style"] == "none" && return result
         result["style"] = new_val["style"]
     elseif !isnothing(old_side) && haskey(old_side, "style")
         result["style"] = old_side["style"]
@@ -374,12 +376,12 @@ function update_template_xf(ws::Worksheet, allXfNodes::Vector{XML.Node}, existin
     old_cell_xf = styles_cell_xf(allXfNodes, Int(existing_style.id))
     new_cell_xf = copynode(old_cell_xf)
 
-    existing_children = isnothing(new_cell_xf.children) ? XML.Node{String}[] : new_cell_xf.children
+    existing_children = collect(XML.Node, XML.children(new_cell_xf))
     remaining_children = filter(c -> localname(c) != localname(child), existing_children)
     push!(remaining_children, child)
     sort!(remaining_children; by = c -> something(findfirst(==(localname(c)), XF_CHILD_ORDER), length(XF_CHILD_ORDER) + 1))
 
-    new_cell_xf = XML.Node{String}(XML.Element, XML.tag(new_cell_xf), new_cell_xf.attributes, nothing, remaining_children)
+    new_cell_xf = _rebuilt(new_cell_xf; children = remaining_children)
     isnothing(apply) || (new_cell_xf[apply] = "1")
 
     return styles_add_cell_xf(ws.package.workbook, new_cell_xf)
@@ -395,13 +397,12 @@ end
 
 # Used by setFont(), setBorder(), setFill(), setAlignment() and setNumFmt()
 function styles_add_cell_attribute(wb::Workbook, new_att::XML.Node, att::String)::Int
-    att == "numFmts" && return _styles_add_numFmt_node(wb, new_att)
     xroot = styles_xmlroot(wb)
     i, j = get_idces(xroot, "styleSheet", att)
     container = xroot[i][j]
     nodes = get_style_nodes(wb, att)
     existing_elements_count = length(nodes)
-    if parse(Int, container["count"]) != existing_elements_count
+    if !_count_matches(container, existing_elements_count)
         throw(XLSXError("Wrong number of elements elements found: $existing_elements_count. Expected $(parse(Int, container["count"]))."))
     end
 
@@ -411,31 +412,13 @@ function styles_add_cell_attribute(wb::Workbook, new_att::XML.Node, att::String)
     k === nothing || return k   # zero-indexed
 
     push!(container, new_att)
-    container["count"] = string(existing_elements_count + 1)
+    _set_count!(container, existing_elements_count + 1)
     push!(nodes, new_att)
     index[new_att] = existing_elements_count
 
     return existing_elements_count # turns out this is the new index (because it's zero-based)
 end
 
-# A `<numFmt>` is the same as one already there if its `formatCode` is: its
-# `numFmtId` mustn't be compared. (Nothing in XLSX.jl adds one this way:
-# `styles_add_numFmt` chooses the id too.)
-function _styles_add_numFmt_node(wb::Workbook, new_att::XML.Node)::Int
-    xroot = styles_xmlroot(wb)
-    i, j = get_idces(xroot, "styleSheet", "numFmts")
-    existing = xml_elements(xroot[i][j])
-    if parse(Int, xroot[i][j]["count"]) != length(existing)
-        throw(XLSXError("Wrong number of elements elements found: $(length(existing)). Expected $(parse(Int, xroot[i][j]["count"]))."))
-    end
-    for (k, node) in enumerate(existing)
-        node["formatCode"] == new_att["formatCode"] && return k - 1
-    end
-    push!(xroot[i][j], new_att)
-    xroot[i][j]["count"] = string(length(existing) + 1)
-    wb.numFmt_cache !== nothing && (wb.numFmt_cache[parse(Int, new_att["numFmtId"])] = new_att["formatCode"])
-    return length(existing)
-end
 # Any AbstractString (a SubString, a RichTextString, ...) is converted once here (#498).
 process_sheetcell(f::Function, xl::XLSXFile, sheetcell::AbstractString; kw...) =
     process_sheetcell(f, xl, String(sheetcell); kw...)
@@ -493,13 +476,11 @@ function process_ranges(f::Function, ws::Worksheet, ref_or_rng::AbstractString; 
         v = get_defined_name_value(wb, ref_or_rng)
         if is_defined_name_value_a_constant(v)
             throw(XLSXError("Can only assign attributes to cells but `$(ref_or_rng)` is a constant: $(ref_or_rng)=$v."))
-    elseif is_defined_name_value_a_reference(v)
-            cleaned = replace(string(v), "'" => "", "\$" => "")
-            if is_valid_non_contiguous_range(cleaned)
-                newid = f(ws, NonContiguousRange(ws, cleaned); kw...)
-            else
-                newid = f(get_xlsxfile(wb), cleaned; kw...)
-            end
+        elseif is_defined_name_value_a_reference(v)
+            # The value as parsed, not its text with the quotes taken out: those quote a
+            # sheet name, which may itself hold an apostrophe (`'O''Brien'!A1`).
+            newid = v isa NonContiguousRange ? f(getsheet(wb, v.sheet), v; kw...) :
+                                               f(get_xlsxfile(wb), string(v); kw...)
         else
             throw(XLSXError("Unexpected defined name value: $v."))
         end
@@ -628,6 +609,7 @@ end
 _expand_colon(dim::CellRange, row, ::Nothing) = (row, dim.start.column_number:dim.stop.column_number)
 _expand_colon(dim::CellRange, ::Nothing, col) = (dim.start.row_number:dim.stop.row_number, col)
 _expand_colon(dim::CellRange, ::Nothing, ::Nothing) = (dim.start.row_number:dim.stop.row_number, dim.start.column_number:dim.stop.column_number)
+_expand_colon(::CellRange, row, col) = (row, col)
 
 function process_colon(f::Function, ws::Worksheet, row, col; kw...)
     row, col = _expand_colon(get_dimension(ws), row, col)
@@ -688,325 +670,169 @@ function maybe_update_font!(f::F, ws::Worksheet, cell, cellref; spec) where {F<:
     isnothing(v) || _updatecell!(ws, cell.ref; value=reinterpret(UInt64, Int64(v)))   # read again: it may have changed
 end
 
-# Every cell after the first takes the first cell's attribute. The style that gives
-# it depends only on the cell's own style, so `memo` keeps it for each starting style.
-function process_uniform_core(f::F, ws::Worksheet, allXfNodes::Vector{XML.Node}, cellref::CellRef, atts::Vector{String}, newid::Union{Int,Nothing}, first::Bool, memo::Dict{UInt32,UInt32}; kw...) where {F<:Function}
-    cell = getcell(ws, cellref)
-    cell isa EmptyCell && return newid, first
-    if first
-        newid = f(ws, cellref; kw...)
-        first = false
-    else
-        newstyle = get(memo, cell.style, nothing)
-        if newstyle === nothing
-            style = cell.style == 0 ? get_num_style_index(ws, allXfNodes, 0).id : cell.style
-            newstyle = memo[cell.style] = update_template_xf(ws, allXfNodes, CellDataFormat(style), atts, [string(newid), "1"]).id
-        end
-        _updatecell!(ws, cell; style=newstyle)
-    end
-    return newid, first
-end
+#
+# The uniform setters (`setUniformFont`, `setUniformStyle`, `setUniformAlignment`, ...)
+#
+# Each walks the non-empty cells of its target in order, the first cell setting the
+# attribute and every later cell taking it. The walk is the same for every setter;
+# what each does at a cell is its state's `_visit!`. The state is a concrete type,
+# so the walk is specialised on it and nothing in the loop is a dynamic call.
+#
 
-# `f::F`: these loops only pass `f` on, so Julia would otherwise not specialise them on
-# it, and every cell would be a dynamic call.
-function process_uniform_attribute(f::F, ws::Worksheet, rng::CellRange, atts::Vector{String}; kw...) where {F<:Function}
-    _require_cache(ws, "set uniform attributes")
-    allXfNodes = get_cellXfs_nodes(get_workbook(ws))
-    newid, first = nothing, true
-    memo = Dict{UInt32,UInt32}()
+# The cells of a range, of the areas of a non-contiguous range, or of rows × columns
+# (`nothing` for every row or column of the sheet), each passed to `_visit!`.
+function _uniform!(s, ws::Worksheet, rng::CellRange)
     isInDim(ws, get_dimension(ws), rng)
     for cellref in rng
-        newid, first = process_uniform_core(f, ws, allXfNodes, cellref, atts, newid, first, memo; kw...)
-        maybe_update_font!(f, ws, getcell(ws, cellref), cellref; kw...)
+        cell = getcell(ws, cellref)
+        cell isa EmptyCell || _visit!(s, ws, cellref, cell)
     end
-    return first ? -1 : newid
+    return _uniform_result(s)
 end
-
-function process_uniform_ncranges(f::F, ws::Worksheet, ncrng::NonContiguousRange, atts::Vector{String}; kw...)::Int where {F<:Function}
-    allXfNodes = get_cellXfs_nodes(get_workbook(ws))
-    single = length(ncrng) == 1
-    bounds = nc_bounds(ncrng)
+function _uniform!(s, ws::Worksheet, ncrng::NonContiguousRange)
     dim = get_dimension(ws)
-
-    dim.start.column_number <= bounds.start.column_number &&
-    dim.stop.column_number  >= bounds.stop.column_number  &&
-    dim.start.row_number    <= bounds.start.row_number    &&
-    dim.stop.row_number     >= bounds.stop.row_number     ||
+    issubset(nc_bounds(ncrng), dim) ||
         throw(XLSXError("Non-contiguous range $ncrng is out of bounds. Worksheet `$(ws.name)` only has dimension `$dim`."))
-
-    newid, first = nothing, true
-    memo = Dict{UInt32,UInt32}()
+    single = length(ncrng) == 1
     for r in ncrng.rng
-        if r isa CellRef
-            cell = getcell(ws, r)
+        for cellref in (r isa CellRef ? (r,) : r)
+            cell = getcell(ws, cellref)
             if cell isa EmptyCell
-                single && throw(XLSXError("Cannot set format for an `EmptyCell`: $(cellname(r)). Set the value first."))
+                # A single cell given alone must have a value; empty cells in ranges are skipped.
+                single && r isa CellRef && throw(XLSXError("Cannot set format for an `EmptyCell`: $(cellname(r)). Set the value first."))
                 continue
             end
-            newid, first = process_uniform_core(f, ws, allXfNodes, r, atts, newid, first, memo; kw...)
-            maybe_update_font!(f, ws, cell, r; kw...)
-        else
-            for c in r
-                newid, first = process_uniform_core(f, ws, allXfNodes, c, atts, newid, first, memo; kw...)
-                maybe_update_font!(f, ws, getcell(ws, c), c; kw...)
-            end
+            _visit!(s, ws, cellref, cell)
         end
     end
-    return first ? -1 : newid
+    return _uniform_result(s)
 end
-
-function process_uniform_veccolon(f::Function, ws::Worksheet, row, col, atts::Vector{String}; kw...)
-    row, col = _expand_colon(get_dimension(ws), row, col)
-    return process_uniform_vecint(f, ws, row, col, atts; kw...)
-end
-
-function process_uniform_vecint(f::F, ws::Worksheet, row, col, atts::Vector{String}; kw...) where {F<:Function}
-    allXfNodes = get_cellXfs_nodes(get_workbook(ws))
-    dim = get_dimension(ws)
-    isInDim(ws, dim, row, col)
-    newid, first = nothing, true
-    memo = Dict{UInt32,UInt32}()
-    for a in row, b in col
-        cellref = CellRef(a, b)
-        cell = getcell(ws, cellref)
-        cell isa EmptyCell && continue
-        newid, first = process_uniform_core(f, ws, allXfNodes, cellref, atts, newid, first, memo; kw...)
-        maybe_update_font!(f, ws, cell, cellref; kw...)
-    end
-    return first ? -1 : newid
-end
-
-#
-# UniformStyles
-#
-function process_uniform_core(ws::Worksheet, cellref::CellRef, newid::Union{Int,Nothing}, first::Bool, firstFont::Union{CellFont,Nothing})
-    cell = getcell(ws, cellref)
-    if cell isa EmptyCell # Can't add a attribute to an empty cell.
-        return newid, first, firstFont
-    end
-    if first                           # Get the style of the first cell in the range.
-        if cell.style != 0
-            newid = Int(cell.style)
-        end
-        firstFont=getFont(ws, cellref)
-        first = false
-    else                               # Apply the same style to the rest of the cells in the range.
-        cell = _updatecell!(ws, cell; style=isnothing(newid) ? UInt64(0) : UInt64(newid))
-    end
-    if cell.datatype == CT_STRING && !isnothing(firstFont)
-        v=update_sharedString_font(ws, cell, firstFont)
-        isnothing(v) || _updatecell!(ws, cell.ref; value=reinterpret(UInt64, Int64(v)))   # read again: it may have changed
-    end
-
-    return newid, first, firstFont
-end
-function process_uniform_ncranges(ws::Worksheet, ncrng::NonContiguousRange)
-    single = length(ncrng) == 1
-    dim = get_dimension(ws)
-    OK = issubset(nc_bounds(ncrng), dim)
-    if OK
-        let newid::Union{Int,Nothing}, first::Bool
-            newid = nothing
-            first = true
-            firstFont=nothing
-            for r in ncrng.rng
-                if r isa CellRef
-                    if getcell(ws, r) isa EmptyCell
-                        single && throw(XLSXError("Cannot set format for an `EmptyCell`: $(cellname(r)). Set the value first."))
-                        continue
-                    end
-                    newid, first, firstFont = process_uniform_core(ws, r, newid, first, firstFont)
-                else
-                    for c in r
-                        newid, first, firstFont = process_uniform_core(ws, c, newid, first, firstFont)
-                    end
-                end
-            end
-            if first
-                newid = -1
-            end
-            return newid
-        end
-    else
-        throw(XLSXError("Non-contiguous range $ncrng is out of bounds. Worksheet `$(ws.name)` only has dimension `$dim`."))
-    end
-end
-process_colon(ws::Worksheet, row, col) = process_colon(setUniformStyle, ws, row, col)
-function process_uniform_veccolon(ws::Worksheet, row, col)
+function _uniform!(s, ws::Worksheet, row, col)
     dim = get_dimension(ws)
     row, col = _expand_colon(dim, row, col)
     isInDim(ws, dim, row, col)
-    let newid::Union{Int,Nothing}, first::Bool
-        newid = nothing
-        first = true
-        firstFont = nothing
-        for a in row
-            for b in col
-                cellref = CellRef(a, b)
-                if getcell(ws, cellref) isa EmptyCell
-                    continue
-                end
-                newid, first, firstFont = process_uniform_core(ws, cellref, newid, first, firstFont)
-            end
-        end
-        if first
-            newid = -1
-        end
-        return newid
+    for a in row, b in col
+        cellref = CellRef(a, b)
+        cell = getcell(ws, cellref)
+        cell isa EmptyCell || _visit!(s, ws, cellref, cell)
     end
-end
-function process_uniform_vecint(ws::Worksheet, row, col)
-    let newid::Union{Int,Nothing}, first::Bool
-        dim = get_dimension(ws)
-        newid = nothing
-        first = true
-        firstFont = nothing
-        isInDim(ws, dim, row, col)
-        for a in row, b in col
-            cellref = CellRef(a, b)
-            if getcell(ws, cellref) isa EmptyCell
-                continue
-            end
-            newid, first, firstFont = process_uniform_core(ws, cellref, newid, first, firstFont)
-        end
-        if first
-            newid = -1
-        end
-        return newid
-    end
+    return _uniform_result(s)
 end
 
-#
-# Alignment is different
-#
-function process_uniform_core(f::F, ws::Worksheet, allXfNodes::Vector{XML.Node}, cellref::CellRef, newid::Union{Int,Nothing}, first::Bool, alignment_node::Union{XML.Node,Nothing}, memo::Dict{UInt32,UInt32}; kw...) where {F<:Function} # setUniformAlignment is different
-    cell = getcell(ws, cellref)
-    if cell isa EmptyCell # Can't add a attribute to an empty cell.
-        return newid, first, alignment_node
-    end
-    if first                           # Get the attribute of the first cell in the range.
-        newid = f(ws, cellref; kw...)
-        new_alignment = getAlignment(ws, cellref).alignment["alignment"]
-        alignment_node = XML.Node{String}(XML.Element, "alignment", isnothing(new_alignment) ? Pair{String,String}[] : Pair{String,String}[k => v for (k,v) in new_alignment], nothing, nothing)
-        first = false
-    else                               # Apply the same attribute to the rest of the cells in the range.
-        newstyle = get(memo, cell.style, nothing)
+# The id of the attribute set, or -1 if every cell was empty.
+_uniform_result(s) = s.first ? -1 : s.newid
+
+# Most uniform setters (not Style or Alignment, below): the first cell's setter `f`
+# gives its attribute an id, which every later cell's style takes in `atts`. The style
+# that gives depends only on the cell's own style, so `memo` keeps it for each one.
+mutable struct _UniformAttribute{F,K}
+    f::F
+    kw::K
+    allXfNodes::Vector{XML.Node}
+    atts::Vector{String}
+    newid::Union{Int,Nothing}
+    first::Bool
+    memo::Dict{UInt32,UInt32}
+end
+_UniformAttribute(f, ws::Worksheet, atts::Vector{String}, kw) =
+    _UniformAttribute(f, kw, get_cellXfs_nodes(get_workbook(ws)), atts, nothing, true, Dict{UInt32,UInt32}())
+
+function _visit!(s::_UniformAttribute, ws::Worksheet, cellref::CellRef, cell::Cell)
+    if s.first
+        s.newid = s.f(ws, cellref; s.kw...)
+        s.first = false
+    else
+        newstyle = get(s.memo, cell.style, nothing)
         if newstyle === nothing
-            style = cell.style == 0 ? get_num_style_index(ws, allXfNodes, 0).id : cell.style
-            newstyle = memo[cell.style] = update_template_xf(ws, allXfNodes, CellDataFormat(style), alignment_node).id
+            style = cell.style == 0 ? get_num_style_index(ws, s.allXfNodes, 0).id : cell.style
+            newstyle = s.memo[cell.style] = update_template_xf(ws, s.allXfNodes, CellDataFormat(style), s.atts, [string(s.newid), "1"]).id
         end
         _updatecell!(ws, cell; style=newstyle)
     end
-    return newid, first, alignment_node
+    maybe_update_font!(s.f, ws, getcell(ws, cellref), cellref; s.kw...)   # read again: it changed
+    return nothing
 end
+
+function process_uniform_attribute(f::F, ws::Worksheet, rng::CellRange, atts::Vector{String}; kw...) where {F<:Function}
+    _require_cache(ws, "set uniform attributes")
+    return _uniform!(_UniformAttribute(f, ws, atts, kw), ws, rng)
+end
+process_uniform_ncranges(f::F, ws::Worksheet, ncrng::NonContiguousRange, atts::Vector{String}; kw...) where {F<:Function} =
+    _uniform!(_UniformAttribute(f, ws, atts, kw), ws, ncrng)::Int
+process_uniform_veccolon(f::F, ws::Worksheet, row, col, atts::Vector{String}; kw...) where {F<:Function} =
+    _uniform!(_UniformAttribute(f, ws, atts, kw), ws, row, col)
+process_uniform_vecint(f::F, ws::Worksheet, row, col, atts::Vector{String}; kw...) where {F<:Function} =
+    _uniform!(_UniformAttribute(f, ws, atts, kw), ws, row, col)
+
+# setUniformStyle: every later cell takes the first cell's whole style, and a rich-text
+# cell's runs lose what the first cell's font sets.
+mutable struct _UniformStyle
+    newid::Union{Int,Nothing}
+    first::Bool
+    firstFont::Union{CellFont,Nothing}
+end
+
+function _visit!(s::_UniformStyle, ws::Worksheet, cellref::CellRef, cell::Cell)
+    if s.first                         # the style of the first cell in the range
+        cell.style != 0 && (s.newid = Int(cell.style))
+        s.firstFont = getFont(ws, cellref)
+        s.first = false
+    else                               # given to the rest of the cells in the range
+        cell = _updatecell!(ws, cell; style=isnothing(s.newid) ? UInt64(0) : UInt64(s.newid))
+    end
+    if cell.datatype == CT_STRING && !isnothing(s.firstFont)
+        v = update_sharedString_font(ws, cell, s.firstFont)
+        isnothing(v) || _updatecell!(ws, cell.ref; value=reinterpret(UInt64, Int64(v)))
+    end
+    return nothing
+end
+
+process_uniform_ncranges(ws::Worksheet, ncrng::NonContiguousRange) = _uniform!(_UniformStyle(nothing, true, nothing), ws, ncrng)
+process_uniform_veccolon(ws::Worksheet, row, col) = _uniform!(_UniformStyle(nothing, true, nothing), ws, row, col)
+process_uniform_vecint(ws::Worksheet, row, col) = _uniform!(_UniformStyle(nothing, true, nothing), ws, row, col)
+process_colon(ws::Worksheet, row, col) = process_colon(setUniformStyle, ws, row, col)
+
+# setUniformAlignment: alignment is not an attribute with an id but part of the cell
+# format itself, so every later cell takes the first cell's `<alignment>`.
+mutable struct _UniformAlignment{F,K}
+    f::F
+    kw::K
+    allXfNodes::Vector{XML.Node}
+    newid::Union{Int,Nothing}
+    first::Bool
+    alignment_node::Union{XML.Node,Nothing}
+    memo::Dict{UInt32,UInt32}
+end
+_UniformAlignment(f, ws::Worksheet, kw) =
+    _UniformAlignment(f, kw, get_cellXfs_nodes(get_workbook(ws)), nothing, true, nothing, Dict{UInt32,UInt32}())
+
+function _visit!(s::_UniformAlignment, ws::Worksheet, cellref::CellRef, cell::Cell)
+    if s.first                         # the attribute of the first cell in the range
+        s.newid = s.f(ws, cellref; s.kw...)
+        new_alignment = getAlignment(ws, cellref).alignment["alignment"]
+        s.alignment_node = _element_node("alignment", isnothing(new_alignment) ? Pair{String,String}[] : Pair{String,String}[k => v for (k,v) in new_alignment], nothing)
+        s.first = false
+    else                               # given to the rest of the cells in the range
+        newstyle = get(s.memo, cell.style, nothing)
+        if newstyle === nothing
+            style = cell.style == 0 ? get_num_style_index(ws, s.allXfNodes, 0).id : cell.style
+            newstyle = s.memo[cell.style] = update_template_xf(ws, s.allXfNodes, CellDataFormat(style), s.alignment_node).id
+        end
+        _updatecell!(ws, cell; style=newstyle)
+    end
+    return nothing
+end
+
 function process_uniform_attribute(f::F, ws::Worksheet, rng::CellRange; kw...) where {F<:Function}
     _require_cache(ws, "set uniform attributes")
-allXfNodes = get_cellXfs_nodes(get_workbook(ws))
-    let newid::Union{Int,Nothing}, first::Bool, alignment_node::Union{XML.Node,Nothing}
-        newid = nothing
-        first = true
-        alignment_node = nothing
-        memo = Dict{UInt32,UInt32}()
-        isInDim(ws, get_dimension(ws), rng)
-        for cellref in rng
-            if getcell(ws, cellref) isa EmptyCell
-                continue
-            end
-            newid, first, alignment_node = process_uniform_core(f, ws, allXfNodes, cellref, newid, first, alignment_node, memo; kw...)
-        end
-        if first
-            newid = -1
-        end
-        return newid
-    end
+    return _uniform!(_UniformAlignment(f, ws, kw), ws, rng)
 end
-function process_uniform_ncranges(f::F, ws::Worksheet, ncrng::NonContiguousRange; kw...)::Int where {F<:Function}
-    allXfNodes = get_cellXfs_nodes(get_workbook(ws))
-    single = length(ncrng) == 1
-    dim = get_dimension(ws)
-    OK = issubset(nc_bounds(ncrng), dim)
-    if OK
-        let newid::Union{Int,Nothing}, first::Bool, alignment_node::Union{XML.Node,Nothing}
-            newid = nothing
-            first = true
-            alignment_node = nothing
-            memo = Dict{UInt32,UInt32}()
-            for r in ncrng.rng
-                if r isa CellRef
-                    if getcell(ws, r) isa EmptyCell
-                        single && throw(XLSXError("Cannot set format for an `EmptyCell`: $(cellname(r)). Set the value first."))
-                        continue
-                    end
-                    newid, first, alignment_node = process_uniform_core(f, ws, allXfNodes, r, newid, first, alignment_node, memo; kw...)
-                else
-                    for c in r
-                        newid, first, alignment_node = process_uniform_core(f, ws, allXfNodes, c, newid, first, alignment_node, memo; kw...)
-                    end
-                end
-            end
-            if first
-                newid = -1
-            end
-            return newid
-        end
-    else
-        throw(XLSXError("Non-contiguous range $ncrng is out of bounds. Worksheet `$(ws.name)` only has dimension `$dim`."))
-    end
-end
-function process_uniform_veccolon(f::F, ws::Worksheet, row, col; kw...) where {F<:Function}
-    dim = get_dimension(ws)
-    if dim === nothing
-        throw(XLSXError("No worksheet dimension found"))
-    else
-        allXfNodes = get_cellXfs_nodes(get_workbook(ws))
-        row, col = _expand_colon(dim, row, col)
-        isInDim(ws, dim, row, col)
-        let newid::Union{Int,Nothing}, first::Bool, alignment_node::Union{XML.Node,Nothing}
-            newid = nothing
-            first = true
-            alignment_node = nothing
-            memo = Dict{UInt32,UInt32}()
-            for a in row
-                for b in col
-                    cellref = CellRef(a, b)
-                    if getcell(ws, cellref) isa EmptyCell
-                        continue
-                    end
-                    newid, first, alignment_node = process_uniform_core(f, ws, allXfNodes, cellref, newid, first, alignment_node, memo; kw...)
-                end
-            end
-            if first
-                newid = -1
-            end
-            return newid
-        end
-    end
-end
-function process_uniform_vecint(f::F, ws::Worksheet, row, col; kw...) where {F<:Function}
-    let newid::Union{Int,Nothing}, first::Bool, alignment_node::Union{XML.Node,Nothing}
-        dim = get_dimension(ws)
-        if dim === nothing
-            throw(XLSXError("No worksheet dimension found"))
-        end
-        allXfNodes = get_cellXfs_nodes(get_workbook(ws))
-        newid = nothing
-        first = true
-        alignment_node = nothing
-        memo = Dict{UInt32,UInt32}()
-        isInDim(ws, dim, row, col)
-        for a in row, b in col
-            cellref = CellRef(a, b)
-            if getcell(ws, cellref) isa EmptyCell
-                continue
-            end
-            newid, first, alignment_node = process_uniform_core(f, ws, allXfNodes, cellref, newid, first, alignment_node, memo; kw...)
-        end
-        if first
-            newid = -1
-        end
-        return newid
-    end
-end
+process_uniform_ncranges(f::F, ws::Worksheet, ncrng::NonContiguousRange; kw...) where {F<:Function} =
+    _uniform!(_UniformAlignment(f, ws, kw), ws, ncrng)::Int
+process_uniform_veccolon(f::F, ws::Worksheet, row, col; kw...) where {F<:Function} =
+    _uniform!(_UniformAlignment(f, ws, kw), ws, row, col)
+process_uniform_vecint(f::F, ws::Worksheet, row, col; kw...) where {F<:Function} =
+    _uniform!(_UniformAlignment(f, ws, kw), ws, row, col)
 
 
 # The run properties (`<rPr>` children) that name a run's typeface. A cell font that
@@ -1026,8 +852,11 @@ _run_tags(font_tag::AbstractString) = font_tag in ("name", RUN_FACE_TAGS...) ? R
 # change. Most don't, so this is asked first, before anything is built for them.
 function _has_runs(ws::Worksheet, cell::Cell)::Bool
     str = get(get_sst(get_workbook(ws)).rich, reinterpret(Int64, cell.value), nothing)
-    return str !== nothing && occursin("<r>", str)
+    return str !== nothing && occursin(_RX_RUN_TAG, str)
 end
+
+# A run's start tag, `<r>` or `<x:r>` under a prefix; not `<rPr>` or `<rPh>`.
+const _RX_RUN_TAG = r"<(?:[A-Za-z_][\w.-]*:)?r[\s>]"
 
 function update_sharedString_font(ws::Worksheet, cell::Cell, firstFont::CellFont) :: Union{Nothing,Int64}
     _has_runs(ws, cell) || return nothing
@@ -1062,7 +891,7 @@ function _strip_run_props!(ws::Worksheet, cell::Cell, tags::Set{String}) :: Unio
     str_formatted = get(sst.rich, index, nothing)
     str_formatted === nothing && return nothing # plain string
 
-    isnothing(findfirst("<r>", str_formatted)) && return nothing # no <r> elements to manage
+    occursin(_RX_RUN_TAG, str_formatted) || return nothing # no <r> elements to manage
 
     is = parse(str_formatted, XML.Node)[1] # Convert to XML.Node for ease of handling
 
@@ -1076,8 +905,9 @@ function _strip_run_props!(ws::Worksheet, cell::Cell, tags::Set{String}) :: Unio
         i_rPr = findfirst(z -> localname(z) == "rPr", kids)
         i_t   = findfirst(z -> localname(z) == "t", kids)
         push!(rPrs, isnothing(i_rPr) ? nothing : kids[i_rPr])
-        tel = kids[i_t]
-        push!(t, XML.is_simple(tel[1]) ? XML.simple_value(tel[1]) : XML.value(tel[1]))
+        # all of the run's text: none for a run without `<t>`, or with an empty `<t/>`
+        push!(t, isnothing(i_t) ? "" :
+                 join(something(XML.value(k), "") for k in XML.children(kids[i_t]) if XML.nodetype(k) in (XML.Text, XML.CData)))
     end
 
     first_had_rPr = !isnothing(rPrs[1])
@@ -1086,15 +916,15 @@ function _strip_run_props!(ws::Worksheet, cell::Cell, tags::Set{String}) :: Unio
         isnothing(rPr) && continue    # nothing to strip from an unattributed run
         # Whitespace between the properties is dropped too, so that a stripped-bare
         # <rPr> is empty below.
-        isnothing(rPr.children) ||
-            filter!(k -> XML.nodetype(k) == XML.Element && localname(k) ∉ tags, rPr.children)
+        isempty(XML.children(rPr)) ||
+            _filter_children!(k -> XML.nodetype(k) == XML.Element && localname(k) ∉ tags, rPr)
     end
 
     # An <rPr> stripped down to nothing means the same as no <rPr> at all:
     # inherit the cell font. Normalise so the merge comparison below is total.
     for i in eachindex(rPrs)
         r = rPrs[i]
-        if !isnothing(r) && (isnothing(XML.children(r)) || isempty(XML.children(r)))
+        if !isnothing(r) && isempty(XML.children(r))
             rPrs[i] = nothing
         end
     end
@@ -1117,7 +947,9 @@ function _strip_run_props!(ws::Worksheet, cell::Cell, tags::Set{String}) :: Unio
 
         new_index = add_shared_string!(wb, t[1])
 
-        kw = _run_font_kwargs(atts1)
+        # Those were read before stripping: keep only what the strip left in the run,
+        # or the merged cell would take back the properties just set.
+        kw = filter(p -> _RUN_ATT_TAG[first(p)] ∉ tags, _run_font_kwargs(atts1))
         if !isempty(kw)
             # Point the cell at the plain string first, otherwise the setFont
             # below re-enters this function on the same rich text and recurses.
@@ -1146,6 +978,10 @@ end
 
 # A rich-text run's attributes as `setFont` keywords: `:under => true` is a single
 # underline, and false or absent flags set nothing.
+# The run property (`a:rPr` child) behind each `_run_font_kwargs` keyword.
+const _RUN_ATT_TAG = Dict(:bold => "b", :italic => "i", :strike => "strike", :under => "u",
+                          :size => "sz", :color => "color", :name => "rFont", :vertAlign => "vertAlign")
+
 function _run_font_kwargs(atts::Union{Nothing,AbstractDict})
     kw = Pair{Symbol,Any}[]
     isnothing(atts) && return kw

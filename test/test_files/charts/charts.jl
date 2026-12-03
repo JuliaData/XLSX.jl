@@ -1347,3 +1347,64 @@
         @test (@test_deprecated XLSX.chartSchema(c)) === XLSX.Charts.getChartSchema(c)
     end
 end
+
+@testset "a comma in a quoted sheet name" begin
+    C = XLSX.Charts
+    @test C.parse_chart_range("'Q1, Q2'!\$B\$2:\$B\$5") isa XLSX.SheetCellRange
+    @test length(C.parse_chart_range("('Q1, Q2'!\$B\$2,'Q1, Q2'!\$B\$4)").rng) == 2
+end
+
+@testset "Bool values cached as numbers" begin
+    C = XLSX.Charts
+    xf = XLSX.newxlsx()
+    kind = C._cache_kind(Any[true, false], xf)
+    @test kind[1] == "numRef" && kind[3](true) == "1"
+end
+
+@testset "a chart in a group of shapes" begin
+    C  = XLSX.Charts
+    xf = XLSX.newxlsx()
+    ws = xf[1]
+    ws["A1"] = ["X" "Y"; 1 10; 2 20]
+    c = C.addChart(ws, :column; anchor = "D2:K16")
+    C.addSeries(c, "B2:B3"; categories = "A2:A3")
+    # Group the frame, as Excel does when it is grouped with a shape.
+    dpath  = XLSX._drawing_path_for_sheet(xf, XLSX.get_worksheet_internal_file(ws))
+    anchor = first(XLSX.xml_elements(XLSX.xml_root_element(xf.data[dpath])))
+    kids   = XML.children(anchor)
+    i      = findfirst(k -> XML.nodetype(k) == XML.Element && XLSX.localname(k) == "graphicFrame", kids)
+    kids[i] = XML.Element("xdr:grpSp",
+        XML.Element("xdr:nvGrpSpPr", XML.Element("xdr:cNvPr"; id = "9", name = "Group 1"), XML.Element("xdr:cNvGrpSpPr")),
+        XML.Element("xdr:grpSpPr"), kids[i])
+    charts = C.getCharts(ws)
+    @test length(charts) == 1                        # once invisible inside the group
+    @test_throws XLSX.XLSXError C.deleteChart(only(charts))   # its anchor holds the group
+    @test length(C.getCharts(ws)) == 1
+end
+
+@testset "a ChartEx handle after its chart is deleted" begin
+    C   = XLSX.Charts
+    tmp = "cx_stale.xlsx"
+    cp(joinpath(data_directory, "chartex_layouts.xlsx"), tmp; force=true)
+    xf = XLSX.openxlsx(tmp; mode="rw")
+    w  = first(filter(x -> x isa C.ChartEx, C.getCharts(xf)))
+    C.deleteChart(w)
+    @test_throws XLSX.XLSXError C.getChartTitleTextProps(w)   # once a KeyError
+    rm(tmp; force=true)
+end
+
+@testset "chart label and rId errors" begin
+    C = XLSX.Charts
+    lbls = XML.parse("""<c:dLbls xmlns:c="$(C.NS_C)"><c:delete val="1"/></c:dLbls>""", XML.Node)[1]
+    @test_throws XLSX.XLSXError C._dlbls_flags_off(lbls, (C.NS_C, "dLbls"), Dict(C.NS_C => "c"))
+    xf = XLSX.newxlsx()
+    two = XLSX.addsheet!(xf, "Two")
+    for ws in (xf[1], two)
+        ws["A1"] = ["X" "Y"; 1 10; 2 20]
+        c = C.addChart(ws, :column; anchor = "D2:K16")
+        C.addSeries(c, "B2:B3"; categories = "A2:A3")
+    end
+    rid = only(C.getCharts(two)).rId
+    @test_throws XLSX.XLSXError C.getChart(xf, rid)
+    @test C.getChart(two, rid).sheet == "Two"
+end

@@ -338,7 +338,7 @@ function _general_scientific(N::Int64, e::Int, budget::Int)::String
     for _ in 1:2   # once more if rounding carries into the next power of ten
         expstr = string(e < 0 ? '-' : '+', lpad(abs(e), 2, '0'))
         ndec = max(budget - 3 - length(expstr), 0)
-        i, f = _round_digits(N, 0 + 14 - 14, ndec)   # the mantissa N × 10^-14
+        i, f = _round_digits(N, 0, ndec)   # the mantissa N × 10^-14
         if length(i) > 1
             e += 1
             N = N ÷ 10
@@ -549,7 +549,7 @@ function _render_fraction(toks::Vector{_FmtToken}, islash::Int, x::Float64, auto
     end
     io = IOBuffer()
     x < 0 && auto_minus && (whole > 0 || num > 0) && print(io, '-')
-    intdigits = whole == 0 ? "" : string(round(Int, whole))
+    intdigits = whole == 0 ? "" : string(abs(whole) < 1e18 ? round(Int64, whole) : round(BigInt, whole))
     numph = numstart:islash-1
     if hasint && whole == 0 && num == 0
         intdigits = "0"                   # Excel shows the zero rather than nothing
@@ -614,7 +614,8 @@ function _excel_ymd(days::Int, date1904::Bool)
 end
 
 function _render_date(toks::Vector{_FmtToken}, x::Float64, date1904::Bool, for_width::Bool)::String
-    x < 0 && return "#"^11      # Excel can't show a negative date or time
+    # Excel can't show a negative date or time, or one after 9999-12-31
+    (x < 0 || x >= (date1904 ? 2957004 : 2958466)) && return "#"^11
     nfrac = min(maximum((parse(Int, t.text) for t in toks if t.kind == :fracsec); init=0), 3)
     per = 10^nfrac
     # The time to the millisecond, then to the digits shown, a half rounding down: the

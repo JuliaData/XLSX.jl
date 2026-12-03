@@ -234,3 +234,16 @@
         @test length(XLSX.getHyperlinks(xf)) == 0
     end
 end
+
+@testset "shared hyperlink relationships" begin
+    xf = XLSX.newxlsx(); s = xf[1]
+    s["A1:A3"] = ["x", "y", "z"]
+    XLSX.addHyperlink(s, "A1:A3"; url = "https://example.com")
+    XLSX.deleteRows(s, 1)
+    path = XLSX.get_worksheet_internal_file(s)
+    rels = XLSX.xml_root_element(xf.data[XLSX._sheet_rels_path(path)])
+    ids  = Set(XLSX.get_attr(n, "Id") for n in XLSX.elements_with_tag(rels, "Relationship"))
+    root = XLSX.xml_root_element(XLSX.get_worksheet_xml_document(s))
+    hl   = only(n for n in XLSX.xml_elements(root) if XLSX.localname(n) == "hyperlinks")
+    @test all(h -> XLSX.get_prefixed_attr(h, "id") in ids, XLSX.elements_with_tag(hl, "hyperlink"))
+end

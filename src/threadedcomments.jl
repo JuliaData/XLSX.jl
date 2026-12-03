@@ -250,7 +250,7 @@ function deleteThreadedComment(s::Worksheet, ref::CellRef)::Bool
         root = xml_root_element(get_xml_data(xf, path))
         kids = XML.children(root)
         n = length(kids)
-        filter!(k -> !(XML.nodetype(k) == XML.Element && localname(k) == "threadedComment" && get_attr(k, "ref") == r), kids)
+        _filter_children!(k -> !(XML.nodetype(k) == XML.Element && localname(k) == "threadedComment" && get_attr(k, "ref") == r), root)
         found |= length(kids) < n
         isempty(elements_with_tag(root, "threadedComment")) &&
             _remove_sheet_part!(xf, sheet_path, REL_THREADED_COMMENT; target=path)
@@ -324,7 +324,7 @@ end
 function _insert_before_first!(parent::XML.Node, el::XML.Node, after::Function)
     kids = XML.children(parent)
     i = findfirst(k -> XML.nodetype(k) == XML.Element && after(k), kids)
-    isnothing(i) ? push!(kids, el) : insert!(kids, i, el)
+    isnothing(i) ? push!(parent, el) : _insert_child!(parent, i, el)
     return nothing
 end
 

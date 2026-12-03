@@ -71,6 +71,17 @@ function get_num_style_index(ws::Worksheet, allXfNodes::Vector{XML.Node}, numfor
 end
 
 # get styles document for workbook
+# Whether a styles container (`<fonts>`, `<cellXfs>`, ...) holds the number of elements
+# its `count` says. `count` is optional, and a container without one always matches.
+function _count_matches(container::XML.Node, n::Integer)::Bool
+    c = get(something(XML.attributes(container), Dict{String,String}()), "count", nothing)
+    return isnothing(c) || tryparse(Int64, c) == n
+end
+
+# Update a container's `count`, if it has one.
+_set_count!(container::XML.Node, n::Integer) =
+    haskey(something(XML.attributes(container), Dict{String,String}()), "count") && (container["count"] = string(n))
+
 function styles_xmlroot(workbook::Workbook)
 #    xf=get_xlsxfile(workbook)
     if workbook.styles_xroot === nothing
@@ -104,7 +115,7 @@ function get_style_nodes(wb::Workbook, att::String)::Vector{XML.Node}
     else
         container = xroot[i][j]
         elements  = xml_elements(container)
-        if parse(Int, container["count"]) != length(elements)
+        if !_count_matches(container, length(elements))
             throw(XLSXError("Unexpected number of $att definitions found: $(length(elements)). Expected $(container["count"])."))
         end
         elements
@@ -211,7 +222,7 @@ function get_numFmt_cache(wb::Workbook)::Dict{Int, String}
         else
             container = xroot[i][j]
             fmt_nodes = xml_elements(container)
-            if parse(Int, container["count"]) != length(fmt_nodes)
+            if !_count_matches(container, length(fmt_nodes))
                 throw(XLSXError("Unexpected number of format definitions found: $(length(fmt_nodes)). Expected $(container["count"])."))
             end
             fmt_nodes
@@ -354,6 +365,17 @@ function styles_get_cellXf_with_numFmtId(wb::Workbook, numFmtId::Int)::AbstractC
     return styles_get_cellXf_with_numFmtId(get_cellXfs_nodes(wb), numFmtId)
 end
 
+# Whether a cell format sets nothing but its number format: the default font, fill,
+# border and cell style, and no alignment or protection. Only such a format may be
+# reused for a value written to an unformatted cell, which would otherwise take
+# whatever else the first format with the right number format happened to set.
+function _is_plain_xf(xf::XML.Node)::Bool
+    atts = something(XML.attributes(xf), Dict{String,String}())
+    all(k -> get(atts, k, "0") == "0", ("fontId", "fillId", "borderId", "xfId")) || return false
+    return isempty(xml_elements(xf))
+end
+
+# The first plain cell format (see `_is_plain_xf`) with number format `numFmtId`.
 function styles_get_cellXf_with_numFmtId(allXfNodes::Vector{XML.Node}, numFmtId::Int)::AbstractCellDataFormat
     if isempty(allXfNodes)
         return EmptyCellDataFormat()
@@ -361,7 +383,7 @@ function styles_get_cellXf_with_numFmtId(allXfNodes::Vector{XML.Node}, numFmtId:
         for i in 1:length(allXfNodes)
             el = XML.attributes(allXfNodes[i])
             if !isnothing(el) && haskey(el, "numFmtId")
-                if parse(Int, el["numFmtId"]) == numFmtId
+                if parse(Int, el["numFmtId"]) == numFmtId && _is_plain_xf(allXfNodes[i])
                     return CellDataFormat(i - 1) # CellDataFormat is zero-indexed
                 end
             end
@@ -373,7 +395,7 @@ function styles_get_cellXf_with_numFmtId(allXfNodes::Vector{XML.Node}, numFmtId:
 end
 
 function styles_add_cell_xf(wb::Workbook, attributes::Dict{String,String})::CellDataFormat
-    new_xf = XML.Node{String}(XML.Element, "xf", Pair{String,String}[], nothing, nothing)
+    new_xf = _element_node("xf", Pair{String,String}[], nothing)
     for k in keys(attributes)
         new_xf[k] = attributes[k]
     end
@@ -388,7 +410,7 @@ function styles_add_cell_xf(wb::Workbook, new_xf::XML.Node)::CellDataFormat
     container = xroot[i][j]
     nodes = get_cellXfs_nodes(wb)
     existing_cellxf_elements_count = length(nodes)
-    if parse(Int, container["count"]) != existing_cellxf_elements_count
+    if !_count_matches(container, existing_cellxf_elements_count)
         throw(XLSXError("Wrong number of xf elements found: $existing_cellxf_elements_count. Expected $(parse(Int, container["count"]))."))
     end
     # If new_xf duplicates an existing xf, use that rather than create new.
@@ -396,7 +418,7 @@ function styles_add_cell_xf(wb::Workbook, new_xf::XML.Node)::CellDataFormat
     k = get(index, new_xf, nothing)
     k === nothing || return CellDataFormat(k)   # CellDataFormat is zero-indexed
     push!(container, new_xf)
-    container["count"] = string(existing_cellxf_elements_count + 1)
+    _set_count!(container, existing_cellxf_elements_count + 1)
     push!(nodes, new_xf)
     index[new_xf] = existing_cellxf_elements_count
     return CellDataFormat(existing_cellxf_elements_count) # turns out this is the new index (because it's zero-based)
