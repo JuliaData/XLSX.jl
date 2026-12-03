@@ -85,7 +85,7 @@ _legend_node(root::XML.Node) =
 _series_idx(c::Chart, root::XML.Node, i::Integer) =
     _int_val(last(_series_pick(c, root, i)), "idx")
 
-function _legend_entry(pfx, idx::Int, deleted::Bool)
+function _legend_entry(pfx, idx::Integer, deleted::Bool)
     key = (NS_C, "legendEntry")
     e = XML.Element(prefixed_tag(pfx[NS_C], "legendEntry"))
     e = insert_child(e, key, _val_el(pfx, "idx", string(idx)))
@@ -141,7 +141,7 @@ function setLegendEntryDeleted(c::Chart, positions, deleted::Union{Bool,Symbol})
     pfx  = chart_ns_prefixes(root)
     isnothing(_legend_node(root)) && throw(XLSXError(
         "Chart `$(c.name)` has no legend, so it has no legend entries to set."))
-    idxs = unique(Int[_series_idx(c, root, i) for i in ps])
+    idxs = unique(Int64[_series_idx(c, root, i) for i in ps])
     lkey = (NS_C, "legend")
 
     new = rebuild_path(root, [(NS_C, "chart") => "chart", lkey => "legend"], lg -> begin

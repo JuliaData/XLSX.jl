@@ -72,7 +72,7 @@ getSeriesLabelTextProps(c::Chart, i::Integer) =
 # `c:scatterChart` it is a boolean show-markers flag, not this element. Only
 # call this with a series or data point.
 function _parse_marker(wb::Workbook, parent::Union{Nothing,XML.Node},
-                       sidx::Int, pidx::Union{Nothing,Int})
+                       sidx::Integer, pidx::Union{Nothing,Integer})   # c:idx is parsed as Int64
     m = first_element_with_tag(parent, "marker")
     isnothing(m) && return nothing
     return ChartMarker(sidx, pidx, _sym_val(m, "symbol"), _int_val(m, "size"),
