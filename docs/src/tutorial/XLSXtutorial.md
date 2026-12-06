@@ -99,6 +99,8 @@ julia> xf["NAMED_CELL"] # you can even read named ranges
 To follow along, download [`myfile.xlsx`](myfile.xlsx).
 
 To inspect the internal representation of each cell, use the `getcell` or `getcellrange` methods.
+They show a summary of what each cell stores, such as `XLSX.Cell(B2, 102)` or `XLSX.Cell(A1, sst #0)`.
+Strings are stored once in the workbook's shared strings table (sst), so a cell shows the string's index there. Use `getdata` to get the value itself.
 
 The example above used `xf = XLSX.readxlsx(filename)` to open a file, so all file contents are fetched at once from disk.
 

@@ -162,3 +162,48 @@ end
         @test isequal(a, b[1]) && typeof(a) == b[2]
     end
 end
+
+@testset "show for Cell and EmptyCell" begin
+    f = XLSX.newxlsx()
+    s = f[1]
+    s["A1"] = 24
+    s["B1"] = 2.5
+    s["C1"] = true
+    s["A2"] = "hello"
+    s["B2"] = Dates.Date(2024, 1, 2)
+    s["C2"] = Dates.DateTime(2024, 1, 2, 12)
+    s["A3"] = Dates.Time(6)
+    XLSX.setFormula(s, "B3", "=A1*2")
+    show1(ref) = sprint(show, XLSX.getcell(s, ref))
+    @test show1("A1") == "XLSX.Cell(A1, 24)"
+    @test show1("B1") == "XLSX.Cell(B1, 2.5)"
+    @test show1("C1") == "XLSX.Cell(C1, true)"
+    @test show1("A2") == "XLSX.Cell(A2, sst #0)"
+    @test startswith(show1("B2"), "XLSX.Cell(B2, Date serial 45293, style=")
+    @test startswith(show1("C2"), "XLSX.Cell(C2, DateTime serial 45293.5, style=")
+    @test startswith(show1("A3"), "XLSX.Cell(A3, Time serial 0.25, style=")
+    @test show1("B3") == "XLSX.Cell(B3, empty, formula)"
+    @test show1("D9") == "XLSX.EmptyCell(D9)"
+
+    # The REPL view adds where to find the value and the formula
+    @test sprint(show, MIME"text/plain"(), XLSX.getcell(s, "A1")) ==
+          "XLSX.Cell(A1, 24)\n  XLSX.getdata(sheet, cell) gives its value"
+    @test sprint(show, MIME"text/plain"(), XLSX.getcell(s, "B3")) ==
+          "XLSX.Cell(B3, empty, formula)\n  XLSX.getdata(sheet, cell) gives its value, XLSX.getFormula(sheet, \"B3\") its formula"
+    @test sprint(show, MIME"text/plain"(), XLSX.getcell(s, "A2")) ==
+          "XLSX.Cell(A2, sst #0)\n  XLSX.getdata(sheet, cell) gives its value (sst #N is the Nth shared string)"
+
+    # In a matrix the element type is already printed, so the prefix is dropped
+    m = sprint(show, MIME"text/plain"(), XLSX.getcellrange(s, "A1:B4"))
+    @test occursin(" Cell(A1, 24)", m) && occursin(" EmptyCell(A4)", m) && !occursin("XLSX.Cell(", m)
+
+    # Every datatype shows without throwing, even a cell holding an unknown error code
+    ref = XLSX.CellRef("A1")
+    @test sprint(show, XLSX.Cell(ref, UInt64(XLSX.XL_DIV0), UInt32(0), UInt16(0), XLSX.CT_ERROR, false)) == "XLSX.Cell(A1, #DIV/0!)"
+    @test sprint(show, XLSX.Cell(ref, UInt64(3), UInt32(0), UInt16(0), XLSX.CT_RICHVALUE, false)) == "XLSX.Cell(A1, rich value vm=3)"
+    @test sprint(show, XLSX.Cell(ref, UInt64(99), UInt32(0), UInt16(0), XLSX.CT_ERROR, false)) ==
+          "XLSX.Cell(A1, datatype=CT_ERROR, value=0x0000000000000063)"
+    for dt in instances(XLSX.CellValueType)
+        @test !isempty(sprint(show, XLSX.Cell(ref, UInt64(1), UInt32(0), UInt16(0), dt, false)))
+    end
+end
