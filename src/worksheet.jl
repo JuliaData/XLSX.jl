@@ -655,16 +655,16 @@ julia> xf = XLSX.readxlsx("myfile.xlsx")
 julia> sheet = xf["mysheet"]
 
 julia> cell = XLSX.getcell(sheet, "A1")
-XLSX.Cell(A1, shared string #0)
-  XLSX.getdata(sheet, cell) gives its value
+XLSX.Cell(A1, sst #0)
+  XLSX.getdata(sheet, cell) gives its value (sst #N is the Nth shared string)
 
 julia> cell = XLSX.getcell(sheet, 1:3, [2,4,6])
 
 ```
 
 A cell is shown as a summary of what it stores. Numbers, booleans and errors
-are shown as they are. A string is shown as its index in the workbook's shared
-strings and a date or time as its serial number, with `style=` and `formula`
+are shown as they are. A string is shown as `sst #N`, its index in the workbook's
+shared strings table, and a date or time as its serial number, with `style=` and `formula`
 noted when the cell has them. Use [`getdata`](@ref) to get the value of a cell
 as a Julia value and [`getFormula`](@ref) to get its formula.
 

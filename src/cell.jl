@@ -26,7 +26,7 @@ function _show_cell_value(io::IO, c::Cell)
     elseif dt == CT_BOOL
         print(io, v != 0)
     elseif dt == CT_STRING
-        _is_pending_index(v) ? print(io, "pending string") : print(io, "shared string #", reinterpret(Int64, v))
+        _is_pending_index(v) ? print(io, "pending string") : print(io, "sst #", reinterpret(Int64, v))
     elseif dt == CT_ERROR
         print(io, get_error_string(v))
     elseif dt == CT_DATE
@@ -64,6 +64,7 @@ end
 function Base.show(io::IO, ::MIME"text/plain", c::Cell)
     show(io, c)
     print(io, "\n  XLSX.getdata(sheet, cell) gives its value")
+    c.datatype == CT_STRING && !_is_pending_index(c.value) && print(io, " (sst #N is the Nth shared string)")
     c.formula && print(io, ", XLSX.getFormula(sheet, \"", c.ref, "\") its formula")
 end
 

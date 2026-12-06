@@ -178,7 +178,7 @@ end
     @test show1("A1") == "XLSX.Cell(A1, 24)"
     @test show1("B1") == "XLSX.Cell(B1, 2.5)"
     @test show1("C1") == "XLSX.Cell(C1, true)"
-    @test show1("A2") == "XLSX.Cell(A2, shared string #0)"
+    @test show1("A2") == "XLSX.Cell(A2, sst #0)"
     @test startswith(show1("B2"), "XLSX.Cell(B2, Date serial 45293, style=")
     @test startswith(show1("C2"), "XLSX.Cell(C2, DateTime serial 45293.5, style=")
     @test startswith(show1("A3"), "XLSX.Cell(A3, Time serial 0.25, style=")
@@ -190,6 +190,8 @@ end
           "XLSX.Cell(A1, 24)\n  XLSX.getdata(sheet, cell) gives its value"
     @test sprint(show, MIME"text/plain"(), XLSX.getcell(s, "B3")) ==
           "XLSX.Cell(B3, empty, formula)\n  XLSX.getdata(sheet, cell) gives its value, XLSX.getFormula(sheet, \"B3\") its formula"
+    @test sprint(show, MIME"text/plain"(), XLSX.getcell(s, "A2")) ==
+          "XLSX.Cell(A2, sst #0)\n  XLSX.getdata(sheet, cell) gives its value (sst #N is the Nth shared string)"
 
     # In a matrix the element type is already printed, so the prefix is dropped
     m = sprint(show, MIME"text/plain"(), XLSX.getcellrange(s, "A1:B4"))
