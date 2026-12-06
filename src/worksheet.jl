@@ -655,10 +655,18 @@ julia> xf = XLSX.readxlsx("myfile.xlsx")
 julia> sheet = xf["mysheet"]
 
 julia> cell = XLSX.getcell(sheet, "A1")
+XLSX.Cell(A1, shared string #0)
+  XLSX.getdata(sheet, cell) gives its value
 
 julia> cell = XLSX.getcell(sheet, 1:3, [2,4,6])
 
 ```
+
+A cell is shown as a summary of what it stores. Numbers, booleans and errors
+are shown as they are. A string is shown as its index in the workbook's shared
+strings and a date or time as its serial number, with `style=` and `formula`
+noted when the cell has them. Use [`getdata`](@ref) to get the value of a cell
+as a Julia value and [`getFormula`](@ref) to get its formula.
 
 Other examples are as [`getdata()`](@ref).
 
@@ -748,9 +756,9 @@ julia> ncr = "B3,A1,C2" # non-contiguous range, "out of order".
 
 julia>  XLSX.getcellrange(f[1], ncr)
 3-element Vector{Matrix{XLSX.AbstractCell}}:
- [XLSX.Cell(B3, 0x0000000000000018, 0x00000000, 0x0000, XLSX.CT_INT, false);;]
- [XLSX.Cell(A1, 0x0000000000000018, 0x00000000, 0x0000, XLSX.CT_INT, false);;]
- [XLSX.Cell(C2, 0x0000000000000018, 0x00000000, 0x0000, XLSX.CT_INT, false);;]
+ [Cell(B3, 24);;]
+ [Cell(A1, 24);;]
+ [Cell(C2, 24);;]
 
 ```
 

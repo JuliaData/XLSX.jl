@@ -14,6 +14,59 @@ Base.hash(c::Cell, h::UInt) = hash(c.formula, hash(c.meta, hash(c.value, hash(c.
 Base.:(==)(c1::EmptyCell, c2::EmptyCell) = c1.ref == c2.ref
 Base.hash(c::EmptyCell, h::UInt) = hash(c.ref, h)
 
+# A summary of a cell from its own fields. Shared strings, formulas and the workbook's
+# date system live in the workbook, which a `Cell` doesn't know: a string shows its
+# shared-string index and a date its serial, as `getdata` resolves them.
+function _show_cell_value(io::IO, c::Cell)
+    dt, v = c.datatype, c.value
+    if dt == CT_INT
+        print(io, reinterpret(Int64, v))
+    elseif dt == CT_FLOAT
+        print(io, reinterpret(Float64, v))
+    elseif dt == CT_BOOL
+        print(io, v != 0)
+    elseif dt == CT_STRING
+        _is_pending_index(v) ? print(io, "pending string") : print(io, "shared string #", reinterpret(Int64, v))
+    elseif dt == CT_ERROR
+        print(io, get_error_string(v))
+    elseif dt == CT_DATE
+        print(io, "Date serial ", reinterpret(Int64, v))
+    elseif dt == CT_DATETIME
+        print(io, "DateTime serial ", reinterpret(Float64, v))
+    elseif dt == CT_TIME
+        print(io, "Time serial ", reinterpret(Float64, v))
+    elseif dt == CT_RICHVALUE
+        print(io, "rich value vm=", v)
+    else
+        print(io, "empty")
+    end
+end
+
+# Qualify the type name unless the container already printed it, as Julia's own `show` does.
+_cell_prefix(io::IO) = get(io, :typeinfo, Any) <: AbstractCell ? "" : "XLSX."
+
+Base.show(io::IO, c::EmptyCell) = print(io, _cell_prefix(io), "EmptyCell(", c.ref, ")")
+
+function Base.show(io::IO, c::Cell)
+    print(io, _cell_prefix(io), "Cell(", c.ref, ", ")
+    # `show` must never throw, even for a cell holding an unknown error code
+    s = try
+        sprint(_show_cell_value, c)
+    catch
+        string("datatype=", c.datatype, ", value=", repr(c.value))
+    end
+    print(io, s)
+    c.style != 0 && print(io, ", style=", c.style)
+    c.formula && print(io, ", formula")
+    print(io, ")")
+end
+
+function Base.show(io::IO, ::MIME"text/plain", c::Cell)
+    show(io, c)
+    print(io, "\n  XLSX.getdata(sheet, cell) gives its value")
+    c.formula && print(io, ", XLSX.getFormula(sheet, \"", c.ref, "\") its formula")
+end
+
 const RGX_INTEGER = r"^\-?[0-9]+$"
 
 const ERROR_STRING_TO_CODE = Dict{String, UInt64}(
