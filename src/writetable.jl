@@ -412,12 +412,15 @@ function _check_streaming_options(anchor_cell::CellRef, totals)
 end
 
 """
-    writetable(filename::Union{AbstractString, IO}; overwrite::Bool=false, as_table::Bool=false, table_style=nothing, kw...)
+    writetable(filename::Union{AbstractString, IO}; overwrite::Bool=false, anchor_cell="A1", as_table::Bool=false, table_style=nothing, kw...)
 
 Write multiple tables.
 
 `kw` is a variable keyword argument list. Each element should be in this format: `sheetname=( data, column_names )`,
 where `data` is a vector of columns and `column_names` is a vector of column labels.
+
+`anchor_cell` is the top-left cell of each table: one cell (`"A3"`) for every sheet, or a
+vector or tuple with one per sheet, in the order the sheets are given.
 
 Set `as_table=true` to also turn each sheet's written range into an Excel
 Table. `table_style` (if given) is applied to every table the same way.
@@ -451,7 +454,7 @@ julia> XLSX.writetable("report.xlsx"; overwrite=true, as_table=true, table_style
     Because sheet names are given as keywords, they must be valid Julia
     identifiers — `REPORT_A` works, `"Report A"` does not. They also share
     the keyword namespace with this method's own options so, using this method, 
-    a sheet cannot be named `overwrite`, `as_table`, `table_style` or `streaming` — such a
+    a sheet cannot be named `overwrite`, `anchor_cell`, `as_table`, `table_style` or `streaming` — such a
     keyword is taken as the option, and the resulting error will not mention sheet
     names. Use the `Vector{Tuple{String, …}}` form, or `"Report A" => table` pairs,
     for names that don't satisfy this.
@@ -459,7 +462,8 @@ julia> XLSX.writetable("report.xlsx"; overwrite=true, as_table=true, table_style
 See also: [`XLSX.writetable!`](@ref), [`XLSX.addtable!`](@ref), [`XLSX.settotals!`](@ref).
 """
 function writetable(filename::Union{AbstractString,IO}; overwrite::Bool=false,
-    as_table::Bool=false, table_style::Union{AbstractString,Nothing}=nothing, streaming::Bool=false, kw...)
+    as_table::Bool=false, table_style::Union{AbstractString,Nothing}=nothing, streaming::Bool=false,
+    anchor_cell=CellRef("A1"), kw...)
 
     for (sheetname, spec) in kw # do this before confirming isfile - ordering pinned in tests
         spec isa Tuple{Any,Any} || throw(XLSXError(
@@ -468,10 +472,12 @@ function writetable(filename::Union{AbstractString,IO}; overwrite::Bool=false,
             "directly, use `writetable(filename, :$sheetname => table)`."))
     end
 
+    anchors = _sheet_anchors(anchor_cell, length(kw))
     if filename isa AbstractString && !overwrite
         isfile(filename) && throw(XLSXError("$filename already exists."))
     end
 
+    streaming && _check_streaming_anchors(anchors)
     streaming && return _stream_sheets(filename, [(k, spec) for (k, spec) in kw];
                                        overwrite, as_table, table_style, table_name_from_sheet=true)
 
@@ -479,7 +485,7 @@ function writetable(filename::Union{AbstractString,IO}; overwrite::Bool=false,
     wb = get_workbook(xf)
     is_first = true
 
-    for (sheetname, spec) in kw
+    for (k, (sheetname, spec)) in enumerate(kw)
         sheetname_str = string(sheetname)
         data, column_names = spec
 
@@ -492,19 +498,22 @@ function writetable(filename::Union{AbstractString,IO}; overwrite::Bool=false,
         end
 
         tname = as_table ? _table_name_from_sheet(wb, sheet, sheetname_str) : ""
-        writetable!(sheet, data, column_names; as_table=as_table, table_name=tname, table_style=table_style)
+        writetable!(sheet, data, column_names; anchor_cell=anchors[k], as_table=as_table, table_name=tname, table_style=table_style)
     end
 
     writexlsx(filename, xf, overwrite=overwrite)
 end
 
 """
-    writetable(filename::Union{AbstractString, IO}, tables::Vector{Tuple{String, Vector{Any}, Vector{String}}}; overwrite::Bool=false, as_table::Bool=false, table_style=nothing)
+    writetable(filename::Union{AbstractString, IO}, tables::Vector{Tuple{String, Vector{Any}, Vector{String}}}; overwrite::Bool=false, anchor_cell="A1", as_table::Bool=false, table_style=nothing)
 
 Write multiple tables.
 
 Each element of `tables` is `(sheetname, data, column_names)`, where `data`
 is a vector of columns and `column_names` is a vector of column labels.
+
+`anchor_cell` is the top-left cell of each table: one cell (`"A3"`) for every sheet, or a
+vector or tuple with one per sheet (`["A3", "B2"]`).
 
 Set `as_table=true` to also turn each sheet's written range into an Excel
 Table. `table_style` (if given) is applied to every table the same way.
@@ -529,13 +538,15 @@ See also: [`XLSX.writetable!`](@ref), [`XLSX.addtable!`](@ref), [`XLSX.settotals
 """
 function writetable(filename::Union{AbstractString,IO}, tables::Vector{Tuple{String,S,Vector{T}}};
     overwrite::Bool=false, as_table::Bool=false, table_style::Union{AbstractString,Nothing}=nothing,
-    streaming::Bool=false,
+    streaming::Bool=false, anchor_cell=CellRef("A1"),
 ) where {S<:Vector{U} where {U},T<:Union{String,Symbol}}
 
+    anchors = _sheet_anchors(anchor_cell, length(tables))
     if filename isa AbstractString && !overwrite
         isfile(filename) && throw(XLSXError("$filename already exists."))
     end
 
+    streaming && _check_streaming_anchors(anchors)
     streaming && return _stream_sheets(filename, [(n, (d, c)) for (n, d, c) in tables];
                                        overwrite, as_table, table_style, table_name_from_sheet=true)
 
@@ -543,7 +554,7 @@ function writetable(filename::Union{AbstractString,IO}, tables::Vector{Tuple{Str
     wb = get_workbook(xf)
     is_first = true
 
-    for (sheetname, data, column_names) in tables
+    for (k, (sheetname, data, column_names)) in enumerate(tables)
         if is_first
             sheet = xf[1]
             renamesheet!(sheet, sheetname)
@@ -553,7 +564,7 @@ function writetable(filename::Union{AbstractString,IO}, tables::Vector{Tuple{Str
         end
 
         tname = as_table ? _table_name_from_sheet(wb, sheet, sheetname) : ""
-        writetable!(sheet, data, column_names; as_table=as_table, table_name=tname, table_style=table_style)
+        writetable!(sheet, data, column_names; anchor_cell=anchors[k], as_table=as_table, table_name=tname, table_style=table_style)
     end
 
     writexlsx(filename, xf, overwrite=overwrite)

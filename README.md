@@ -119,8 +119,14 @@ and send a Pull Request.
 
 * [Excel file limits](https://support.microsoft.com/en-us/excel/excel-specifications-and-limits)
 
-## Alternative Packages
+## Related Packages
 
 * [FileIO.jl](https://github.com/JuliaIO/FileIO.jl)
 
 * [LibXLSXWriter.jl](https://github.com/jaakkor2/LibXLSXWriter.jl)
+
+* [XLSXDecrypt.jl](https://github.com/TimG1964/XLSXDecrypt.jl): read and write password-encrypted
+  `.xlsx` files, with XLSX.jl.
+
+* [CallFromExcel.jl](https://github.com/PGS62/CallFromExcel.jl): call Julia from Excel worksheet
+  formulas and VBA (64-bit Excel for Windows).

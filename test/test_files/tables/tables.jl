@@ -1007,6 +1007,43 @@ end
         check_test_data(data, report_2_data)
     end
 
+    @testset "multiple, with anchor_cell" begin # OpenDocumentSpreadsheets.jl#18
+        nt = (x = [1.5, 2.5], y = ["p", "q"])
+        nt2 = (z = [true, false],)
+        # one cell for every sheet, in each multi-sheet form
+        XLSX.writetable("anchors.xlsx", "A" => nt, :B => nt2; overwrite=true, anchor_cell="A3")
+        r = XLSX.readxlsx("anchors.xlsx")
+        @test r["A"]["A3:B5"] == Any["x" "y"; 1.5 "p"; 2.5 "q"] && vec(r["B"]["A3:A5"]) == Any["z", true, false]
+        @test all(ismissing, r["A"]["A1:B2"]) && all(ismissing, r["B"]["A1:A2"])
+        XLSX.writetable("anchors.xlsx", ["A" => nt, "B" => nt2]; overwrite=true, anchor_cell=XLSX.CellRef("C2"))
+        r = XLSX.readxlsx("anchors.xlsx")
+        @test r["A"]["C2"] == "x" && r["B"]["C3"] == true
+        XLSX.writetable("anchors.xlsx"; overwrite=true, anchor_cell="B2", S1=(Any[[1, 2]], ["k"]), S2=(Any[["v"]], ["w"]))
+        r = XLSX.readxlsx("anchors.xlsx")
+        @test XLSX.sheetnames(r) == ["S1", "S2"] && vec(r["S1"]["B2:B4"]) == Any["k", 1, 2] && r["S2"]["B3"] == "v"
+        XLSX.writetable("anchors.xlsx", [("first", Any[[1, 2]], ["k"]), ("second", Any[["x"]], ["v"])]; overwrite=true, anchor_cell="D4")
+        r = XLSX.readxlsx("anchors.xlsx")
+        @test r["first"]["D5"] == 1 && r["second"]["D4"] == "v"
+        # one per sheet, as a vector or tuple
+        XLSX.writetable("anchors.xlsx", "A" => nt, "B" => nt2; overwrite=true, anchor_cell=["A3", XLSX.CellRef("B5")])
+        r = XLSX.readxlsx("anchors.xlsx")
+        @test r["A"]["A3"] == "x" && r["B"]["B5"] == "z" && ismissing(r["B"]["A3"])
+        XLSX.writetable("anchors.xlsx", "A" => nt, "B" => nt2; overwrite=true, anchor_cell=("C1", "A2"), as_table=true)
+        r = XLSX.readxlsx("anchors.xlsx")
+        @test r["A"]["C1"] == "x" && r["B"]["A2"] == "z"
+        # wrong count, bad value, streaming
+        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx", "A" => nt, "B" => nt2; anchor_cell=["A3"])
+        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx", "A" => nt, "B" => nt2; anchor_cell=3)
+        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx"; anchor_cell=["A3"], S1=(Any[[1]], ["k"]), S2=(Any[[2]], ["k"]))
+        @test !isfile("anchors_bad.xlsx")
+        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx", "A" => nt, "B" => nt2; anchor_cell="A3", streaming=true)
+        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx", [("first", Any[[1]], ["k"])]; anchor_cell="B2", streaming=true)
+        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx"; anchor_cell="B2", streaming=true, S1=(Any[[1]], ["k"]))
+        @test !isfile("anchors_bad.xlsx")
+        XLSX.writetable("anchors.xlsx", "A" => nt, "B" => nt2; overwrite=true, anchor_cell=["A1", "A1"], streaming=true)
+        @test XLSX.readxlsx("anchors.xlsx")["B"]["A1"] == "z"
+    end
+
     @testset "writetable to IO" begin
         dt = XLSX.DataTable(Any[Any[1, 2, 3], Any[4, 5, 6]], [:a, :b])
         io = IOBuffer()
