@@ -21,6 +21,25 @@ _sheetname_string(name) = throw(XLSXError(
     "Sheet name must be an `AbstractString` or `Symbol`, got `$(typeof(name))`. " *
     "Write sheets as `\"Sheet1\" => table` or `:Sheet1 => table`."))
 
+# The top-left cell of each of `n` sheets written by a multi-sheet `writetable`: one cell
+# (`"A3"` or a `CellRef`) for every sheet, or a vector or tuple with one per sheet.
+# OpenDocumentSpreadsheets.jl's `SheetCore` has the same helper.
+_anchor_ref(a::CellRef) = a
+_anchor_ref(a::AbstractString) = CellRef(String(a))
+_anchor_ref(a) = throw(XLSXError(
+    "`anchor_cell` must be a cell such as `\"A3\"`, or a vector or tuple of them (one per sheet), got `$(typeof(a))`."))
+_sheet_anchors(a::Union{AbstractString,CellRef}, n::Integer) = fill(_anchor_ref(a), n)
+function _sheet_anchors(a::Union{AbstractVector,Tuple}, n::Integer)
+    length(a) == n || throw(XLSXError(
+        "`anchor_cell` gives $(length(a)) cells for $n sheets: give one cell for every sheet, or one per sheet."))
+    return CellRef[_anchor_ref(x) for x in a]
+end
+_sheet_anchors(a, ::Integer) = _anchor_ref(a)    # throws
+
+# The `streaming=true` check of a multi-sheet `writetable`: every sheet must start at A1.
+_check_streaming_anchors(anchors) = all(==(CellRef(1, 1)), anchors) ||
+    throw(XLSXError("`streaming=true` writes from cell A1: `anchor_cell` can't be used with it."))
+
 # Returns `nothing` if `t` is a usable `(sheetname, data, columnnames)` spec,
 # otherwise a phrase describing why it isn't. Shared by `_is_sheet_spec_vector`
 # and `_shape_hint` so the guard and the diagnostic can never disagree.
@@ -101,12 +120,17 @@ function _stream_one_table(filename::Union{AbstractString,IO}, x; overwrite::Boo
 end
 
 """
-    writetable(filename::Union{AbstractString, IO}, tables::Vector{<:Pair}; overwrite::Bool=false, as_table::Bool=false, table_style=nothing)
-    writetable(filename::Union{AbstractString, IO}, tables::Pair...; overwrite::Bool=false, as_table::Bool=false, table_style=nothing)
+    writetable(filename::Union{AbstractString, IO}, tables::Vector{<:Pair}; overwrite::Bool=false, anchor_cell="A1", as_table::Bool=false, table_style=nothing)
+    writetable(filename::Union{AbstractString, IO}, tables::Pair...; overwrite::Bool=false, anchor_cell="A1", as_table::Bool=false, table_style=nothing)
 
 Write multiple Tables.jl compatible tables, one per worksheet, given as
 `sheetname => table` pairs — either collected in a vector or passed as
 separate arguments.
+
+`anchor_cell` is the top-left cell of each table: one cell (`"A3"`) for every sheet, or a
+vector or tuple with one per sheet (`["A3", "B2"]`). `writetable` always writes a new file:
+to add a sheet to an existing one, open it with `openxlsx(filename; mode="rw")`, add the sheet
+with [`XLSX.addsheet!`](@ref) and fill it with [`XLSX.writetable!`](@ref).
 
 Sheet names may be `AbstractString` or `Symbol`, and the two may be mixed
 in a single call.
@@ -121,17 +145,22 @@ julia> XLSX.writetable("report.xlsx", "REPORT_A" => df1, :REPORT_B => df2)
 
 julia> XLSX.writetable("report.xlsx", "REPORT_A" => df1, :REPORT_B => df2;
            overwrite=true, as_table=true, table_style="TableStyleMedium2")
+
+julia> XLSX.writetable("report.xlsx", "REPORT_A" => df1, :REPORT_B => df2;
+           overwrite=true, anchor_cell="A3")   # both tables start at A3
 ```
 """
-function writetable(filename::Union{AbstractString,IO}, tables::Vector{<:Pair}; streaming::Bool=false, kw...)
+function writetable(filename::Union{AbstractString,IO}, tables::Vector{<:Pair}; streaming::Bool=false,
+                    anchor_cell=CellRef("A1"), kw...)
     if streaming   # each table read a row at a time where it allows
+        _check_streaming_anchors(_sheet_anchors(anchor_cell, length(tables)))
         sheets = [(_sheetname_string(name), x) for (name, x) in tables]
         return _stream_sheets(filename, sheets; table_name_from_sheet=true, _stream_sheets_options(; kw...)...)
     end
     data = Tuple{String,Vector{Any},Vector{Symbol}}[
         (_sheetname_string(name), _table_to_arrays(x)...) for (name, x) in tables
     ]
-    return writetable(filename, data; kw...)
+    return writetable(filename, data; anchor_cell, kw...)
 end
 
 writetable(filename::Union{AbstractString,IO}, tables::Pair{<:Union{AbstractString,Symbol},<:Any}...; kw...) =

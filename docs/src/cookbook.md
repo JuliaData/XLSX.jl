@@ -40,6 +40,18 @@ df = DataFrame(XLSX.readtable("report.xlsx", "Costs"))
 See [Read Tabular Data](@ref) for choosing the columns and the first row, and
 [Reading Large Excel Files and Caching](@ref) for files too big for memory.
 
+### How do I read one of several tables on a sheet?
+
+Give the table's cell range, with its header row first. Only the rows in the range are read:
+
+```julia
+teams   = DataFrame(XLSX.readtable("report.xlsx", "Summary", "A1:C4"))    # header in row 1
+players = DataFrame(XLSX.readtable("report.xlsx", "Summary", "A6:C21"))   # header in row 6
+```
+
+[`XLSX.readdata`](@ref) gives the cells as they are instead, in a `Matrix{Any}` with the
+header as its first row.
+
 ### How do I add a sheet to an existing file?
 
 ```julia

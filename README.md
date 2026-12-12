@@ -1,23 +1,23 @@
 
 # XLSX.jl
 
-[![License][license-img]](LICENSE)
 [![CI][ci-img]][ci-url]
 [![codecov][codecov-img]][codecov-url]
-[![dev][docs-dev-img]][docs-dev-url]
 [![stable][docs-stable-img]][docs-stable-url]
+[![dev][docs-dev-img]][docs-dev-url]
+[![License][license-img]](LICENSE)
 [![DOI][doi-img]][doi-url]
 
-[license-img]: http://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square
-[ci-img]: https://github.com/juliadata/XLSX.jl/workflows/CI/badge.svg
-[ci-url]: https://github.com/juliadata/XLSX.jl/actions?query=workflow%3ACI
-[codecov-img]: https://img.shields.io/codecov/c/github/juliadata/XLSX.jl/master.svg?label=codecov&style=flat-square
-[codecov-url]: http://codecov.io/github/juliadata/XLSX.jl?branch=master
-[docs-dev-img]: https://img.shields.io/badge/docs-dev-blue.svg?style=flat-square
-[docs-dev-url]: https://juliadata.github.io/XLSX.jl/dev
-[docs-stable-img]: https://img.shields.io/badge/docs-stable-blue.svg?style=flat-square
+[ci-img]: https://img.shields.io/github/actions/workflow/status/JuliaData/XLSX.jl/ci.yml?branch=master&event=push&style=flat-square&logo=githubactions&logoColor=white&labelColor=475569&label=CI
+[ci-url]: https://github.com/JuliaData/XLSX.jl/actions/workflows/ci.yml?query=branch%3Amaster
+[codecov-img]: https://img.shields.io/codecov/c/github/JuliaData/XLSX.jl/master?style=flat-square&logo=codecov&logoColor=white&labelColor=475569&label=codecov
+[codecov-url]: https://codecov.io/gh/JuliaData/XLSX.jl
+[docs-stable-img]: https://img.shields.io/badge/docs-stable-16A34A?style=flat-square&logo=gitbook&logoColor=white&labelColor=475569
 [docs-stable-url]: https://juliadata.github.io/XLSX.jl/stable
-[doi-img]: https://zenodo.org/badge/DOI/10.5281/zenodo.19894703.svg
+[docs-dev-img]: https://img.shields.io/badge/docs-dev-D97706?style=flat-square&logo=gitbook&logoColor=white&labelColor=475569
+[docs-dev-url]: https://juliadata.github.io/XLSX.jl/dev
+[license-img]: https://img.shields.io/badge/license-MIT-0284C7?style=flat-square&logo=readme&logoColor=white&labelColor=475569
+[doi-img]: https://img.shields.io/badge/DOI-10.5281%2Fzenodo.19894703-DB2777?style=flat-square&logo=doi&logoColor=white&labelColor=475569
 [doi-url]: https://doi.org/10.5281/zenodo.19894703
 
 Excel file reader/writer for the Julia language.
@@ -119,8 +119,14 @@ and send a Pull Request.
 
 * [Excel file limits](https://support.microsoft.com/en-us/excel/excel-specifications-and-limits)
 
-## Alternative Packages
+## Related Packages
 
 * [FileIO.jl](https://github.com/JuliaIO/FileIO.jl)
 
 * [LibXLSXWriter.jl](https://github.com/jaakkor2/LibXLSXWriter.jl)
+
+* [XLSXDecrypt.jl](https://github.com/TimG1964/XLSXDecrypt.jl): read and write password-encrypted
+  `.xlsx` files, with XLSX.jl.
+
+* [CallFromExcel.jl](https://github.com/PGS62/CallFromExcel.jl): call Julia from Excel worksheet
+  formulas and VBA (64-bit Excel for Windows).

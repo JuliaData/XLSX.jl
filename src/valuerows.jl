@@ -314,8 +314,8 @@ function _readtable_value_rows(ws::Worksheet, raw::String, cols, scan::Bool; inf
     itr = if isnothing(cols)
         _eachtablerow(ws, ValueRowIterator(ws, raw, nothing, scan); kw...)
     else
-        cr = convert(ColumnRange, cols)
-        _eachtablerow(ws, ValueRowIterator(ws, raw, cr.start:cr.stop, scan), cr; kw...)
+        cr = cols isa CellRange ? ColumnRange(column_number(cols.start), column_number(cols.stop)) : convert(ColumnRange, cols)
+        _eachtablerow(ws, ValueRowIterator(ws, raw, cr.start:cr.stop, scan), cols; kw...)   # a `CellRange` gives the rows too
     end
     t = gettable(itr; infer_eltypes)
     _check_rows_ascending!(itr.itr)    # the rows after the table, too

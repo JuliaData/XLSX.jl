@@ -1027,6 +1027,7 @@ struct TableRowIterator{I<:SheetRowIterator}
     stop_in_row_function::Union{Nothing, Function}
     keep_empty_rows::Bool
     missing_strings::Set{String}
+    last_row::Int # the last sheet row read: `typemax(Int)` for no limit, else a cell range's last row
 end
 
 struct TableRow

@@ -1356,6 +1356,11 @@ julia> XLSX.readdata("customXml.xlsx", "Mock-up", "Location") # `Location` is a 
  [missing;;]
  [missing;;]
 ```
+
+A range is returned as its cells are: a `Matrix{Any}`, in which a header row is
+just another row. For a table, with its first row as column names and a type for
+each column, use [`XLSX.readtable`](@ref):
+`DataFrame(XLSX.readtable("myfile.xlsx", "mysheet", "A1:B4"))`.
 """
 function readdata(source::Union{AbstractString,IO}, sheet::Union{AbstractString,Int}, ref)
     c = openxlsx(source, enable_cache=false) do xf
@@ -1432,8 +1437,23 @@ throws an `XLSXError`.
 Use `columns` argument to specify which columns to get.
 For example, `"B:D"` will select columns `B`, `C` and `D`.
 If `columns` is not given, the algorithm will find the first sequence
-of consecutive non-empty cells. A valid `sheet` must be specified 
+of consecutive non-empty cells. A valid `sheet` must be specified
 when specifying `columns`.
+
+`columns` can also be a cell range, such as `"B6:D20"`, to read only
+those rows: the table's first row (its header, if `header=true`) is row 6,
+and row 20 is the last row read. Use it to read one of several tables on a
+sheet:
+
+```julia
+julia> teams = DataFrame(XLSX.readtable("myfile.xlsx", "mysheet", "A1:C4"))
+
+julia> players = DataFrame(XLSX.readtable("myfile.xlsx", "mysheet", "A6:C21"))
+```
+
+`readtable` gives column names from the header row and a type for each
+column. To read the cells as they are, the header included, use
+[`XLSX.readdata`](@ref).
 
 $TABLE_READ_KEYWORDS_DOC
 
@@ -1459,12 +1479,13 @@ See also: [`XLSX.gettable`](@ref), [`XLSX.readto`](@ref), [`XLSX.table`](@ref).
 """
 readtable(source::Union{AbstractString,IO}; kw...) = _readtable(source, nothing, nothing; kw...)
 readtable(source::Union{AbstractString,IO}, sheet::Union{AbstractString,Int}; kw...) = _readtable(source, sheet, nothing; kw...)
-readtable(source::Union{AbstractString,IO}, sheet::Union{AbstractString,Int}, columns::ColumnRange; kw...) =
+readtable(source::Union{AbstractString,IO}, sheet::Union{AbstractString,Int}, columns::Union{ColumnRange,CellRange}; kw...) =
     _readtable(source, sheet, columns; kw...)
 function readtable(source::Union{AbstractString,IO}, sheet::Union{AbstractString,Int}, range::AbstractString;
                    table_name::Union{Nothing,AbstractString}=nothing, kw...)
     _check_no_table_name(table_name)
-    is_valid_column_range(range) || throw(XLSXError("The columns argument must be a valid column range."))
+    is_valid_cellrange(range) && return _readtable(source, sheet, CellRange(range); kw...)
+    is_valid_column_range(range) || throw(XLSXError("The columns argument must be a valid column range, such as `\"B:D\"`, or a cell range, such as `\"B5:D20\"`."))
     return _readtable(source, sheet, ColumnRange(range); kw...)
 end
 
@@ -1472,8 +1493,8 @@ _check_no_table_name(table_name) = isnothing(table_name) ||
     throw(XLSXError("`table_name` cannot be combined with a `columns` range — an Excel Table's own range is authoritative. Drop the `columns` argument to read the table."))
 
 # `readtable` from `sheet` (`nothing` for the first, or with `table_name`, any) and
-# `columns` (`nothing` to find them from the data).
-function _readtable(source::Union{AbstractString,IO}, sheet::Union{Nothing,AbstractString,Int}, columns::Union{Nothing,ColumnRange};
+# `columns` (`nothing` to find them from the data; a `CellRange` gives the rows too).
+function _readtable(source::Union{AbstractString,IO}, sheet::Union{Nothing,AbstractString,Int}, columns::Union{Nothing,ColumnRange,CellRange};
     table_name::Union{Nothing,AbstractString}=nothing,
     first_row::Union{Nothing,Int}=nothing,
     column_labels=nothing,

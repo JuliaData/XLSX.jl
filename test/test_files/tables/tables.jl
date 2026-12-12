@@ -285,8 +285,63 @@ end
         XLSX.writetable(outfile, [[1, 2], [3, 4]], ["a", "b"]; overwrite=true)
         SAVE_FILES && save_outfile(outfile)
 
-        @test_throws XLSX.XLSXError XLSX.readtable(outfile, 1, "not a range")
-        @test_throws XLSX.XLSXError XLSX.readtable(outfile, 1, "A1:B2")  # cell range, not columns
+        @test throws_with(() -> XLSX.readtable(outfile, 1, "not a range"), "column range", "cell range")
+        @test throws_with(() -> XLSX.readtable(outfile, 1, "A1"), "column range")   # a cell, not a range
+
+        isfile(outfile) && rm(outfile)
+    end
+
+    # A cell range reads only its rows: the first is the header, the last the last row read.
+    # It used to give its columns only, so `gettable(sheet, "A6:C21")` read the first table
+    # on the sheet (OpenDocumentSpreadsheets.jl issue #14).
+    @testset "readtable - a cell range reads its rows" begin
+        outfile = "read_cellrange.xlsx"
+        XLSX.openxlsx(outfile; mode="w") do xf
+            s = xf[1]
+            s["A1:C1"] = ["Team" "Quiz" "Place"]
+            for r in 2:4; s[r, 1] = "team $r"; s[r, 2] = "q"; s[r, 3] = r; end
+            # row 5 empty
+            s["A6:C6"] = ["Quizzer" "Team" "Score"]
+            for r in 7:21; s[r, 1] = "quizzer $r"; s[r, 2] = "t"; s[r, 3] = 10r; end
+            s[22, 1] = "Total"; s[22, 2] = "-"; s[22, 3] = 0   # just past the second range
+        end
+        SAVE_FILES && save_outfile(outfile)
+        sheet = XLSX.sheetnames(XLSX.readxlsx(outfile))[1]
+
+        readers = [
+            "readtable" => (r; kw...) -> XLSX.readtable(outfile, sheet, r; kw...),
+            "readtable, cursor" => (r; kw...) -> (XLSX._READTABLE_SCAN[] = false;
+                                                 try XLSX.readtable(outfile, sheet, r; kw...) finally XLSX._READTABLE_SCAN[] = true end),
+            "readtable, cache" => (r; kw...) -> (XLSX._READTABLE_VALUE_ROWS[] = false;
+                                                try XLSX.readtable(outfile, sheet, r; kw...) finally XLSX._READTABLE_VALUE_ROWS[] = true end),
+            "gettable" => (r; kw...) -> XLSX.gettable(XLSX.readxlsx(outfile)[sheet], r; kw...),
+            "gettable, uncached" => (r; kw...) -> XLSX.openxlsx(f -> XLSX.gettable(f[sheet], r; kw...), outfile; enable_cache=false),
+        ]
+        for (name, read_table) in readers
+            @testset "$name" begin
+                t1 = read_table("A1:C4")
+                @test Tables.columnnames(t1) == [:Team, :Quiz, :Place]
+                @test Tables.getcolumn(t1, :Place) == [2, 3, 4]
+                t2 = read_table("A6:C21")
+                @test Tables.columnnames(t2) == [:Quizzer, :Team, :Score]
+                @test Tables.getcolumn(t2, :Score) == 10 .* (7:21)   # stops at row 21, not 22
+                @test Tables.getcolumn(read_table("A6:C10"), :Score) == [70, 80, 90, 100]
+                @test Tables.columnnames(read_table("B6:C21")) == [:Team, :Score]
+                # the other keywords still apply inside the range
+                t3 = read_table("A1:C8"; stop_in_empty_row=false, keep_empty_rows=true)
+                @test length(Tables.getcolumn(t3, 1)) == 7 && ismissing(Tables.getcolumn(t3, 1)[4])
+                @test Tables.getcolumn(read_table("A6:C21"; stop_in_row_function=r -> r[:Score] == 100), :Score) == [70, 80, 90]
+                @test Tables.getcolumn(read_table("A6:C21"; first_row=6), :Score) == 10 .* (7:21)
+                @test throws_with(() -> read_table("A6:C21"; first_row=7), "first_row")
+                @test Tables.columnnames(read_table("A7:C9"; header=false)) == [:A, :B, :C]
+                # a column range is unchanged: the first table
+                @test Tables.getcolumn(read_table("A:C"), :Place) == [2, 3, 4]
+            end
+        end
+        @test Tables.getcolumn(XLSX.readtable(outfile, sheet, XLSX.CellRange("A6:C21")), :Score) == 10 .* (7:21)
+        @test XLSX.readto(outfile, sheet, "A6:C21", DataFrames.DataFrame).Score == 10 .* (7:21)
+        rows = collect(XLSX.eachtablerow(XLSX.readxlsx(outfile)[sheet], "A6:C21"))
+        @test length(rows) == 15 && rows[end][:Score] == 210
 
         isfile(outfile) && rm(outfile)
     end
@@ -950,6 +1005,43 @@ end
         @test labels[1] == :COLUMN_A
         @test labels[2] == :COLUMN_B
         check_test_data(data, report_2_data)
+    end
+
+    @testset "multiple, with anchor_cell" begin # OpenDocumentSpreadsheets.jl#18
+        nt = (x = [1.5, 2.5], y = ["p", "q"])
+        nt2 = (z = [true, false],)
+        # one cell for every sheet, in each multi-sheet form
+        XLSX.writetable("anchors.xlsx", "A" => nt, :B => nt2; overwrite=true, anchor_cell="A3")
+        r = XLSX.readxlsx("anchors.xlsx")
+        @test r["A"]["A3:B5"] == Any["x" "y"; 1.5 "p"; 2.5 "q"] && vec(r["B"]["A3:A5"]) == Any["z", true, false]
+        @test all(ismissing, r["A"]["A1:B2"]) && all(ismissing, r["B"]["A1:A2"])
+        XLSX.writetable("anchors.xlsx", ["A" => nt, "B" => nt2]; overwrite=true, anchor_cell=XLSX.CellRef("C2"))
+        r = XLSX.readxlsx("anchors.xlsx")
+        @test r["A"]["C2"] == "x" && r["B"]["C3"] == true
+        XLSX.writetable("anchors.xlsx"; overwrite=true, anchor_cell="B2", S1=(Any[[1, 2]], ["k"]), S2=(Any[["v"]], ["w"]))
+        r = XLSX.readxlsx("anchors.xlsx")
+        @test XLSX.sheetnames(r) == ["S1", "S2"] && vec(r["S1"]["B2:B4"]) == Any["k", 1, 2] && r["S2"]["B3"] == "v"
+        XLSX.writetable("anchors.xlsx", [("first", Any[[1, 2]], ["k"]), ("second", Any[["x"]], ["v"])]; overwrite=true, anchor_cell="D4")
+        r = XLSX.readxlsx("anchors.xlsx")
+        @test r["first"]["D5"] == 1 && r["second"]["D4"] == "v"
+        # one per sheet, as a vector or tuple
+        XLSX.writetable("anchors.xlsx", "A" => nt, "B" => nt2; overwrite=true, anchor_cell=["A3", XLSX.CellRef("B5")])
+        r = XLSX.readxlsx("anchors.xlsx")
+        @test r["A"]["A3"] == "x" && r["B"]["B5"] == "z" && ismissing(r["B"]["A3"])
+        XLSX.writetable("anchors.xlsx", "A" => nt, "B" => nt2; overwrite=true, anchor_cell=("C1", "A2"), as_table=true)
+        r = XLSX.readxlsx("anchors.xlsx")
+        @test r["A"]["C1"] == "x" && r["B"]["A2"] == "z"
+        # wrong count, bad value, streaming
+        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx", "A" => nt, "B" => nt2; anchor_cell=["A3"])
+        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx", "A" => nt, "B" => nt2; anchor_cell=3)
+        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx"; anchor_cell=["A3"], S1=(Any[[1]], ["k"]), S2=(Any[[2]], ["k"]))
+        @test !isfile("anchors_bad.xlsx")
+        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx", "A" => nt, "B" => nt2; anchor_cell="A3", streaming=true)
+        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx", [("first", Any[[1]], ["k"])]; anchor_cell="B2", streaming=true)
+        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx"; anchor_cell="B2", streaming=true, S1=(Any[[1]], ["k"]))
+        @test !isfile("anchors_bad.xlsx")
+        XLSX.writetable("anchors.xlsx", "A" => nt, "B" => nt2; overwrite=true, anchor_cell=["A1", "A1"], streaming=true)
+        @test XLSX.readxlsx("anchors.xlsx")["B"]["A1"] == "z"
     end
 
     @testset "writetable to IO" begin

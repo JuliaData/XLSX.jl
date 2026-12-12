@@ -154,6 +154,16 @@ julia> df = XLSX.readto("myfile.xlsx", "mysheet", DataFrame) # Returns a `DataFr
 
 ```
 
+The third argument chooses the columns, as in `"A:B"`. A cell range chooses the rows
+as well: its first row is the header and its last row the last one read. This reads one
+of several tables on a sheet:
+
+```julia
+julia> teams = DataFrame(XLSX.readtable("myfile.xlsx", "summary", "A1:C4"))   # header in row 1
+
+julia> players = DataFrame(XLSX.readtable("myfile.xlsx", "summary", "A6:C21"))  # header in row 6
+```
+
 ## Read an Excel Table
 
 Excel Tables (created in Excel with *Insert → Table*, or via `Ctrl+T`) are named,
@@ -211,6 +221,8 @@ Tables can also be created and modified — see [`XLSX.addtable!`](@ref),
 ## Reading Cells as a Julia Matrix
 
 Use [`XLSX.readdata`](@ref) or [`XLSX.getdata`](@ref) to read content as a Julia matrix.
+The cells come as they are, so a header row is just the first row of the matrix; for
+column names and a type for each column, use [`XLSX.readtable`](@ref) above.
 
 ```jldoctest tutorial
 julia> import XLSX

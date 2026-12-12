@@ -98,18 +98,6 @@ _sym_val(el::Union{Nothing,XML.Node}, tag::AbstractString) =
     (v = _attr(first_element_with_tag(el, tag), "val");
      isnothing(v) ? nothing : Symbol(v))
 
-"""
-    set_chart_root!(c::AbstractChart, newroot::XML.Node) -> nothing
-
-Write `newroot` back as the chart part's root element. `rebuild_path` returns a
-new `c:chartSpace` rather than mutating, and `get_xml_data` memoizes the parsed
-document, so a rebuilt root that is not written back leaves the correct tree in
-memory and the old one on disk — silently, since `writexlsx` serializes what is
-in `xf.data`.
-
-Splices into the existing document so the declaration and any other top-level
-nodes survive.
-"""
 # The edit every chart setter makes: read the part, rebuild it along a path, store it.
 # `plan(root, pfx)` gives the path's steps and the function to apply at its end.
 function _edit_chart!(plan, c::AbstractChart)
@@ -122,6 +110,18 @@ end
 _root_key(::Chart)   = (NS_C, "chartSpace")
 _root_key(::ChartEx) = _CX_ROOT_KEY
 
+"""
+    set_chart_root!(c::AbstractChart, newroot::XML.Node) -> nothing
+
+Write `newroot` back as the chart part's root element. `rebuild_path` returns a
+new `c:chartSpace` rather than mutating, and `get_xml_data` memoizes the parsed
+document, so a rebuilt root that is not written back leaves the correct tree in
+memory and the old one on disk — silently, since `writexlsx` serializes what is
+in `xf.data`.
+
+Splices into the existing document so the declaration and any other top-level
+nodes survive.
+"""
 function set_chart_root!(c::AbstractChart, newroot::XML.Node)
     doc = get_xml_data(c.package, c.path)
     old = xml_root_element(doc)

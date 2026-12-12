@@ -156,6 +156,7 @@ testgroup("Charts", [
 ])
 testgroup("Quality", [
     "string argument types"   => "quality/string-types.jl",
+    "docstrings attached"     => "quality/docstrings.jl",
     "Aqua"                    => "quality/aqua.jl",
 ])
 

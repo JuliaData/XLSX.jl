@@ -103,7 +103,8 @@ Constructs an iterator of table rows. Each element of the iterator is of type `T
 
 If `header == false` and no `column_labels` were supplied, column names will be generated following the column names found in the Excel file.
 
-The `columns` argument is a column range, as in `"B:E"`.
+The `columns` argument is a column range, as in `"B:E"`, or a cell range, as in `"B6:E21"`.
+A cell range gives the rows too: the table starts at its first row and ends, at the latest, at its last row.
 If `columns` is not supplied, the column range will be inferred by the non-empty contiguous cells in the first row of the table.
 
 The user can replace column names by assigning the optional `column_labels` input variable with a `Vector{Symbol}`.
@@ -150,15 +151,29 @@ end
 
 See also [`XLSX.gettable`](@ref).
 """
-eachtablerow(sheet::Worksheet, cols::Union{ColumnRange,AbstractString}; kw...)::TableRowIterator =
+eachtablerow(sheet::Worksheet, cols::Union{ColumnRange,CellRange,AbstractString}; kw...)::TableRowIterator =
     _eachtablerow(sheet, nothing, cols; kw...)
+
+# A cell range given for a table's columns gives its rows too: its first row is the
+# table's first row, and its last row the last row read. Returns the column range, the
+# first row and the last row (`typemax(Int)` for none).
+function _table_bounds(cols::Union{ColumnRange,CellRange,AbstractString}, first_row::Union{Nothing,Int})
+    if cols isa AbstractString && is_valid_cellrange(cols)
+        cols = CellRange(cols)
+    end
+    cols isa CellRange || return convert(ColumnRange, cols), first_row, typemax(Int)
+    start_row = row_number(cols.start)
+    isnothing(first_row) || first_row == start_row ||
+        throw(XLSXError("`first_row` ($first_row) and the first row of the range $cols ($start_row) differ: give one of them."))
+    return ColumnRange(column_number(cols.start), column_number(cols.stop)), start_row, row_number(cols.stop)
+end
 
 # `eachtablerow`, reading rows from `rows`: `nothing` for the worksheet cache (or its
 # stream, with `enable_cache=false`), or a `ValueRowIterator` (readtable, src/valuerows.jl).
 function _eachtablerow(
     sheet::Worksheet,
     rows::Union{Nothing,ValueRowIterator},
-    cols::Union{ColumnRange,AbstractString};
+    cols::Union{ColumnRange,CellRange,AbstractString};
     first_row::Union{Nothing,Int}=nothing,
     column_labels=nothing,
     header::Bool=true,
@@ -178,7 +193,7 @@ function _eachtablerow(
     end
 
     # Validate column_labels length early, before any work is done
-    column_range = convert(ColumnRange, cols)
+    column_range, first_row, last_row = _table_bounds(cols, first_row)
     if !isnothing(column_labels) && length(column_labels) != length(column_range)
         throw(XLSXError("`column_range` (length=$(length(column_range))) and `column_labels` (length=$(length(column_labels))) must have the same length."))
     end
@@ -221,14 +236,14 @@ function _eachtablerow(
     first_data_row = header ? first_row + 1 : first_row
 
     index = Index(column_range, column_labels)
-    isnothing(rows) && return TableRowIterator(sheet, index, first_data_row, stop_in_empty_row, stop_in_row_function, keep_empty_rows, ms)
-    return TableRowIterator(rows, index, first_data_row, stop_in_empty_row, stop_in_row_function, keep_empty_rows, ms)
+    isnothing(rows) && return TableRowIterator(sheet, index, first_data_row, stop_in_empty_row, stop_in_row_function, keep_empty_rows, ms, last_row)
+    return TableRowIterator(rows, index, first_data_row, stop_in_empty_row, stop_in_row_function, keep_empty_rows, ms, last_row)
 end
 
-function TableRowIterator(sheet::Worksheet, index::Index, first_data_row::Int, stop_in_empty_row::Bool=true, stop_in_row_function::Union{Nothing,Function}=nothing, keep_empty_rows::Bool=false, missing_strings::Set{String}=Set{String}())
+function TableRowIterator(sheet::Worksheet, index::Index, first_data_row::Int, stop_in_empty_row::Bool=true, stop_in_row_function::Union{Nothing,Function}=nothing, keep_empty_rows::Bool=false, missing_strings::Set{String}=Set{String}(), last_row::Int=typemax(Int))
     cols = sheet_column_numbers(index)
     return TableRowIterator(_table_sheet_rows(sheet, minimum(cols):maximum(cols)), index, first_data_row, stop_in_empty_row,
-                            stop_in_row_function, keep_empty_rows, missing_strings)
+                            stop_in_row_function, keep_empty_rows, missing_strings, last_row)
 end
 
 # The sheet rows a table read over `cols` iterates: the cache, or uncached, a stream
@@ -503,6 +518,7 @@ end
 # `stop_in_row_function` is not applied here: it needs the `TableRow`.
 function _table_step(itr::TableRowIterator, state::TableRowIteratorState)
     table_row_index = state.table_row_index + 1
+    state.sheet_row_index >= itr.last_row && return nothing   # the end of a cell range
 
     # Emit any pending missing rows before advancing to the next sheet row
     if state.missing_rows > 0
@@ -529,6 +545,7 @@ function _table_step(itr::TableRowIterator, state::TableRowIteratorState)
     end
 
     actual_row = row_number(sheet_row)
+    actual_row > itr.last_row && return nothing
     expected_row = state.sheet_row_index + 1
 
     # Handle gap between expected and actual row numbers
@@ -542,6 +559,7 @@ function _table_step(itr::TableRowIterator, state::TableRowIteratorState)
     result = _skip_empty_rows(itr, sheet_row, sheet_row_iterator_state)
     isnothing(result) && return nothing
     sheet_row, sheet_row_iterator_state = result
+    row_number(sheet_row) > itr.last_row && return nothing
 
     return sheet_row, _table_state(itr, table_row_index, row_number(sheet_row), sheet_row_iterator_state, 0, nothing)
 end
@@ -793,6 +811,9 @@ can be passed directly to any function that accepts `Tables.jl` data.
 
 Use `columns` argument to specify which columns to get.
 For example, `"B:D"` will select columns `B`, `C` and `D`.
+A cell range, such as `"B6:D20"`, selects rows as well: the table's
+first row (its header, if `header=true`) is row 6, and row 20 is the last
+row read. Use it to read one of several tables on a sheet.
 If `columns` is not given, the algorithm will find the first sequence
 of consecutive non-empty cells.
 
@@ -820,7 +841,7 @@ julia> PrettyTable(XLSX.gettable(xf["mysheet"], "A:C"))
 
 See also: [`XLSX.readtable`](@ref), [`XLSX.readto`](@ref).
 """
-function gettable(sheet::Worksheet, cols::Union{ColumnRange,AbstractString};
+function gettable(sheet::Worksheet, cols::Union{ColumnRange,CellRange,AbstractString};
     first_row::Union{Nothing,Int}=nothing, column_labels=nothing, header::Bool=true,
     infer_eltypes::Bool=true, stop_in_empty_row::Bool=true,
     stop_in_row_function::Union{Function,Nothing}=nothing,
