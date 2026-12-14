@@ -196,6 +196,18 @@ text sections, literals, currency codes, colours and conditions. Excel shows its
 built-in date formats in the date style of the computer opening the file; `getText`
 shows them as Excel does in US English (`3/7/2026`).
 
+The text is rounded to the format, so values either side of a threshold can show the
+same label. Use `getText` for labels and the cell's value for comparisons:
+
+```jldoctest celltext
+julia> s["A4"] = 1.0004; s["A5"] = 0.99998; XLSX.setFormat(s, "A4:A5"; format="0.0%");
+
+julia> [(XLSX.getText(s, a), s[a] > 1) for a in ("A4", "A5")]
+2-element Vector{Tuple{String, Bool}}:
+ ("100.0%", 1)
+ ("100.0%", 0)
+```
+
 ## Formatting multiple cells at once
 
 [Addressing cells and ranges](../concepts/addressing.md) lists every way of naming the cells to
