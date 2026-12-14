@@ -196,6 +196,31 @@ text sections, literals, currency codes, colours and conditions. Excel shows its
 built-in date formats in the date style of the computer opening the file; `getText`
 shows them as Excel does in US English (`3/7/2026`).
 
+#### Compare thresholds using the cell value
+
+Formatted percentages can round across a threshold. In the
+[archived Sendai subway workbook](https://spreadsheettoapp.ai/examples/sendai-subway-ridership/source.xlsx)
+from the [City of Sendai](https://www.city.sendai.jp/joho-kikaku/shise/security/kokai/opendata_example.html)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), two year-over-year
+ratios round to `100.0%` even though they fall on opposite sides of 1. Download
+the workbook as `source.xlsx` beside your script to reproduce the comparison.
+
+```julia
+import XLSX
+
+XLSX.openxlsx("source.xlsx") do workbook
+    sheet = workbook["subway_passengers"]
+    for address in ("AN7", "AK13")
+        println(XLSX.getText(sheet, address), " | above 100%: ", sheet[address] > 1)
+    end
+end
+# 100.0% | above 100%: true
+# 100.0% | above 100%: false
+```
+
+Use the formatted text as the display label and the numeric value for the
+threshold comparison.
+
 ## Formatting multiple cells at once
 
 [Addressing cells and ranges](../concepts/addressing.md) lists every way of naming the cells to
