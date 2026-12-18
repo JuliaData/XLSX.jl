@@ -1,5 +1,5 @@
 # ===========================================================================
-# The columns of an Excel Table: their names, and references to them
+# The columns of an Excel Table: their names, references to them, and their formulas
 #
 # A table keeps its columns' names in its own part as well as in its header cells.
 # Excel won't open a file in which they differ, or whose header cells aren't text. So
@@ -48,8 +48,7 @@ renamecolumn!(sheet::Worksheet, name::Union{AbstractString,Integer}, change::Pai
 
 function _renamecolumn!(t::Table, (old, new)::Pair)
     _require_writable(get_xlsxfile(t.sheet), "rename a table column")
-    old isa Union{AbstractString,Integer} && !(old isa Bool) ||
-        throw(XLSXError("A table column is given by its name or position, not `$(repr(old))`."))
+    _require_column_spec(old)
     new isa AbstractString || throw(XLSXError("A table column's new name must be a string, not `$(repr(new))`."))
     isempty(new) && throw(XLSXError("A table column's name cannot be empty."))
     length(new) > 255 && throw(XLSXError("A table column's name can have at most 255 characters. This has $(length(new))."))
@@ -226,4 +225,145 @@ function _table_around(ws::Worksheet, rng::CellRange, spec::AbstractString)::Tab
     isnothing(i) && throw(XLSXError(
         "The formula refers to `$spec` without naming a table, so it must be in one, and `$rng` isn't. Name the table, as in `Sales$spec`."))
     return tables(ws)[i]
+end
+
+# --- calculated columns
+#
+# A calculated column's formula is kept in the table's part, as it is for the table's
+# first data row, for Excel (and `appendtable!`) to fill new rows with. The cells hold
+# formulas of their own, so one may differ, or hold a value instead.
+
+"""
+    setcalculatedcolumn!(t::Table, column, formula) -> Table
+    setcalculatedcolumn!(sheet::Worksheet, name, column, formula) -> Table
+
+Make a column of an Excel Table a calculated column: one with a formula that fills every
+data row, and the rows added later, by [`appendtable!`](@ref) or in Excel. The table is
+given directly as `t`, or on `sheet` by its `name` or `id`, and `column` by its name or
+1-based position.
+
+`formula` is written as for [`setFormula`](@ref), and may refer to the table's own columns
+(`"=[@Qty]*[@Price]"`). A relative cell reference (`"=B2*2"`) is for the table's first
+data row, and moves with each row below. Whatever the column's cells held is replaced.
+
+To make one row an exception, write to its cell afterwards. With `formula = nothing`, the
+column is no longer calculated, but its cells keep their formulas.
+
+Returns the table. XLSX.jl doesn't calculate formulas: Excel does, on opening the file.
+
+# Examples
+```julia
+julia> t = XLSX.table(sheet, "Sales");
+
+julia> XLSX.setcalculatedcolumn!(t, "Total", "=[@Qty]*[@Price]");
+
+julia> XLSX.getcalculatedcolumn(t, "Total")
+"=Sales[[#This Row],[Qty]]*Sales[[#This Row],[Price]]"
+```
+
+See also [`getcalculatedcolumn`](@ref), [`appendtable!`](@ref), [`settotals!`](@ref).
+"""
+setcalculatedcolumn!(t::Table, column, formula) = _setcalculatedcolumn!(table(t.sheet, t.name), column, formula)
+setcalculatedcolumn!(sheet::Worksheet, name::Union{AbstractString,Integer}, column, formula) =
+    _setcalculatedcolumn!(table(sheet, name), column, formula)
+
+function _setcalculatedcolumn!(t::Table, column, formula)
+    ws = t.sheet
+    _require_writable(get_xlsxfile(ws), "set a calculated column")
+    _require_column_spec(column)
+    formula isa Union{AbstractString,Nothing} ||
+        throw(XLSXError("A calculated column's formula must be a string, or `nothing` to remove it, not `$(repr(formula))`."))
+    i = _table_column_index(t, column)
+    if isnothing(formula)
+        _set_calculated_formula!(t, i, nothing)
+        return t
+    end
+    isempty(strip(chopprefix(strip(formula), "="))) &&
+        throw(XLSXError("A calculated column's formula cannot be empty. Use `nothing` to remove it."))
+
+    top, bottom = _table_data_rows(t)
+    col = _col_start(t) + i - 1
+    first_cell = CellRef(top, col)
+    setFormula(ws, CellRange(first_cell, CellRef(bottom, col)); val=formula)
+    stored = String(chopprefix(getFormula(ws, first_cell), "="))
+    f = get_formula_from_cache(ws, first_cell)
+    _set_calculated_formula!(t, i, (stored, f isa Formula && f.type == "array"))
+    return table(ws, t.name)
+end
+
+"""
+    getcalculatedcolumn(t::Table, column) -> Union{String,Nothing}
+    getcalculatedcolumn(sheet::Worksheet, name, column) -> Union{String,Nothing}
+
+The formula of a calculated column of an Excel Table, or `nothing` if the column isn't
+one. The table is given directly as `t`, or on `sheet` by its `name` or `id`, and `column`
+by its name or 1-based position.
+
+The formula is as Excel stores it (`"=Sales[[#This Row],[Qty]]*2"`, which Excel shows as
+`=[@Qty]*2`), with relative cell references as for the table's first data row. A cell of the
+column may hold something else: see [`getFormula`](@ref) for what is in one.
+
+See also [`setcalculatedcolumn!`](@ref).
+"""
+getcalculatedcolumn(t::Table, column) = _getcalculatedcolumn(table(t.sheet, t.name), column)
+getcalculatedcolumn(sheet::Worksheet, name::Union{AbstractString,Integer}, column) = _getcalculatedcolumn(table(sheet, name), column)
+
+function _getcalculatedcolumn(t::Table, column)
+    _require_column_spec(column)
+    c = _calculated_columns(t)[_table_column_index(t, column)]
+    return isnothing(c) ? nothing : "=" * c[1]
+end
+
+_require_column_spec(column) = column isa Union{AbstractString,Integer} && !(column isa Bool) ||
+    throw(XLSXError("A table column is given by its name or position, not `$(repr(column))`."))
+
+# For each column of `t`, its calculated formula, without the `=`, and whether it is an
+# array formula; or `nothing`.
+function _calculated_columns(t::Table)::Vector{Union{Nothing,Tuple{String,Bool}}}
+    root = xml_root_element(get_xml_data(get_xlsxfile(t.sheet), _table_part_path(t.sheet, t.name)))
+    return map(elements_with_tag(first_element_with_tag(root, "tableColumns"), "tableColumn")) do c
+        f = first_element_with_tag(c, "calculatedColumnFormula")
+        v = isnothing(f) ? nothing : text_value(f)
+        (isnothing(v) || isempty(v)) && return nothing
+        return (String(chopprefix(v, "=")), get(f, "array", "0") in ("1", "true"))
+    end
+end
+
+# Put `calculated` (see `_calculated_columns`) in the table's part for its column `i`.
+function _set_calculated_formula!(t::Table, i::Integer, calculated::Union{Nothing,Tuple{String,Bool}})
+    root = xml_root_element(get_xml_data(get_xlsxfile(t.sheet), _table_part_path(t.sheet, t.name)))
+    cols = first_element_with_tag(root, "tableColumns")
+    at = findall(c -> XML.nodetype(c) == XML.Element && localname(c) == "tableColumn", XML.children(cols))[i]
+    node = cols[at]
+    kids = XML.Node[c for c in something(XML.children(node), ())
+                    if !(XML.nodetype(c) == XML.Element && localname(c) == "calculatedColumnFormula")]
+    if !isnothing(calculated)
+        formula, array = calculated
+        tag = something(_ns_prefix(XML.tag(node)), "") * "calculatedColumnFormula"
+        pushfirst!(kids, _xml_element(tag, array ? ["array" => "1"] : (), [XML.Text(formula)]))   # it comes first
+    end
+    cols[at] = _xml_element(XML.tag(node), _atts_vector(node), kids)
+    return nothing
+end
+
+# Fill the calculated columns of the tables on `ws` in the rows edit `e` has inserted in
+# them, as Excel does.
+function _fill_inserted_rows!(ws::Worksheet, e::RowColEdit)
+    e.axis === :row && e.count > 0 || return nothing
+    for t in tables(ws)
+        top = _first_data_row(t)
+        rows = max(e.at, top):min(e.at + e.count - 1, _last_data_row(t))
+        isempty(rows) && continue
+        for (i, c) in enumerate(_calculated_columns(t)), r in rows
+            isnothing(c) || _fill_calculated!(ws, CellRef(r, _col_start(t) + i - 1), c, top)
+        end
+    end
+    return nothing
+end
+
+# Write a calculated column's formula, which is for row `top`, in the cell at `ref`. It is
+# already as Excel stores it.
+function _fill_calculated!(ws::Worksheet, ref::CellRef, (formula, array)::Tuple{String,Bool}, top::Integer)
+    _set_cell_formula!(ws, ref, "=" * shift_excel_references(formula, (row_number(ref) - top, 0)), true, array)
+    return nothing
 end

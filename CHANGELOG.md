@@ -7,11 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 - `renamecolumn!` renames a column of an Excel Table, and every reference to it in the workbook (`Sales[Amount]`)
+- `setcalculatedcolumn!` gives a column of an Excel Table a formula that fills all its rows, and the rows added later, and `getcalculatedcolumn` reads it
+- `appendtable!` fills a calculated column in the new rows, as Excel does. A source with column names can leave the column out, and a value given for it replaces the formula in that row. Before, every column had to be given, and `missing` left the cell empty
+- `insertRows` fills a table's calculated columns in the rows inserted in it, as Excel does. Before, they were empty
+- **Fix:** `insertRows` and `deleteRows` at a table's first data row leave the formulas that define its calculated columns right for the new first row, as Excel does. Before, a relative reference such as `B2*2` moved, or became `#REF!`, so Excel could fill rows added later with the wrong formula
+- **Fix:** array formulas that define a table's calculated columns follow inserted and deleted rows and columns, and renamed or deleted sheets and tables. Before, they were missed
 - **Fix:** writing to a table's header cell renames the column when the workbook is saved, as Excel does. Before, the table kept the old name, and Excel couldn't open the file
 - **Fix:** `addtable!` over header cells that aren't text, such as years, makes them text. Before, Excel couldn't open the file
 - **Fix:** `setFormula` over a range writes a formula with a reference to a table (`=SUM(Sales[Amount])`) in each cell. Before, it wrote a shared formula, and Excel couldn't open the file
 - **Fix:** `setFormula` takes references to a table's own columns, such as `=[@Qty]*[@Price]`, as they are typed in Excel. Before, they were saved in a form Excel reads as `#REF!`. One outside a table, or to a column the table doesn't have, is an error
-- Tests: renaming columns, writing header cells, and formulas in tables, with expected results taken from Excel 365
+- Tests: renaming columns, writing header cells, calculated columns, and formulas in tables, with expected results taken from Excel 365
 - **Fix:** `insertRows`, `insertColumns`, `deleteRows` and `deleteColumns` move the pivot tables on the sheet, and the ranges pivot tables summarize, as Excel does. Before, the cells moved but the pivot table's own record of where it was didn't, with no warning, so refreshing it in Excel worked on the wrong cells. An edit that would split a pivot table or delete any of it, report filters included, is now an error
 - **Fix:** `renamesheet!` updates the pivot tables whose source is on the sheet, and the pivot charts of pivot tables on it
 - **Fix:** `deleteRows` and `deleteColumns` given several separate rows or columns check them all before deleting any. Before, an error for one, such as a table's header row, left the others already deleted

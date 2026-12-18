@@ -134,6 +134,169 @@
         @test stored("=[@Units]") == "=$(this("Units"))"
     end
 
+    # tablecolumns_excel.xlsx was made by Excel: table Sales in B3:J7, with a totals row,
+    # calculated columns Total, Rel, Above, Abs, Join and Special, and 99 typed in E5
+    @testset "calculated columns" begin
+        excel() = XLSX.openxlsx(joinpath(data_directory, "tablecolumns_excel.xlsx"); mode="rw")
+        calc(s, c, name="Sales") = XLSX.getcalculatedcolumn(s, name, c)
+        this(c) = "Sales[[#This Row],[$c]]"
+        total = "=$(this("Qty"))*$(this("A'#b'[c']''d"))"
+        join_ = "=_xlfn.TEXTJOIN(\"-\",TRUE,Sales[[#This Row],[Region]:[Qty]])"
+
+        @testset "reading Excel's" begin
+            s = excel()["Data"]
+            t = XLSX.table(s, "Sales")
+            @test calc(s, "Region") === nothing && XLSX.getcalculatedcolumn(t, 2) === nothing
+            @test XLSX.getcalculatedcolumn(t, "Total") == calc(s, 4) == total
+            @test [calc(s, c) for c in ["Rel", "Above", "Abs", "Join", "Special"]] ==
+                  ["=C4*2", "=N(G3)+C4", "=C4/\$C\$4+L\$1", join_, "=SUM(Sales[Qty])"]
+            @test_throws XLSX.XLSXError calc(s, "Nope")
+            @test_throws XLSX.XLSXError calc(s, 10)
+            @test_throws XLSX.XLSXError calc(s, true)
+        end
+
+        @testset "appending to Excel's" begin
+            # The formulas Excel itself put in row 7 when a row was added
+            added = [total, "=C7*2", "=N(G6)+C7", "=C7/\$C\$4+L\$1", join_, "=SUM(Sales[Qty])"]
+            m = missing
+            for rows in (Any["W" 4 40 m m m m m m; "X" 5 50 m m m m m m],
+                         [("W", 4, 40, m, m, m, m, m, m), ("X", 5, 50, m, m, m, m, m, m)],
+                         XLSX.DataTable(Any[[4, 5], [40, 50], ["W", "X"]], [:Qty, Symbol("A#b[c]'d"), :Region]))
+                xf = excel()
+                XLSX.appendtable!(xf["Data"], "Sales", rows)
+                for f in (xf, reread(xf))
+                    s = f["Data"]
+                    @test XLSX.table(s, "Sales").ref == XLSX.CellRange("B3:J9")
+                    @test [XLSX.getFormula(s, 7, c) for c in 5:10] == added
+                    @test XLSX.getFormula(s, "G8") == "=N(G7)+C8"
+                    @test s["B7:D8"] == Any["W" 4 40; "X" 5 50]
+                    @test XLSX.getFormula(s, "E9") == "=SUBTOTAL(109,Sales[Total])" && s["E5"] == 99
+                    @test calc(s, "Rel") == "=C4*2"
+                end
+                SAVE_FILES && save_outfile(xf)
+            end
+
+            # A value given for one is kept; a column that isn't calculated is still needed
+            xf = excel()
+            s = xf["Data"]
+            XLSX.appendtable!(s, "Sales", Any["W" 4 40 7 m m m m m])
+            @test s["E7"] == 7 && XLSX.getFormula(s, "E7") === nothing && XLSX.getFormula(s, "F7") == "=C7*2"
+            before = part(xf, "xl/worksheets/sheet1.xml")
+            @test_throws XLSX.XLSXError XLSX.appendtable!(s, "Sales", XLSX.DataTable(Any[[4]], [:Qty]))
+            @test part(xf, "xl/worksheets/sheet1.xml") == before
+        end
+
+        @testset "setcalculatedcolumn!" begin
+            xf, s = sales()
+            t = XLSX.setcalculatedcolumn!(XLSX.table(s, "Sales"), "Total", "=[@Qty]*[@Price]")
+            @test t isa XLSX.Table
+            f = "=$(this("Qty"))*$(this("Price"))"
+            for x in (s, reread(xf)["Data"])
+                @test calc(x, "Total") == f
+                @test all(c -> XLSX.getFormula(x, c) == f, ["D2", "D3", "D4"])
+            end
+            @test occursin("<calculatedColumnFormula>$(f[2:end])</calculatedColumnFormula>", part(xf))
+
+            # Replaced, by position, with relative references; before a totals formula in the part
+            XLSX.settotals!(s, "Sales", "Total" => :sum)
+            XLSX.setcalculatedcolumn!(s, "Sales", 4, "=B2*2+\$F\$1")
+            @test count("<calculatedColumnFormula>", part(xf)) == 1
+            @test [XLSX.getFormula(s, r, 4) for r in 2:5] == ["=B2*2+\$F\$1", "=B3*2+\$F\$1", "=B4*2+\$F\$1", "=SUBTOTAL(109,Sales[Total])"]
+            XLSX.appendtable!(s, "Sales", (Region=["W"], Qty=[4], Price=[40]))
+            @test XLSX.getFormula(s, "D5") == "=B5*2+\$F\$1"
+
+            # Array formulas, and functions Excel stores with a prefix
+            XLSX.setcalculatedcolumn!(s, "Sales", "Total", "=SUM(B2:C2*2)")
+            @test occursin("<calculatedColumnFormula array=\"1\">SUM(B2:C2*2)</calculatedColumnFormula>", part(xf))
+            XLSX.appendtable!(s, "Sales", (Region=["X"], Qty=[5], Price=[50]))
+            @test XLSX.getcell(s, "D6").ref == XLSX.CellRef("D6") && XLSX.getFormula(s, "D6") == "=SUM(B6:C6*2)"
+            @test occursin(r"<f t=\"array\" ref=\"D6(:D6)?\">SUM\(B6:C6\*2\)</f>", part(xf, "xl/worksheets/sheet1.xml"))
+            XLSX.insertRows(s, 1)                  # an array formula moves too
+            @test calc(s, "Total") == "=SUM(B3:C3*2)"
+            XLSX.deleteRows(s, 1)
+            SAVE_FILES && save_outfile(xf)
+            XLSX.setcalculatedcolumn!(s, "Sales", "Total", "=IFS([@Qty]>2,\"a<b\",TRUE,\"c\")")
+            @test calc(reread(xf)["Data"], "Total") == "=_xlfn.IFS($(this("Qty"))>2,\"a<b\",TRUE,\"c\")"
+
+            # Renaming a column it refers to
+            XLSX.renamecolumn!(s, "Sales", "Qty" => "Units")
+            @test calc(s, "Total") == "=_xlfn.IFS($(this("Units"))>2,\"a<b\",TRUE,\"c\")"
+
+            # Removed: the cells keep their formulas, and new rows have none
+            @test XLSX.setcalculatedcolumn!(s, "Sales", "Total", nothing) isa XLSX.Table
+            @test calc(s, "Total") === nothing && !occursin("calculatedColumnFormula", part(xf))
+            @test !isnothing(XLSX.getFormula(s, "D3"))
+            XLSX.appendtable!(s, "Sales", [("Y", 6, 60, missing)])
+            @test ismissing(s["D7"]) && XLSX.getFormula(s, "D7") === nothing
+        end
+
+        @testset "refusals change nothing" begin
+            xf, s = sales()
+            s["D2:D4"] = [1; 2; 3;;]
+            before = save(xf)
+            for (c, f) in [("Nope", "=1"), (5, "=1"), (true, "=1"), (:Total, "=1"), ("Total", ""), ("Total", " = "),
+                           ("Total", 1), ("Total", "=[@Nope]")]
+                @test_throws XLSX.XLSXError XLSX.setcalculatedcolumn!(s, "Sales", c, f)
+            end
+            @test vec(s["D2:D4"]) == [1, 2, 3] && !occursin("calculatedColumnFormula", part(xf))
+            r = XLSX.openxlsx(IOBuffer(before))["Data"]
+            @test_throws XLSX.XLSXError XLSX.setcalculatedcolumn!(r, "Sales", "Total", "=1")
+        end
+
+        # [rows inserted or deleted, the columns' formulas in the file Excel saved]
+        @testset "inserting and deleting rows" begin
+            for (edit, expected) in [
+                (s -> XLSX.insertRows(s, 4), ["=\$L\$20+L20+C4", "=C5+C\$6+\$C\$4"]),   # a new first row
+                (s -> XLSX.insertRows(s, 5), ["=\$L\$21+L21+C4", "=C6+C\$7+\$C\$4"]),
+                (s -> XLSX.deleteRows(s, 4), ["=\$L\$20+L20+C4", "=C5+C\$6+\$C\$4"]),   # the first row
+                (s -> XLSX.deleteRows(s, 5), ["=\$L\$19+L19+C4", "=#REF!+C\$5+\$C\$4"]),
+                (s -> XLSX.insertRows(s, 10), ["=\$L\$21+L21+C4", "=C5+C\$6+\$C\$4"]),
+                (s -> XLSX.insertRows(s, 2), ["=\$L\$21+L21+C5", "=C6+C\$7+\$C\$5"]),
+                (s -> XLSX.insertColumns(s, 3), ["=\$M\$20+M20+D4", "=D5+D\$6+\$D\$4"]),
+            ]
+                s = excel()["Data"]
+                XLSX.setcalculatedcolumn!(s, "Sales", "Rel", "=\$L\$20+L20+C4")
+                XLSX.setcalculatedcolumn!(s, "Sales", "Above", "=C5+C\$6+\$C\$4")
+                edit(s)
+                @test [calc(s, "Rel"), calc(s, "Above")] == expected
+            end
+            # Rows inserted in the table are filled; the formulas Excel put in each row
+            rel(s, r) = [XLSX.getFormula(s, r, c) for c in 6:8]
+            for (at, count, new) in [(5, 2, 5:6), (7, 1, 7:7), (4, 2, 4:5)]    # 7: the totals row
+                xf = excel()
+                XLSX.insertRows(xf["Data"], at; count)
+                s = reread(xf)["Data"]
+                @test XLSX.table(s, "Sales").ref == XLSX.CellRange("B3:J$(7+count)")
+                for r in new
+                    @test XLSX.getFormula(s, r, 5) == total
+                    @test rel(s, r) == ["=C$r*2", "=N(G$(r-1))+C$r", "=C$r/\$C\$4+L\$1"]
+                    @test XLSX.getFormula(s, r, 9) == join_ && all(ismissing, s["B$r:D$r"])
+                end
+                @test 99 in skipmissing(s["E4:E$(7+count)"])                # the value typed in E5
+                SAVE_FILES && save_outfile(xf)
+            end
+            for at in (3, 8)                                                  # above it, and below
+                xf = excel()
+                s = xf["Data"]
+                XLSX.insertRows(s, at)
+                @test all(c -> XLSX.getcell(s, at, c) isa XLSX.EmptyCell || !XLSX.getcell(s, at, c).formula, 2:10)
+            end
+            # An array formula
+            xf, s = sales()
+            XLSX.setcalculatedcolumn!(s, "Sales", "Total", "=SUM(B2:C2*2)")
+            XLSX.insertRows(s, 3)
+            @test XLSX.getFormula(s, "D3") == "=SUM(B3:C3*2)"
+            @test occursin(r"<f t=\"array\" ref=\"D3(:D3)?\">", part(xf, "xl/worksheets/sheet1.xml"))
+
+            xf = excel()
+            s = xf["Data"]
+            XLSX.deleteRows(s, 4)
+            XLSX.appendtable!(s, "Sales", (Region=["W"], Qty=[4], var"A#b[c]'d"=[40]))
+            @test XLSX.getFormula(s, "F6") == "=C6*2"
+            SAVE_FILES && save_outfile(xf)
+        end
+    end
+
     @testset "a file not edited keeps its tables" begin
         for f in sort(readdir(data_directory))
             endswith(f, ".xlsx") || continue

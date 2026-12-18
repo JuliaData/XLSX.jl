@@ -149,7 +149,8 @@ end
 
 const _TABLE_FORMULA_ELEMENTS = ("calculatedColumnFormula", "totalsRowFormula")
 
-# Apply `g` to the formulas held in every table part: calculated columns and totals.
+# Apply `g` to the formulas held in every table part: calculated columns and totals. It is
+# given the formula, the name of the table's sheet, the table and the formula's element.
 function _rewrite_table_formulas!(g::Function, xf::XLSXFile)
     wb = get_workbook(xf)
     for s in wb.sheets
@@ -158,12 +159,34 @@ function _rewrite_table_formulas!(g::Function, xf::XLSXFile)
                 xml_root_element(get_xml_data(xf, _table_part_path(s, t.name))), "tableColumns"))
             for f in xml_elements(c)
                 localname(f) in _TABLE_FORMULA_ELEMENTS || continue
-                v = XML.is_simple_value(f)
+                v = text_value(f)   # array formulas have an attribute
                 isnothing(v) && continue
-                w = g(v, s.name)
+                w = g(v, s.name, t, localname(f))
                 w == v || (f[end] = XML.Text(w))
             end
         end
+    end
+    return nothing
+end
+
+# The formulas held in table parts, shifted for edit `e` after the tables in `plan` (as
+# they were) have moved. A calculated column's formula is the one for the table's first
+# data row. Where the edit deletes that row, or puts a new one in its place, Excel leaves
+# the formula as it was, now being for the new first row: `B2*2` is still `B2*2`.
+function _shift_table_formulas!(xf::XLSXFile, plan, e::RowColEdit)
+    kept = Dict{String,Int}()    # how far the first data row of such a table moves
+    for (t, action) in plan
+        action === :move && e.axis === :row || continue
+        top = _first_data_row(t)
+        if e.count > 0
+            e.at == top && t.has_header_row && (kept[uppercase(t.name)] = 0)
+        elseif e.at <= top <= _edit_last_deleted(e)
+            kept[uppercase(t.name)] = e.at - top
+        end
+    end
+    _rewrite_table_formulas!(xf) do f, own, t, element
+        rows = element == "calculatedColumnFormula" ? get(kept, uppercase(t.name), nothing) : nothing
+        return isnothing(rows) ? _shift_formula(f, e; own_sheet=own) : shift_excel_references(f, (rows, 0))
     end
     return nothing
 end
@@ -238,6 +261,6 @@ function _rewrite_structured_refs!(g::Function, xf::XLSXFile)
     for mime in (MIME_CHART, MIME_CHARTEX), path in parts_with_content_type(xf, mime)
         _rewrite_chart_formulas!(g, xml_root_element(get_xml_data(xf, path)))
     end
-    _rewrite_table_formulas!((f, _) -> g(f), xf)
+    _rewrite_table_formulas!((f, _...) -> g(f), xf)
     return nothing
 end

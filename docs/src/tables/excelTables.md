@@ -515,6 +515,27 @@ julia> XLSX.setFormula(s, "D2:D4", "=[@revenue]*[@margin]")
 `@` written as `[#This Row]`, and [`XLSX.getFormula`](@ref) gives it in the same form. Excel
 shows it as `=[@revenue]*[@margin]`. Outside the Table, name it: `=SUM(Sales[revenue])`.
 
+### Calculated columns
+
+A calculated column has one formula for all its rows, which also fills rows added later.
+[`XLSX.setcalculatedcolumn!`](@ref) makes one of an existing column, replacing what its
+cells held:
+
+```julia
+julia> XLSX.setcalculatedcolumn!(s, "Sales", "profit", "=[@revenue]*[@margin]");
+
+julia> XLSX.getcalculatedcolumn(s, "Sales", "profit")
+"=Sales[[#This Row],[revenue]]*Sales[[#This Row],[margin]]"
+```
+
+An ordinary cell reference, as in `"=B2*2"`, is for the Table's first data row, and moves
+with each row below.
+
+To make one row an exception, write to its cell afterwards, as you might type over it in
+Excel. Giving `nothing` as the formula makes the column an ordinary one, whose cells keep
+the formulas they have. [`XLSX.setFormula`](@ref) on a column's cells doesn't make it a
+calculated column: rows added later are not filled.
+
 ## Modifying Tables
 
 ### Appending rows
@@ -552,6 +573,10 @@ julia> df = DataFrame(margin=[260], revenue=[1200], region=["West"])  # scramble
 
 julia> XLSX.appendtable!(s, "Sales", df)   # matched by name, not position
 ```
+A [calculated column](#Calculated-columns) is filled with its formula. A source with
+column names can leave it out, and one without gives `missing` in its place. Any other
+value replaces the formula in that row.
+
 ![An Excel Table extended by appended rows](../images/tableAppend.png)
 
 ### Renaming a column
@@ -635,8 +660,6 @@ preserved as they are, rather than being interpreted:
 
 - **Evaluating structured references.** Formulas that use them (`=[@Qty]*[@Price]`) can be
   written, and follow columns as they are renamed or deleted, but are not calculated.
-- **Calculated columns.** A Table's `calculatedColumnFormula` definitions are
-  preserved but cannot be created or edited through XLSX.jl.
 - **Resizing and restructuring.** Beyond [`XLSX.appendtable!`](@ref), a Table's range
   cannot be shrunk, and columns cannot be added or removed.
 - **Custom Table styles.** Built-in style names can be applied, and a workbook's

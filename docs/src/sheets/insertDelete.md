@@ -87,6 +87,9 @@ Columns inserted inside a table become table columns, named `Column1`,
 `Column2`, ... in its header row; rename them with [`XLSX.renamecolumn!`](@ref). Deleting a
 table column deletes its references: `=SUM(Sales[Amount])` becomes `=SUM(#REF!)`
 in every formula, defined name, conditional format, data validation and chart.
+A row inserted in a table has the formulas of its
+[calculated columns](../tables/excelTables.md#Calculated-columns), as in Excel. Its other cells are empty.
+
 A table all of whose rows or columns are deleted is deleted, and references to it
 become `#REF!` too.
 

@@ -20,9 +20,10 @@ titles), chart series, the source ranges of pivot tables, and the Excel Tables, 
 images, charts and comments on the sheet. A range that spans row `at` grows to include
 the new rows.
 
-`at` is a row number or a string naming one (`"5"`). The new rows are empty, and
-formatted like the row above as Excel formats them; see [How new rows and columns
-are formatted](@ref). Inserting rows that would push data past the last row Excel
+`at` is a row number or a string naming one (`"5"`). The new rows are empty, except
+that those in an Excel Table have the formulas of its calculated columns (see
+[`setcalculatedcolumn!`](@ref)). They are formatted like the row above as Excel formats
+them; see [How new rows and columns are formatted](@ref). Inserting rows that would push data past the last row Excel
 allows is an error, as in Excel, and so is inserting them inside a pivot table.
 
 The file must be open for writing (`mode="rw"`).
@@ -179,8 +180,9 @@ function _edit!(ws::Worksheet, e::RowColEdit)
     for mime in (MIME_CHART, MIME_CHARTEX), path in parts_with_content_type(xf, mime)
         _rewrite_chart_formulas!(s -> _shift_formula(s, e), xml_root_element(get_xml_data(xf, path)))
     end
-    _rewrite_table_formulas!((f, own) -> _shift_formula(f, e; own_sheet=own), xf)
+    _shift_table_formulas!(xf, table_plan, e)
     _kill_structured_refs!(xf, dead_tables)
+    _fill_inserted_rows!(ws, e)
 
     _set_dimension_from_cache!(ws)
     isempty(ws.cache) && set_dimension!(ws, CellRange("A1:A1"))

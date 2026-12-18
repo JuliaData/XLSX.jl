@@ -94,7 +94,8 @@ export
     getMergedCells, isMergedCell, getMergedBaseCell, mergeCells, removeMergedCells,
     freezePanes, splitFreeze, splitPanes, removePanes, setSheetView,
     # Excel Tables
-    addtable!, deletetable!, settotals!, gettotals, removetotals!, appendtable!, renamecolumn!, gettablerange
+    addtable!, deletetable!, settotals!, gettotals, removetotals!, appendtable!, renamecolumn!, gettablerange,
+    setcalculatedcolumn!, getcalculatedcolumn
 
 @static if VERSION >= v"1.11"
     eval(Meta.parse("""

@@ -445,7 +445,7 @@ function update_sheet_xml_formulas_renamed_sheet!(wb::Workbook, old_name::String
     end
     # and the formulas tables keep in their own parts (calculated columns, totals rows)
     is_writable(get_xlsxfile(wb)) &&
-        _rewrite_table_formulas!((f, _) -> replace(f, repoint), get_xlsxfile(wb))
+        _rewrite_table_formulas!((f, _...) -> replace(f, repoint), get_xlsxfile(wb))
     return nothing
 end
 
@@ -459,7 +459,7 @@ function update_sheet_xml_formulas_missing_sheet!(wb::Workbook, name::String)
     for ws in wb.sheets
         is_chartsheet(wb, ws.name) || _repoint_sheet_xml_formulas!(ws, repoint)
     end
-    _rewrite_table_formulas!((f, _) -> replace(f, repoint), get_xlsxfile(wb))   # and the tables' own
+    _rewrite_table_formulas!((f, _...) -> replace(f, repoint), get_xlsxfile(wb))   # and the tables' own
     return nothing
 end
 
