@@ -28,8 +28,8 @@ naming rows (`"3:5,9"`), columns (`"B:C"`), cells or a defined name.
 - Merged cells, conditional formats, data validations, hyperlinks, the AutoFilter,
   frozen panes and page breaks.
 - Defined names, including the print area and print titles.
-- The ranges plotted by charts.
-- Images, charts and comments on the sheet (see below).
+- The ranges plotted by charts, and those summarized by pivot tables.
+- Images, charts, pivot tables and comments on the sheet (see below).
 
 A range that spans the place where rows are inserted grows to include them:
 `=SUM(A1:A10)` becomes `=SUM(A1:A11)` when a row is inserted at row 5. Inserting
@@ -95,6 +95,21 @@ Some deletions are refused, because a table can't be left without them:
 - its header row, without the rest of the table;
 - its totals row: remove it with [`XLSX.removetotals!`](@ref) first;
 - all its data rows: a table keeps at least one.
+
+## Pivot tables on the sheet
+
+XLSX.jl can't create or refresh a pivot table, but one already in the file moves with
+the cells it is on, and the range it summarizes grows, shrinks and moves as a range in
+a formula does. It shows its old values until you refresh it in Excel.
+
+As in Excel, rows or columns can't be inserted inside a pivot table, nor some of its
+rows or columns deleted. Its report filters, and the empty row below them, count as part
+of it. Unlike Excel, deleting all of it is refused too: delete the pivot table in Excel
+first. (Deleting the sheet it is on, with [`XLSX.deletesheet!`](@ref), is allowed.)
+
+A pivot table that consolidates several ranges (made with Excel's old PivotTable
+Wizard) moves too, but the ranges it summarizes aren't updated, because Excel stores
+them as links to a file. If you move or rename them, set them again in Excel.
 
 ## Images, charts and comments
 

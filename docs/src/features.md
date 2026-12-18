@@ -81,7 +81,7 @@ or one started with [`XLSX.newxlsx`](@ref). Functions that only read work on any
 | Calculating formulas | [`XLSX.setFormula`](@ref) writes the formula, and Excel recalculates it when the file is opened. Its value reads as `missing` until then, unless you give the value yourself: see [Cached values](@ref). |
 | Filtering by colour or by icon | [`XLSX.setAutoFilter`](@ref) filters by values, conditions, top or bottom items, the average and dates. |
 | Creating region map charts, and some chart subtypes | See the charts [Limitations](charts/chartLimitations.md). |
-| Pivot tables, slicers and timelines | No functions to create or edit them. A file holding them keeps them when it is edited and saved, but they aren't updated: refresh a pivot table in Excel. |
+| Pivot tables, slicers and timelines | No functions to create or edit them. A file holding them keeps them when it is edited and saved, but they aren't recalculated: refresh a pivot table in Excel. Pivot tables follow rows and columns inserted or deleted, and renamed sheets: see [Pivot tables on the sheet](@ref). |
 | Shapes filled with pictures, connectors, grouped shapes and SmartArt | [`XLSX.addShape`](@ref) adds single preset shapes with text, fill and border. |
 | Pictures in headers and footers | [`XLSX.setHeaderFooter`](@ref) sets their text, fields and fonts only. |
 | Password-encrypted files | To read or write a file encrypted with a password, use [XLSXDecrypt.jl](https://github.com/TimG1964/XLSXDecrypt.jl) with XLSX.jl. |

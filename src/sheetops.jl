@@ -8,7 +8,8 @@ rename!(ws::Worksheet, name::AbstractString) = renamesheet!(ws, name)
 """
     renamesheet!(ws::Worksheet, name::AbstractString)
 
-Rename a `Worksheet` to `name`.
+Rename a `Worksheet` to `name`. Formulas, defined names, charts and pivot tables that refer
+to the sheet follow.
 
 See also [`addsheet!`](@ref), [`copysheet!`](@ref), [`deletesheet!`](@ref), [`movesheet!`](@ref)
 
@@ -30,6 +31,7 @@ function renamesheet!(ws::Worksheet, name::AbstractString)
     isempty(name) && throw(XLSXError("A sheet name cannot be empty."))
     check_valid_sheetname(name)
 
+    _rename_pivot_sheet!(ws, name)
     for p in (parts_with_content_type(xf, MIME_CHART)..., parts_with_content_type(xf, MIME_CHARTEX)...)
         repoint_chart_refs!(xf, p, ws.name, name)
     end

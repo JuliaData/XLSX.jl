@@ -378,7 +378,7 @@ end
 
 !!! warning
 
-    Using do-block syntax in "rw" mode will overwrite the file you read in with the modified data when the do block ends. To keep the original, open the file in "rw" mode without a do block and write the `XLSXFile` to another file name with [`XLSX.writexlsx`](@ref). Parts XLSX.jl doesn't model, such as pivot tables and slicers, are kept but not updated: see the warning on [`XLSX.openxlsx`](@ref).
+    Using do-block syntax in "rw" mode will overwrite the file you read in with the modified data when the do block ends. To keep the original, open the file in "rw" mode without a do block and write the `XLSXFile` to another file name with [`XLSX.writexlsx`](@ref). Parts XLSX.jl doesn't model, such as pivot tables and slicers, are kept but not refreshed: see the warning on [`XLSX.openxlsx`](@ref).
 
 ### Export Tabular Data from a Worksheet
 

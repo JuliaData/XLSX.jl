@@ -115,6 +115,7 @@ testgroup("Sheets", [
     "add/copy/move sheets"    => "sheets/add-copy-move.jl",
     "defined names"           => "sheets/defined-names.jl",
     "insert/delete rows/cols" => "sheets/row-col-edit.jl",
+    "pivot tables"            => "sheets/pivot-edits.jl",
     "merged cells"            => "sheets/merge.jl",
     "hide and group"          => "sheets/hide-group.jl",
     "panes"                   => "sheets/panes.jl",
