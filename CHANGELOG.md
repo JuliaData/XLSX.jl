@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- `renamecolumn!` renames a column of an Excel Table, and every reference to it in the workbook (`Sales[Amount]`)
+- **Fix:** writing to a table's header cell renames the column when the workbook is saved, as Excel does. Before, the table kept the old name, and Excel couldn't open the file
+- **Fix:** `addtable!` over header cells that aren't text, such as years, makes them text. Before, Excel couldn't open the file
+- **Fix:** `setFormula` over a range writes a formula with a reference to a table (`=SUM(Sales[Amount])`) in each cell. Before, it wrote a shared formula, and Excel couldn't open the file
+- **Fix:** `setFormula` takes references to a table's own columns, such as `=[@Qty]*[@Price]`, as they are typed in Excel. Before, they were saved in a form Excel reads as `#REF!`. One outside a table, or to a column the table doesn't have, is an error
+- Tests: renaming columns, writing header cells, and formulas in tables, with expected results taken from Excel 365
 - **Fix:** `insertRows`, `insertColumns`, `deleteRows` and `deleteColumns` move the pivot tables on the sheet, and the ranges pivot tables summarize, as Excel does. Before, the cells moved but the pivot table's own record of where it was didn't, with no warning, so refreshing it in Excel worked on the wrong cells. An edit that would split a pivot table or delete any of it, report filters included, is now an error
 - **Fix:** `renamesheet!` updates the pivot tables whose source is on the sheet, and the pivot charts of pivot tables on it
 - **Fix:** `deleteRows` and `deleteColumns` given several separate rows or columns check them all before deleting any. Before, an error for one, such as a table's header row, left the others already deleted

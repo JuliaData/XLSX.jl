@@ -25,6 +25,7 @@ XLSX.tables
 XLSX.table
 XLSX.addtable!
 XLSX.appendtable!
+XLSX.renamecolumn!
 XLSX.deletetable!
 XLSX.settotals!
 XLSX.gettablerange

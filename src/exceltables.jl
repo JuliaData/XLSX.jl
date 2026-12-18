@@ -477,6 +477,10 @@ function addtable!(sheet::Worksheet, ref::CellRange;
     has_totals_row && _check_totals_row_empty(sheet, ref, name, columns)
 
     _check_table_overlap(sheet, ref, name)
+    for (i, c) in enumerate(column_number(ref.start):column_number(ref.stop))   # Excel needs them to be text
+        cell = CellRef(row_number(ref.start), c)
+        _is_header_text(sheet, cell, columns[i]) || (sheet[cell] = columns[i])
+    end
     _add_table_part!(sheet, ref, name, columns, style, has_totals_row)
     return table(sheet, name)
 end

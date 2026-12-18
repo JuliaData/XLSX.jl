@@ -501,6 +501,20 @@ formula. [`XLSX.setFormula`](@ref) replaces the cell with a value-less formula c
 reads back as `missing`, and Excel computes the result when the file is opened (XLSX.jl
 sets `fullCalcOnLoad` to force recalculation).
 
+## Formulas in a Table
+
+A formula in a Table can refer to its columns as it would in Excel, without naming the
+Table. `@` means the formula's own row:
+
+```julia
+julia> XLSX.setFormula(s, "D2:D4", "=[@revenue]*[@margin]")
+"=Sales[[#This Row],[revenue]]*Sales[[#This Row],[margin]]"
+```
+
+[`XLSX.setFormula`](@ref) returns the formula as Excel stores it, with the Table named and
+`@` written as `[#This Row]`, and [`XLSX.getFormula`](@ref) gives it in the same form. Excel
+shows it as `=[@revenue]*[@margin]`. Outside the Table, name it: `=SUM(Sales[revenue])`.
+
 ## Modifying Tables
 
 ### Appending rows
@@ -539,6 +553,22 @@ julia> df = DataFrame(margin=[260], revenue=[1200], region=["West"])  # scramble
 julia> XLSX.appendtable!(s, "Sales", df)   # matched by name, not position
 ```
 ![An Excel Table extended by appended rows](../images/tableAppend.png)
+
+### Renaming a column
+
+[`XLSX.renamecolumn!`](@ref) renames a column, by its name or position:
+
+```julia
+julia> XLSX.renamecolumn!(s, "Sales", "revenue" => "income")
+```
+
+Every reference to the column (`Sales[revenue]`) in the workbook's formulas, defined names
+and charts follows, as in Excel.
+
+Writing to the header cell (`s["B1"] = "income"`) renames the column too, but only when
+the workbook is saved. A header must be text and unlike the table's others, so as in Excel
+a number becomes text, an empty header becomes `Column1`, and if another column already
+has the name, that other column is renamed (`income2`).
 
 ### Deleting a Table
 
@@ -603,8 +633,8 @@ The following aspects of Excel Tables are not currently implemented. Files conta
 them can still be read, written and round-tripped — the relevant parts are simply
 preserved as they are, rather than being interpreted:
 
-- **Structured reference parsing.** Formulas that use structured references
-  (`=[@Qty]*[@Price]`) are preserved verbatim but not parsed or rewritten.
+- **Evaluating structured references.** Formulas that use them (`=[@Qty]*[@Price]`) can be
+  written, and follow columns as they are renamed or deleted, but are not calculated.
 - **Calculated columns.** A Table's `calculatedColumnFormula` definitions are
   preserved but cannot be created or edited through XLSX.jl.
 - **Resizing and restructuring.** Beyond [`XLSX.appendtable!`](@ref), a Table's range

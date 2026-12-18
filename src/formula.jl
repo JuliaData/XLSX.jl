@@ -842,6 +842,11 @@ formula is made by `XLSX.jl` and formulae are usually stored verbatim, as given.
 The exception is line breaks: Excel refuses a formula containing a carriage return,
 so `"\\r\\n"` and `"\\r"` are stored as `"\\n"` (as Excel itself does for Alt+Enter).
 
+In an Excel Table, a formula can refer to the table's own columns as in Excel: `=[@Qty]*[@Price]`
+for the cells of its row, or `=SUM([Qty])` for a whole column. It is stored, and returned, as
+Excel stores it, with the table named: `=Sales[[#This Row],[Qty]]*Sales[[#This Row],[Price]]`.
+Such a reference outside a table, or to a column the table doesn't have, is an error.
+
 Non-contiguous ranges (`"A1:A3,C1"`, or a defined name for one) are not supported by
 `setFormula`, nor are rows or columns given as a vector or step range (`[1, 3]`,
 `1:2:9`): each gives an error. Set the formula in each cell or contiguous range separately.
@@ -1007,6 +1012,7 @@ _formula_line_ends(f::AbstractString) = occursin('\r', f) ? replace(f, "\r\n" =>
 function setFormula(ws::Worksheet, rng::CellRange; val::AbstractString, raw::Bool=false, spill::Union{Nothing,Bool}=nothing, value=nothing)
     _require_writable(get_xlsxfile(ws), "set formula")
     values = _formula_values(rng, value)   # checked before anything changes
+    raw || (val = _store_structured_refs(ws, rng, val))
     f = _set_range_formula!(ws, rng, val, raw, spill)
     isnothing(values) || foreach((c, v) -> _cache_formula_value!(ws, c, v), rng, values)
     return f
@@ -1014,6 +1020,7 @@ end
 function setFormula(ws::Worksheet, cellref::CellRef; val::AbstractString, raw::Bool=false, spill::Union{Nothing,Bool}=nothing, value=nothing)
     _require_writable(get_xlsxfile(ws), "set formula")
     v = _formula_value(value)
+    raw || (val = _store_structured_refs(ws, CellRange(cellref, cellref), val))
     f = _set_cell_formula!(ws, cellref, val, raw, spill)
     _cache_formula_value!(ws, cellref, v)
     return f
@@ -1026,7 +1033,9 @@ function _set_range_formula!(ws::Worksheet, rng::CellRange, val::AbstractString,
 
     is_sheetcell = occursin(RGX_FORMULA_SHEET_CELL, val)
 
-    if is_array || is_sheetcell || occursin("#", val) # Don't use ReferencedFormulas for sheetcell formulas or dynamic array functions. Set each cell individually.
+    # Don't use ReferencedFormulas for sheetcell formulas, dynamic array functions or structured references
+    # (Excel won't open a file with one in a shared formula). Set each cell individually.
+    if is_array || is_sheetcell || occursin('#', val) || occursin('[', val)
         start = rng.start
         first = true
         f1 = ""

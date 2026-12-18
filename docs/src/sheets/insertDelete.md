@@ -84,7 +84,7 @@ inserted at its first row or column move it instead, and ones inserted just afte
 it leave it as it is, as in Excel.
 
 Columns inserted inside a table become table columns, named `Column1`,
-`Column2`, ... in its header row; rename them by writing new headers. Deleting a
+`Column2`, ... in its header row; rename them with [`XLSX.renamecolumn!`](@ref). Deleting a
 table column deletes its references: `=SUM(Sales[Amount])` becomes `=SUM(#REF!)`
 in every formula, defined name, conditional format, data validation and chart.
 A table all of whose rows or columns are deleted is deleted, and references to it

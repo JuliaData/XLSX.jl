@@ -110,6 +110,7 @@ testgroup("Cells", [
 testgroup("Tables", [
     "readtable/writetable"    => "tables/tables.jl",
     "Excel tables"            => "tables/excel-tables.jl",
+    "table columns"           => "tables/table-columns.jl",
 ])
 testgroup("Sheets", [
     "add/copy/move sheets"    => "sheets/add-copy-move.jl",

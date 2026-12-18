@@ -94,7 +94,7 @@ export
     getMergedCells, isMergedCell, getMergedBaseCell, mergeCells, removeMergedCells,
     freezePanes, splitFreeze, splitPanes, removePanes, setSheetView,
     # Excel Tables
-    addtable!, deletetable!, settotals!, gettotals, removetotals!, appendtable!, gettablerange
+    addtable!, deletetable!, settotals!, gettotals, removetotals!, appendtable!, renamecolumn!, gettablerange
 
 @static if VERSION >= v"1.11"
     eval(Meta.parse("""
@@ -193,6 +193,7 @@ include("rowcolformats.jl")
 include("shiftobjects.jl")
 include("shifttables.jl")
 include("shiftpivots.jl")
+include("tablecolumns.jl")
 include("fileArray.jl")
 
 # Charts depends on the core and must load after it; the core never refers to Charts.
