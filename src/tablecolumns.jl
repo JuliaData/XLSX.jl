@@ -50,15 +50,21 @@ function _renamecolumn!(t::Table, (old, new)::Pair)
     _require_writable(get_xlsxfile(t.sheet), "rename a table column")
     _require_column_spec(old)
     new isa AbstractString || throw(XLSXError("A table column's new name must be a string, not `$(repr(new))`."))
-    isempty(new) && throw(XLSXError("A table column's name cannot be empty."))
-    length(new) > 255 && throw(XLSXError("A table column's name can have at most 255 characters. This has $(length(new))."))
     i = _table_column_index(t, old)
-    any(j -> j != i && _column_key(t.columns[j]) == _column_key(new), eachindex(t.columns)) &&
-        throw(XLSXError("Table `$(t.name)` already has a column `$new`."))
+    _check_column_name(t, new, i)
     names = copy(t.columns)
     names[i] = String(new)
     _set_column_names!(t, names)
     return table(t.sheet, t.name)
+end
+
+# Whether `new` can be the name of a column of `t`: its column `i`, or a new one.
+function _check_column_name(t::Table, new::AbstractString, i::Integer=0)
+    isempty(new) && throw(XLSXError("A table column's name cannot be empty."))
+    length(new) > 255 && throw(XLSXError("A table column's name can have at most 255 characters. This has $(length(new))."))
+    any(j -> j != i && _column_key(t.columns[j]) == _column_key(new), eachindex(t.columns)) &&
+        throw(XLSXError("Table `$(t.name)` already has a column `$new`."))
+    return nothing
 end
 
 # Give table `t`'s columns the names `names`, in its part, its header cells and every
@@ -278,9 +284,7 @@ function _setcalculatedcolumn!(t::Table, column, formula)
         _set_calculated_formula!(t, i, nothing)
         return t
     end
-    isempty(strip(chopprefix(strip(formula), "="))) &&
-        throw(XLSXError("A calculated column's formula cannot be empty. Use `nothing` to remove it."))
-
+    _check_calculated_formula(t, formula)
     top, bottom = _table_data_rows(t)
     col = _col_start(t) + i - 1
     first_cell = CellRef(top, col)
@@ -316,6 +320,14 @@ end
 
 _require_column_spec(column) = column isa Union{AbstractString,Integer} && !(column isa Bool) ||
     throw(XLSXError("A table column is given by its name or position, not `$(repr(column))`."))
+
+# Refuse a formula that is empty, or that refers to columns table `t` doesn't have.
+function _check_calculated_formula(t::Table, formula::AbstractString)
+    isempty(strip(chopprefix(strip(formula), "="))) &&
+        throw(XLSXError("A calculated column's formula cannot be empty. Use `nothing` for none."))
+    _store_structured_refs(t.sheet, t.ref, formula)
+    return nothing
+end
 
 # For each column of `t`, its calculated formula, without the `=`, and whether it is an
 # array formula; or `nothing`.
@@ -366,4 +378,240 @@ end
 function _fill_calculated!(ws::Worksheet, ref::CellRef, (formula, array)::Tuple{String,Bool}, top::Integer)
     _set_cell_formula!(ws, ref, "=" * shift_excel_references(formula, (row_number(ref) - top, 0)), true, array)
     return nothing
+end
+
+# --- resizing a table, and adding a column
+
+"""
+    resizetable!(t::Table, ref) -> Table
+    resizetable!(sheet::Worksheet, name, ref) -> Table
+
+Change the cells an Excel Table covers to `ref` (`"A1:E20"`), as Excel's *Table Design →
+Resize Table* does. The table is given directly as `t`, or on `sheet` by its `name` or `id`.
+
+The header row must stay in the same row, and `ref` must overlap the table and have at
+least one data row. It may not overlap merged cells, the sheet's AutoFilter or another table.
+
+- Cells taken in keep their contents. Those in the header row name the new columns, made
+  text if need be. An empty one is named `Column1`, `Column2`, ..., and one with the name of
+  another column has a number added (`Amount2`).
+- Empty cells of calculated columns in new rows are filled with the column's formula.
+- Cells left out keep their contents too, but are no longer part of the table. References
+  to a column left out (`Sales[Amount]`) become `#REF!`, and any filter on it is removed.
+
+If the table has a totals row, it stays the last row of the table. When the table grows,
+`ref` includes it. When `ref` ends above it, the last row of `ref` is the last data row,
+and the totals row goes just below. The cells it moves over must be empty: unlike Excel,
+this doesn't move other cells out of its way.
+
+An error leaves the table as it was. Returns the table as it now is.
+
+# Examples
+```julia
+julia> t = XLSX.resizetable!(XLSX.table(sheet, "Sales"), "A1:E20");
+```
+
+To add rows or a column along with their data, see [`appendtable!`](@ref) and
+[`addtablecolumn!`](@ref).
+"""
+resizetable!(t::Table, ref::Union{AbstractString,CellRange}) = _resizetable!(table(t.sheet, t.name), _as_table_range(ref))
+resizetable!(sheet::Worksheet, name::Union{AbstractString,Integer}, ref::Union{AbstractString,CellRange}) =
+    _resizetable!(table(sheet, name), _as_table_range(ref))
+
+_as_table_range(ref::CellRange) = ref
+function _as_table_range(ref::AbstractString)
+    is_valid_cellrange(ref) || throw(XLSXError("`$ref` is not a range of cells, such as `A1:E20`."))
+    return CellRange(ref)
+end
+
+function _resizetable!(t::Table, ref::CellRange; name::Union{Nothing,String}=nothing)
+    ws = t.sheet
+    _require_writable(get_xlsxfile(ws), "resize a table")
+    _sync_table_headers!(ws)   # a column may have been renamed, by writing its header
+    t = table(ws, t.name)
+
+    top, bottom = row_number(ref.start), row_number(ref.stop)
+    left, right = column_number(ref.start), column_number(ref.stop)
+    old_left, old_right, old_bottom = _col_start(t), column_number(t.ref.stop), row_number(t.ref.stop)
+    top == row_number(t.ref.start) || throw(XLSXError(
+        "Cannot resize table `$(t.name)` (`$(t.ref)`) to `$ref`: its first row must stay row $(row_number(t.ref.start))."))
+    left <= old_right && old_left <= right || throw(XLSXError(
+        "Cannot resize table `$(t.name)` (`$(t.ref)`) to `$ref`: the two must overlap."))
+    bottom >= _first_data_row(t) || throw(XLSXError(
+        "Cannot resize table `$(t.name)` to `$ref`: a table must have at least one data row."))
+    # As in Excel: a range that ends above the totals row ends with the last data row
+    t.has_totals_row && bottom < old_bottom && (bottom += 1)
+    ref = CellRange(ref.start, CellRef(bottom, right))
+    ref == t.ref && return t
+    _check_table_overlap(ws, ref, t.name; resized=true)
+
+    # The cells the totals row moves over, or takes in, must be empty
+    moved = t.has_totals_row && bottom != old_bottom
+    if t.has_totals_row
+        for r in (bottom > old_bottom ? (old_bottom + 1:bottom) : (bottom:bottom)), c in left:right
+            bottom == old_bottom && old_left <= c <= old_right && continue
+            cell = CellRef(r, c)
+            _is_blank_cell(ws, cell) || throw(XLSXError(
+                "Cannot resize table `$(t.name)` to `$ref`: its totals row would take the place of cell $cell, which isn't empty. " *
+                "Clear it, or remove the totals row with `removetotals!` first."))
+        end
+    end
+    totals = moved ? parse_totals_settings(ws, t) : Pair[]
+
+    _apply_resize!(t, ref, totals, moved, name)
+    return table(ws, t.name)
+end
+
+_is_blank_cell(ws::Worksheet, ref::CellRef) = (c = getcell(ws, ref); c isa EmptyCell || (!c.formula && (v = getdata(ws, ref); ismissing(v) || v == "")))
+
+# Resize `t` to `ref`, all checks done. `totals` are the settings of a totals row that
+# has `moved`, and `name` the name of a column added, or `nothing` to take it from its header.
+function _apply_resize!(t::Table, ref::CellRange, totals, moved::Bool, name::Union{Nothing,String})
+    ws = t.sheet
+    xf = get_xlsxfile(ws)
+    left, right = column_number(ref.start), column_number(ref.stop)
+    old_left, old_right, old_bottom = _col_start(t), column_number(t.ref.stop), row_number(t.ref.stop)
+    old_last_data = _last_data_row(t)
+    moved && for c in old_left:old_right
+        ws[CellRef(old_bottom, c)] = missing
+    end
+
+    # The columns, by where they are on the sheet
+    names = Dict(c => t.columns[c-old_left+1] for c in max(left, old_left):min(right, old_right))
+    taken = Set(_column_key(n) for n in values(names))
+    for c in left:right
+        haskey(names, c) && continue
+        names[c] = _new_column_name(isnothing(name) ? _header_name(t, CellRef(row_number(ref.start), c)) : name, taken)
+        push!(taken, _column_key(names[c]))
+    end
+
+    root = xml_root_element(get_xml_data(xf, _table_part_path(ws, t.name)))
+    cols = first_element_with_tag(root, "tableColumns")
+    old = elements_with_tag(cols, "tableColumn")
+    next_id = maximum(parse(Int, c["id"]) for c in old)
+    tag = XML.tag(first(old))
+    nodes = map(left:right) do c
+        old_left <= c <= old_right && return old[c-old_left+1]
+        return _xml_element(tag, ["id" => string(next_id += 1), "name" => names[c]])
+    end
+    kids = XML.children(cols)
+    empty!(kids)
+    append!(kids, nodes)
+    cols["count"] = string(length(nodes))
+
+    root["ref"] = string(ref)
+    _shift_filter_columns!(root, i -> left <= old_left + i <= right ? old_left + i - left : nothing)
+    af = first_element_with_tag(root, "autoFilter")
+    isnothing(af) || (af["ref"] = string(CellRange(ref.start, CellRef(row_number(ref.stop) - t.has_totals_row, right))))
+    ws.tables_cache = nothing
+
+    if t.has_header_row
+        for c in left:right
+            cell = CellRef(row_number(ref.start), c)
+            old_left <= c <= old_right || _is_header_text(ws, cell, names[c]) || (ws[cell] = names[c])
+        end
+    end
+
+    gone = Set(uppercase(t.columns[c-old_left+1]) for c in old_left:old_right if !(left <= c <= right))
+    dead = Dict{String,Union{Nothing,Set{String}}}()
+    isempty(gone) || (dead[uppercase(t.name)] = gone)
+    _kill_structured_refs!(xf, dead)
+
+    if moved
+        kept = Set(values(names))
+        for (col, setting) in totals
+            col in kept || continue
+            setting isa Tuple && (setting = (setting[1], _kill_structured_refs(setting[2], dead)))
+            settotals!(ws, t.name, col => setting)
+        end
+    end
+
+    t = table(ws, t.name)
+    for (i, c) in enumerate(_calculated_columns(t)), r in old_last_data+1:_last_data_row(t)
+        isnothing(c) && continue
+        cell = CellRef(r, left + i - 1)
+        _is_blank_cell(ws, cell) && _fill_calculated!(ws, cell, c, _first_data_row(t))
+    end
+    return nothing
+end
+
+# What the header cell `ref` of a new column says, or "".
+function _header_name(t::Table, ref::CellRef)::String
+    t.has_header_row || return ""
+    v = getdata(t.sheet, ref)
+    return ismissing(v) ? "" : first(string(v), 255)
+end
+
+# `name` for a new column, changed as Excel does if it is empty or among those `taken`.
+function _new_column_name(name::String, taken::Set{String})::String
+    isempty(name) || _column_key(name) in taken || return name
+    base, k = isempty(name) ? ("Column", 1) : (name, 2)
+    while _column_key("$base$k") in taken
+        k += 1
+    end
+    return "$base$k"
+end
+
+"""
+    addtablecolumn!(t::Table, column; [values], [formula]) -> Table
+    addtablecolumn!(sheet::Worksheet, name, column; [values], [formula]) -> Table
+
+Add a column named `column` at the right of an Excel Table, given directly as `t`, or on
+`sheet` by its `name` or `id`.
+
+Give `values`, a vector with one value for each data row, or `formula`, to make it a
+calculated column (see [`setcalculatedcolumn!`](@ref)). With neither, the new cells are empty.
+
+The cells just right of the table, from its first row to its last, must be empty, and no
+other column may have the name (ignoring case). To put a column inside a table, use
+[`insertColumns`](@ref), which moves the rest of the sheet too, and then
+[`renamecolumn!`](@ref). An error leaves the table as it was.
+
+Returns the table as it now is.
+
+# Examples
+```julia
+julia> t = XLSX.addtablecolumn!(t, "Margin"; formula="=[@Revenue]-[@Cost]");
+
+julia> t = XLSX.addtablecolumn!(t, "Checked"; values=[true, false, true]);
+```
+
+See also [`resizetable!`](@ref), [`settotals!`](@ref).
+"""
+addtablecolumn!(t::Table, column::AbstractString; kw...) = _addtablecolumn!(table(t.sheet, t.name), String(column); kw...)
+addtablecolumn!(sheet::Worksheet, name::Union{AbstractString,Integer}, column::AbstractString; kw...) =
+    _addtablecolumn!(table(sheet, name), String(column); kw...)
+
+function _addtablecolumn!(t::Table, column::String; values=nothing, formula::Union{Nothing,AbstractString}=nothing)
+    ws = t.sheet
+    _require_writable(get_xlsxfile(ws), "add a table column")
+    _sync_table_headers!(ws)
+    t = table(ws, t.name)
+    isnothing(values) || isnothing(formula) ||
+        throw(XLSXError("Give a new table column `values` or a `formula`, not both."))
+    _check_column_name(t, column)
+    top, bottom = _table_data_rows(t)
+    if !isnothing(values)
+        values isa Union{AbstractVector,Tuple} ||
+            throw(XLSXError("A new table column's `values` must be a vector, not `$(typeof(values))`."))
+        values = map(_as_cell_value, collect(Any, values))
+        length(values) == bottom - top + 1 ||
+            throw(XLSXError("Table `$(t.name)` has $(bottom - top + 1) data rows, but `values` has $(length(values))."))
+    end
+    isnothing(formula) || _check_calculated_formula(t, formula)
+
+    col = column_number(t.ref.stop) + 1
+    col > EXCEL_MAX_COLS && throw(XLSXError("Cannot add a column to table `$(t.name)`: it already reaches the last column of the sheet."))
+    for r in row_number(t.ref.start):row_number(t.ref.stop)
+        _is_blank_cell(ws, CellRef(r, col)) || throw(XLSXError(
+            "Cannot add a column to table `$(t.name)`: cell $(CellRef(r, col)) is not empty. Clear it, use `resizetable!` to take in the cells there, or `insertColumns` to make room."))
+    end
+
+    t = _resizetable!(t, CellRange(t.ref.start, CellRef(row_number(t.ref.stop), col)); name=column)
+    if !isnothing(values)
+        for (r, v) in zip(top:bottom, values)
+            ws[CellRef(r, col)] = v
+        end
+    end
+    return isnothing(formula) ? t : _setcalculatedcolumn!(t, length(t.columns), formula)
 end

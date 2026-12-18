@@ -579,6 +579,38 @@ value replaces the formula in that row.
 
 ![An Excel Table extended by appended rows](../images/tableAppend.png)
 
+### Adding a column
+
+[`XLSX.addtablecolumn!`](@ref) adds a column at the right of a Table, with values, a formula
+for a [calculated column](#Calculated-columns), or neither:
+
+```julia
+julia> XLSX.addtablecolumn!(s, "Sales", "share"; formula="=[@revenue]/SUM([revenue])");
+
+julia> XLSX.addtablecolumn!(s, "Sales", "note"; values=["new", "", "", "", ""]);
+```
+
+There must be one value for each data row, and the cells right of the Table must be empty.
+To put a column inside a Table, insert a sheet column there with
+[`XLSX.insertColumns`](@ref), then rename it.
+
+### Resizing a Table
+
+[`XLSX.resizetable!`](@ref) changes the cells a Table covers, as *Table Design → Resize
+Table* does in Excel:
+
+```julia
+julia> XLSX.resizetable!(s, "Sales", "A1:D12");
+```
+
+The header row must stay in its row, and at least one data row must be left. Cells taken in
+keep their contents, and those in the header row name the new columns. Cells left out keep
+theirs too, but a reference to a column left out (`Sales[margin]`) becomes `#REF!`.
+
+A totals row moves to stay last, if the cells it moves over are empty. Where Excel would
+move other cells out of its way, XLSX.jl gives an error. If the new range ends above
+the totals row, its last row is the last data row, and the totals row goes just below.
+
 ### Renaming a column
 
 [`XLSX.renamecolumn!`](@ref) renames a column, by its name or position:
@@ -660,8 +692,6 @@ preserved as they are, rather than being interpreted:
 
 - **Evaluating structured references.** Formulas that use them (`=[@Qty]*[@Price]`) can be
   written, and follow columns as they are renamed or deleted, but are not calculated.
-- **Resizing and restructuring.** Beyond [`XLSX.appendtable!`](@ref), a Table's range
-  cannot be shrunk, and columns cannot be added or removed.
 - **Custom Table styles.** Built-in style names can be applied, and a workbook's
   existing custom styles are preserved, but new custom Table styles cannot be defined.
 - **Slicers and pivot tables.** Not supported.

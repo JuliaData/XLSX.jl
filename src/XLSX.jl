@@ -95,7 +95,7 @@ export
     freezePanes, splitFreeze, splitPanes, removePanes, setSheetView,
     # Excel Tables
     addtable!, deletetable!, settotals!, gettotals, removetotals!, appendtable!, renamecolumn!, gettablerange,
-    setcalculatedcolumn!, getcalculatedcolumn
+    setcalculatedcolumn!, getcalculatedcolumn, resizetable!, addtablecolumn!
 
 @static if VERSION >= v"1.11"
     eval(Meta.parse("""

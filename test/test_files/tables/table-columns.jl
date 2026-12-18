@@ -297,6 +297,155 @@
         end
     end
 
+    # What Excel's Resize Table gives for tablecolumns_excel.xlsx (see above)
+    @testset "resizetable!" begin
+        excel() = XLSX.openxlsx(joinpath(data_directory, "tablecolumns_excel.xlsx"); mode="rw")
+        rng(s) = string(XLSX.table(s, "Sales").ref)
+        formulas(s, r) = [XLSX.getFormula(s, r, c) for c in 5:8]
+        filled(r) = ["=Sales[[#This Row],[Qty]]*Sales[[#This Row],[A'#b'[c']''d]]", "=C$r*2", "=N(G$(r-1))+C$r", "=C$r/\$C\$4+L\$1"]
+        subtotal = "=SUBTOTAL(109,Sales[Total])"
+
+        @testset "rows" begin
+            xf = excel()                                # the totals row moves down
+            @test XLSX.resizetable!(xf["Data"], "Sales", "B3:J9") isa XLSX.Table
+            s = reread(xf)["Data"]
+            @test rng(s) == "B3:J9" && formulas(s, 7) == filled(7) && formulas(s, 8) == filled(8)
+            @test s["B9"] == "Total" && XLSX.getFormula(s, "E9") == subtotal && ismissing(s["B7"])
+            @test occursin("<autoFilter ref=\"B3:J8\"", part(xf))
+            SAVE_FILES && save_outfile(xf)
+
+            for ref in ("B3:J7", "B3:J6")               # as it is, with or without its totals row
+                xf = excel()
+                before = part(xf)
+                XLSX.resizetable!(xf["Data"], "Sales", ref)
+                @test part(xf) == before
+            end
+
+            # Smaller: ending above the totals row, which goes just below
+            xf = excel()
+            s = xf["Data"]
+            @test_throws XLSX.XLSXError XLSX.resizetable!(s, "Sales", "B3:J5")     # row 6 has data
+            @test rng(s) == "B3:J7" && s["B7"] == "Total"
+            s["B6:J6"] = fill(missing, 1, 9)
+            XLSX.resizetable!(s, "Sales", "B3:J5")
+            s = reread(xf)["Data"]
+            @test rng(s) == "B3:J6" && s["B6"] == "Total" && XLSX.getFormula(s, "E6") == subtotal
+            @test ismissing(s["B7"]) && XLSX.getFormula(s, "E7") === nothing
+            SAVE_FILES && save_outfile(xf)
+
+            # Without a totals row, what is there is taken in, and what isn't in a calculated column filled
+            xf = excel()
+            s = xf["Data"]
+            XLSX.removetotals!(s, "Sales")
+            s["E7"], s["F8"], s["B8"] = 7, "txt", "X"
+            t = XLSX.resizetable!(XLSX.table(s, "Sales"), XLSX.CellRange("B3:J9"))
+            @test s["E7"] == 7 && s["F8"] == "txt" && s["B8"] == "X"
+            @test formulas(s, 7) == [nothing; filled(7)[2:4]] && formulas(s, 9) == filled(9)
+            t = XLSX.resizetable!(t, "B3:J4")           # cells left out stay
+            @test string(t.ref) == "B3:J4" && s["B8"] == "X" && formulas(s, 9) == filled(9)
+            SAVE_FILES && save_outfile(xf)
+        end
+
+        @testset "columns" begin
+            # Left out
+            xf = excel()
+            s = xf["Data"]
+            XLSX.setFormula(s, "N2", "=SUM(Sales[Special])")
+            XLSX.setFormula(s, "N3", "=SUM(Sales[[Rel]:[Special]])")
+            XLSX.resizetable!(s, "Sales", "B3:H7")
+            s = reread(xf)["Data"]
+            @test rng(s) == "B3:H7" && cols(s) == ["Region", "Qty", "A#b[c]'d", "Total", "Rel", "Above", "Abs"]
+            @test XLSX.getFormula(s, "N2") == XLSX.getFormula(s, "N3") == "=SUM(#REF!)"
+            @test XLSX.getFormula(s, "J4") == "=SUM(Sales[Qty])" && XLSX.getFormula(s, "J7") == "=SUBTOTAL(109,#REF!)"
+            SAVE_FILES && save_outfile(xf)
+
+            xf = excel()
+            s = xf["Data"]
+            XLSX.resizetable!(s, "Sales", "D3:J7")       # from the left
+            @test XLSX.getFormula(s, "E4") == "=#REF!*Sales[[#This Row],[A'#b'[c']''d]]"
+            @test XLSX.getcalculatedcolumn(s, "Sales", "Join") == "=_xlfn.TEXTJOIN(\"-\",TRUE,#REF!)"
+            @test cols(s)[1:2] == ["A#b[c]'d", "Total"]
+            SAVE_FILES && save_outfile(xf)
+
+            # Taken in: named by their headers, made text and unlike the others
+            for (k3, name) in (("Note", "Note"), (missing, "Column1"), ("qty", "qty2"), (2024, "2024"))
+                xf = excel()
+                s = xf["Data"]
+                s["K3"] = k3
+                s["K5"] = "keep"
+                XLSX.resizetable!(s, "Sales", "B3:K7")
+                s = reread(xf)["Data"]
+                @test last(cols(s)) == s["K3"] == name && s["K5"] == "keep" && length(cols(s)) == 10
+                @test occursin(r"<tableColumn id=\"10\"", part(xf))
+                SAVE_FILES && save_outfile(xf)
+            end
+            xf = excel()
+            s = xf["Data"]
+            XLSX.resizetable!(s, "Sales", "A3:L9")       # both sides and down at once
+            @test cols(s)[[1, 2, 11, 12]] == ["Column1", "Region", "Column2", "Column3"]
+            @test formulas(s, 8) == filled(8) && s["B9"] == "Total"
+            SAVE_FILES && save_outfile(xf)
+        end
+
+        @testset "filters" begin
+            for (ref, ids) in (("C3:J7", ["1", "3"]), ("B3:D7", ["0", "2"]), ("A3:J8", ["1", "3", "5"]))
+                xf = excel()
+                s = xf["Data"]
+                root = XLSX.xml_root_element(XLSX.get_xml_data(xf, "xl/tables/table1.xml"))
+                i = findfirst(c -> XLSX.localname(c) == "autoFilter", XLSX.XML.children(root))
+                fc(id) = XLSX.XML.Element("filterColumn", XLSX.XML.Element("filters", XLSX.XML.Element("filter"; val="1")); colId=id)
+                root[i] = XLSX.XML.Element("autoFilter", fc("0"), fc("2"), fc("4"); ref="B3:J6")
+                XLSX.resizetable!(s, "Sales", ref)
+                @test [m[1] for m in eachmatch(r"colId=\"(\d+)\"", part(xf))] == ids
+                SAVE_FILES && save_outfile(xf)
+            end
+        end
+
+        @testset "refused" begin
+            xf = excel()
+            s = xf["Data"]
+            s["L3:M4"] = Any["A" "B"; 1 2]
+            XLSX.addtable!(s, "L3:M4"; name="Other")
+            s["D11"] = "below"
+            XLSX.mergeCells(s, "B10:C10")
+            s["K7"] = "x"
+            before = save(xf)
+            for ref in ("B3:J3", "B4:J7", "B2:J7", "N3:P7", "B3:L7", "B3:J11", "B3:K7", "B3", "nonsense")
+                @test_throws XLSX.XLSXError XLSX.resizetable!(s, "Sales", ref)
+            end
+            @test part(xf) == XLSX.ZipArchives.zip_readentry(XLSX.ZipArchives.ZipReader(before), "xl/tables/table1.xml", String)
+            @test part(xf, "xl/worksheets/sheet1.xml") ==
+                  XLSX.ZipArchives.zip_readentry(XLSX.ZipArchives.ZipReader(before), "xl/worksheets/sheet1.xml", String)
+            @test_throws XLSX.XLSXError XLSX.resizetable!(XLSX.openxlsx(IOBuffer(before))["Data"], "Sales", "B3:J8")
+        end
+    end
+
+    @testset "addtablecolumn!" begin
+        xf, s = sales()
+        XLSX.settotals!(s, "Sales", "Qty" => :sum)
+        t = XLSX.addtablecolumn!(XLSX.table(s, "Sales"), "Margin %"; formula="=[@Qty]/[@Price]")
+        @test t isa XLSX.Table && string(t.ref) == "A1:E5"
+        XLSX.addtablecolumn!(s, "Sales", "Checked"; values=Any[true, missing, Date(2026, 1, 2)])
+        XLSX.addtablecolumn!(s, 1, "2026")
+        XLSX.settotals!(s, "Sales", "Margin %" => :average)
+        r = reread(xf)["Data"]
+        @test cols(r) == ["Region", "Qty", "Price", "Total", "Margin %", "Checked", "2026"] == vec(r["A1:G1"])
+        @test XLSX.getFormula(r, "E4") == "=Sales[[#This Row],[Qty]]/Sales[[#This Row],[Price]]" == XLSX.getcalculatedcolumn(r, "Sales", "Margin %")
+        @test isequal(vec(r["F2:F4"]), [true, missing, Date(2026, 1, 2)]) && all(ismissing, r["G2:G5"])
+        @test XLSX.getFormula(r, "E5") == "=SUBTOTAL(101,Sales[Margin %])" && XLSX.getFormula(r, "B5") == "=SUBTOTAL(109,Sales[Qty])"
+        SAVE_FILES && save_outfile(xf)
+
+        s["H3"] = 1
+        before = (part(xf), part(xf, "xl/worksheets/sheet1.xml"))
+        @test_throws XLSX.XLSXError XLSX.addtablecolumn!(s, "Sales", "X")                # H3 isn't empty
+        s["H3"] = missing
+        for (name, kw) in [("qty", (;)), ("", (;)), ("a"^256, (;)), ("X", (; values=[1, 2])), ("X", (; values=5)),
+                           ("X", (; values=[1, 2, 3], formula="=1")), ("X", (; formula="=[@Nope]")), ("X", (; formula="="))]
+            @test_throws XLSX.XLSXError XLSX.addtablecolumn!(s, "Sales", name; kw...)
+        end
+        @test part(xf) == before[1] && length(cols(s)) == 7 && ismissing(s["H1"])
+    end
+
     @testset "a file not edited keeps its tables" begin
         for f in sort(readdir(data_directory))
             endswith(f, ".xlsx") || continue

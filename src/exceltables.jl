@@ -634,12 +634,14 @@ end
 
 # Excel drops ("repairs") a table that overlaps a merged range or another table,
 # so refuse to create one. Nor may a table overlap the sheet's AutoFilter.
-function _check_table_overlap(sheet::Worksheet, ref::CellRange, name::AbstractString)
+# With `resized`, the table called `name` is itself being resized to `ref`.
+function _check_table_overlap(sheet::Worksheet, ref::CellRange, name::AbstractString; resized::Bool=false)
     for m in something(getMergedCells(sheet), CellRange[])
         intersects(ref, m) &&
             throw(XLSXError("Table `$name` (`$ref`) would overlap merged range `$m`, which Excel does not allow. Unmerge the range or place the table elsewhere."))
     end
     for t in tables(sheet)
+        resized && t.name == name && continue
         intersects(ref, t.ref) &&
             throw(XLSXError("Table `$name` (`$ref`) would overlap table `$(t.name)` (`$(t.ref)`), which Excel does not allow."))
     end
