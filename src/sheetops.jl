@@ -333,6 +333,7 @@ function _copy_sheet_names_and_formulas!(wb::Workbook, ws::Worksheet, new_ws::Wo
         f isa ExplicitFormula && (f.formula = replace(f.formula, repoint))
         wb.formulas[SheetCellRef(new_ws.name, k.cellref)] = f
     end
+    _forget_result_ranges!(wb)
     new_ws.next_formula_id = ws.next_formula_id   # the copied shared formulas keep their ids
     return nothing
 end

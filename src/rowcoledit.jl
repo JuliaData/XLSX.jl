@@ -165,6 +165,7 @@ function _edit!(ws::Worksheet, e::RowColEdit)
     _delete_drawings_gone!(xf, _sheet_path(ws), e)
     _shift_drawing!(xf, _sheet_path(ws), e)
     _expand_shared_formulas!(wb, e)
+    _empty_deleted_results!(ws, e)
     _shift_cells!(ws, e)
     _shift_cell_formulas!(wb, e)
     _shift_sheet_xml!(ws, e)
@@ -311,6 +312,7 @@ function _shift_cell_formulas!(wb::Workbook, e::RowColEdit)
         moved[SheetCellRef(k.sheet, c)] = f
     end
     merge!(wb.formulas, moved)
+    _forget_result_ranges!(wb)
     return nothing
 end
 

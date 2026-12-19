@@ -154,6 +154,80 @@ still recalculates every formula when it opens the file, so a wrong value is sho
 only until then, and only by other programs. A workbook set to manual calculation
 keeps that setting, and Excel then recalculates only when asked (F9).
 
+### Values that go out of date
+
+!!! warning "After an edit, formula values can be wrong until Excel recalculates"
+    XLSX.jl never recalculates. Changing a cell, whether it holds a value or a formula,
+    leaves **every formula that depends on it, directly or through other formulas, on any
+    sheet**, with the value it had before. Nothing marks these values as out of date.
+
+    Here `C1` depends on `B1`, which depends on `A1`:
+
+    ```jldoctest chain; setup = :(import XLSX)
+    julia> s = XLSX.newxlsx()[1];
+
+    julia> s["A1"] = 10;
+
+    julia> XLSX.setFormula(s, "B1", "=A1*2"; value=20);
+
+    julia> XLSX.setFormula(s, "C1", "=B1+1"; value=21);
+
+    julia> s["A1"] = 50;             # B1 should now be 100, and C1 101
+
+    julia> s["B1"], s["C1"]         # both are out of date
+    (20, 21)
+
+    julia> XLSX.setFormula(s, "B1", "=A1*3");
+
+    julia> s["B1"], s["C1"]         # B1 has no value yet, and C1 is still out of date
+    (missing, 21)
+    ```
+
+    [`clearFormulaValues`](@ref) is only a partial remedy. It replaces values that may be
+    wrong with `missing`; it can't supply the right ones. It clears only the formulas in the
+    cells it is given, and doesn't follow the chain: clearing `B1` would leave `C1` at 21.
+    Only `clearFormulaValues(xf)`, for the whole workbook, is sure to leave no value that is
+    out of date, and it removes those that were still right too.
+
+    For correct values, open the file in Excel, let it recalculate, and save it.
+
+Excel recalculates when it opens the file, but XLSX.jl and most other programs that read the
+file without calculating it see the old values. LibreOffice may recalculate only some of
+the formulas. [`clearFormulaValues`](@ref) keeps the formulas and formats, and returns the
+number of formulas cleared:
+
+```jldoctest cached
+julia> XLSX.clearFormulaValues(s, "B1")   # or a range, a sheet, or a whole file
+1
+
+julia> s["B1"]
+missing
+
+julia> XLSX.getFormula(s, "B1")
+"=SUM(A1:A3)"
+```
+
+Some things to know first:
+
+- XLSX.jl can't bring the values back, even those that were right. Open the file in Excel
+  or LibreOffice and save it to calculate them again.
+- A workbook set to manual calculation shows the cleared cells empty in Excel until it is
+  recalculated (F9).
+- [`readtable`](@ref) and similar functions see the cells as `missing`. A row left with
+  nothing else in it counts as empty, so may end the table.
+- Charts keep their own copies of the cells' values, and pivot tables theirs. Excel
+  updates a chart when it opens the file, and a pivot table when you refresh it.
+
+### Formulas with several results
+
+A spilling formula such as `=SORT(A1:A5)`, an array formula entered over several cells,
+and a What-If data table each fill more cells than the one holding the formula.
+
+- Writing over the formula's own cell, or replacing the formula, empties the others.
+- Writing over one of the others stops a spilling formula: Excel shows `#SPILL!` until
+  there is room. For an array formula or a data table it is an error, as in Excel.
+- [`clearFormulaValues`](@ref) clears all the results if any of them is in the range given.
+
 ## Referenced formulas
 
 If a contiguous range is specfied, [`setFormula`](@ref) will usually create a 

@@ -26,6 +26,7 @@ function setdata!(ws::Worksheet, cell::Cell)
     _require_writable(ws, "write to a cell")
     ws.cache === nothing && throw(XLSXError("Can't write data to a Worksheet with empty cache."))
     cache = ws.cache
+    _free_result_cell!(ws, cell.ref, cell.formula || cell.datatype != CT_EMPTY)
 
     r = row_number(cell)
     c = column_number(cell)
@@ -133,6 +134,7 @@ end
 _setindex_value!(ws::Worksheet, v, r, c) = setdata!(ws, r, c, v)
 
 function setdata!(ws::Worksheet, ref::CellRef, val::CellFormula)
+    _free_result_cell!(ws, ref, true)   # before this formula takes the place of one there
     c = getcell(ws, ref)
     if !(c isa EmptyCell) && c.formula && get_formula_from_cache(ws, ref) isa ReferencedFormula
         rereference_formulae(ws, c)
@@ -392,7 +394,8 @@ end
 function setdata!(sheet::Worksheet, ref::CellRef, rts::RichTextString)
     isempty(rts.text) && throw(XLSXError("Cannot set a cell value to an empty RichTextString."))
     c=getcell(sheet, ref)
-    if c isa EmptyCell
+    _free_result_cell!(sheet, ref, true)
+    if c isa EmptyCell || c.formula
         sheet[ref]=""
         c=getcell(sheet, ref)
     end

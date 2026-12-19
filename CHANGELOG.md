@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- `clearFormulaValues` removes the values saved with formulas, for a workbook, a sheet or a range, once a change has put them out of date. The formulas and formats stay. It is only a partial remedy: the cells read as `missing` until Excel recalculates, and it clears only the cells given, not others that depend on them
+- **Changed:** writing to part of an array formula's results, or a data table's, is an error, as in Excel, unless it is the cell with the formula, which removes it all. Before, Excel replaced the value written when it opened the file
+- **Fix:** replacing a formula that spills, or an array formula over several cells, or writing over it, empties its other results. Before, they stayed as ordinary values, and Excel showed `#SPILL!` for a new formula there. Deleting the formula's row or column empties them too
+- **Fix:** a value written over one of a spilling formula's results is kept, and Excel shows `#SPILL!` for the formula. Before, Excel replaced the value when it opened the file
+- **Fix:** sorting refuses rows holding any result of an array formula or a spill, not just the formula itself
+- **Fix:** writing a `RichTextString` of several runs over a formula removes the formula
 - `resizetable!` changes the cells an Excel Table covers, as *Table Design → Resize Table* does, and `addtablecolumn!` adds a column at its right, with values or a formula
 - `renamecolumn!` renames a column of an Excel Table, and every reference to it in the workbook (`Sales[Amount]`)
 - `setcalculatedcolumn!` gives a column of an Excel Table a formula that fills all its rows, and the rows added later, and `getcalculatedcolumn` reads it

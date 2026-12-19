@@ -73,7 +73,7 @@ export
     gettransposedtable, readtransposedtable,
     writetable, writetable!, streamxlsx, writerow!, writerows!,
     addDefinedName, deleteDefinedName, deleteAllDefinedNames,
-    setFormula,
+    setFormula, clearFormulaValues,
     # Formats
     setFormat, setFont, setBorder, setFill, setAlignment,
     setUniformFormat, setUniformFont, setUniformBorder, setUniformFill, setUniformAlignment, setUniformStyle,
@@ -190,6 +190,7 @@ include("writetable.jl")
 include("sheetops.jl")
 include("streamwrite.jl")
 include("rowcoledit.jl")
+include("formularesults.jl")   # uses `RowColEdit`
 include("rowcolformats.jl")
 include("shiftobjects.jl")
 include("shifttables.jl")

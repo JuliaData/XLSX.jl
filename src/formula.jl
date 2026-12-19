@@ -372,6 +372,7 @@ function update_formulas_missing_sheet!(wb::Workbook, name::String)
     for ref in formulas_to_delete
         delete!(wb.formulas, ref)
     end
+    _forget_result_ranges!(wb)
 
     return nothing
 end
@@ -399,6 +400,7 @@ function update_formulas_renamed_sheet!(wb::Workbook, old_name::String, new_name
         delete!(wb.formulas, ref)
         wb.formulas[SheetCellRef(new_name, ref.cellref)] = f
     end
+    _forget_result_ranges!(wb)
 
     return nothing
 end
@@ -876,12 +878,21 @@ such as `XLSX.XL_NA`. For a range, give one value for every cell, or an array wi
 range's shape, read row by row. It isn't checked against the formula. Excel still
 recalculates on opening.
 
+!!! warning
+    Setting a formula, or changing any cell, leaves every formula that depends on it, directly
+    or through other formulas, with its old value until Excel recalculates. See
+    [Values that go out of date](@ref); [`clearFormulaValues`](@ref) helps only in part.
+
+Writing over a formula with several results (a spill, an array formula or a data table)
+empties its other cells. Writing over one of those cells stops a spilling formula, which
+Excel shows as `#SPILL!`; for an array formula or data table it is an error, as in Excel.
+
 If a cell spills but any of the cells in the spill range already contains a value, Excel will 
 show a `#SPILL` error.
 
 More details can be found in the section [Using Formulas](@ref).
 
-See also [`XLSX.getFormula`](@ref).
+See also [`XLSX.getFormula`](@ref), [`clearFormulaValues`](@ref).
 
 # Examples:
 

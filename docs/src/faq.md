@@ -57,6 +57,13 @@ XLSX.jl doesn't calculate formulas. A formula written with [`XLSX.setFormula`](@
 no value until Excel calculates it, which it does when it opens the file. A file saved by
 Excel holds the values it last calculated, and those are read normally.
 
+### A formula still shows its old value after I change a cell
+
+XLSX.jl reads the value Excel last calculated, which is out of date once a cell the formula
+uses has changed. So are the values of any formulas that use that one, and so on along the
+chain. Excel calculates them all again when it opens the file. [`clearFormulaValues`](@ref)
+can remove old values meanwhile, but not correct them: see [Values that go out of date](@ref).
+
 ### Dates read as numbers
 
 Excel stores a date as a number of days, and shows it as a date because of its number
