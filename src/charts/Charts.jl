@@ -206,5 +206,6 @@ include("chartlegend.jl")
 include("chartcascade.jl")
 include("chartstyle.jl")
 include("chartexprops.jl")
+include("wrongtype.jl")        # last: it adds methods to the functions above
 
 end # module Charts

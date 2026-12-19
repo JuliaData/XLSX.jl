@@ -81,6 +81,7 @@ getLegendEntryDeleted
 setLegendEntryDeleted
 getChartTitleText
 getChartTitleRef
+getChartTitleRange
 getChartTitleShapeProps
 getChartTitleTextProps
 getAutoTitleDeleted
@@ -99,6 +100,10 @@ setChartDispBlanksAs
 
 ```@docs
 getChartSeries
+getChartSeriesCount
+getSeriesName
+getSeriesNameRange
+setSeriesName
 getSeriesGroup
 getSeriesAxes
 getSeriesShapeProps

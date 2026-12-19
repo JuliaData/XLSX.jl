@@ -622,6 +622,8 @@ function _set_marker(c::Chart, i::Integer, point::Union{Nothing,Integer}, f)
     root = chart_root(c)
     pfx  = chart_ns_prefixes(root)
     steps, ser_key = _series_path(c, root, i)
+    isnothing(point) && !("marker" in CHILD_ORDER[ser_key]) && throw(XLSXError(
+        "Series $i of chart `$(c.name)` can't have markers: only line, scatter and radar series do."))
     marker_in(parent, key, g = f) = rebuild_path(parent, [(NS_C, "marker") => "marker"],
                                                  mk -> g(mk, pfx); prefixes = pfx, parent_key = key)
     # A point given a marker of its own for the first time starts from the series'
@@ -801,7 +803,7 @@ bar-of-pie groups only.
 """
 function getGroupGapWidth(c::Chart, g::ChartGroup)
     el = _group_node(c, chart_root(c), g)
-    _require_kind(el, (:barChart, :bar3DChart, :ofPieChart), "gapWidth")
+    _require_kind(el, (:barChart, :bar3DChart, :ofPieChart), "a gap width")
     return _int_val(el, "gapWidth")
 end
 
@@ -815,7 +817,7 @@ from [`getChartGroups`](@ref); bar and bar-of-pie groups only.
 function setGroupGapWidth(c::Chart, g::ChartGroup, pct)
     v = _check_pct(pct, 0, 500, "A gap width")
     return _set_group(c, g, (el, key, pfx) -> begin
-        _require_kind(el, (:barChart, :bar3DChart, :ofPieChart), "gapWidth")
+        _require_kind(el, (:barChart, :bar3DChart, :ofPieChart), "a gap width")
         _with_val(el, key, pfx, "gapWidth", v)
     end)
 end
@@ -829,7 +831,7 @@ end
 """
 function getGroupOverlap(c::Chart, g::ChartGroup)
     el = _group_node(c, chart_root(c), g)
-    _require_kind(el, (:barChart,), "overlap")
+    _require_kind(el, (:barChart,), "an overlap")
     return _int_val(el, "overlap")
 end
 
@@ -844,7 +846,7 @@ series to sit on the one before it.
 function setGroupOverlap(c::Chart, g::ChartGroup, pct)
     v = _check_pct(pct, -100, 100, "An overlap")
     return _set_group(c, g, (el, key, pfx) -> begin
-        _require_kind(el, (:barChart,), "overlap")
+        _require_kind(el, (:barChart,), "an overlap")
         _with_val(el, key, pfx, "overlap", v)
     end)
 end

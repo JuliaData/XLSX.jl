@@ -82,11 +82,13 @@ _cx_title_tx(c::ChartEx) = first_element_with_tag(first_element_with_tag(_cx_cha
 # ---- series and data -------------------------------------------------------
 
 """
+    getChartSeriesCount(c::Chart) -> Int
     getChartSeriesCount(c::ChartEx) -> Int
 
-Number of series in the chart. A Pareto chart's Pareto line is not counted: it
+Number of series in the chart. On a [`ChartEx`](@ref), a Pareto chart's Pareto line is not counted: it
 belongs to its column series, and is reached with `pareto = true`.
 """
+getChartSeriesCount(c::Chart)::Int   = length(_series_nodes(chart_root(c)))
 getChartSeriesCount(c::ChartEx)::Int = count(s -> isnothing(_cx_attr(s, "ownerIdx")), _cx_series_nodes(c))
 
 """
@@ -168,24 +170,37 @@ getSeriesAxisIds(c::ChartEx, i::Integer; pareto::Bool = false)::Vector{Int} =
 
 # ---- names and titles ------------------------------------------------------
 
+# The ChartRef of a c: series name; `nothing` if it has none.
+_series_name_ref(c::Chart, i::Integer) =
+    parse_chart_ref(first_element_with_tag(last(_series_pick(c, chart_root(c), i)), "tx"); read_cached_values = true)
+
 """
+    getSeriesName(c::Chart, i) -> Union{Nothing, String}
     getSeriesName(c::ChartEx, i; pareto=false) -> Union{Nothing, String}
 
 The name of series `i`, typed or the cached value of a cell binding.
-`nothing` if the series has no name of its own.
+`nothing` if the series has no name of its own; Excel shows "Series1" and so on.
 
-With `pareto = true`, series `i`'s Pareto line instead; an error if it has none.
+On a [`ChartEx`](@ref), with `pareto = true`, series `i`'s Pareto line instead; an error if it has none.
 """
+getSeriesName(c::Chart, i::Integer) = first_cached_string(_series_name_ref(c, i))
+
 getSeriesName(c::ChartEx, i::Integer; pareto::Bool = false) =
     _cx_tx_text(first_element_with_tag(_cx_series_node(c, i; pareto), "tx"))
 
 """
+    getSeriesNameRange(c::Chart, i) -> ChartRange
     getSeriesNameRange(c::ChartEx, i; pareto=false) -> ChartRange
 
 The cell a series name is bound to. `nothing` if the name is typed or absent.
 
-With `pareto = true`, series `i`'s Pareto line instead; an error if it has none.
+On a [`ChartEx`](@ref), with `pareto = true`, series `i`'s Pareto line instead; an error if it has none.
 """
+function getSeriesNameRange(c::Chart, i::Integer)
+    r = _series_name_ref(c, i)
+    return isnothing(r) ? nothing : _title_range(c.package, r.ref)
+end
+
 getSeriesNameRange(c::ChartEx, i::Integer; pareto::Bool = false) =
     _cx_tx_range(c.package, first_element_with_tag(_cx_series_node(c, i; pareto), "tx"))
 
@@ -849,6 +864,15 @@ function _cx_tx_typed(tx::XML.Node, text::AbstractString, pfx::Dict{String,Strin
     return _with_children(tx, [td])
 end
 
+# A cx:tx bound to a cell: the reference and its cached text.
+function _cx_tx_bound(tx::XML.Node, f::AbstractString, vals::Vector, pfx::Dict{String,String})
+    v   = only(vals)
+    txt = ismissing(v) ? "" : string(v)
+    return _with_children(tx, [XML.Element(prefixed_tag(pfx[NS_CX], "txData"),
+                                           XML.Element(prefixed_tag(pfx[NS_CX], "f"), XML.Text(f)),
+                                           XML.Element(prefixed_tag(pfx[NS_CX], "v"), XML.Text(txt)))])
+end
+
 # Excel writes a title's text twice: in cx:txData/cx:v and as runs in the sibling
 # cx:txPr, which is what it renders. Rewrite the body's runs, one paragraph per
 # line, each copying the first paragraph's pPr and endParaRPr. Every run starts
@@ -912,12 +936,7 @@ end
 # laid over it — as for a c: title.
 function _cx_title_with_ref(t::XML.Node, f::AbstractString, vals::Vector, cellrich,
                             wb::Workbook, pfx)
-    v   = only(vals)
-    txt = ismissing(v) ? "" : string(v)
-    td  = XML.Element(prefixed_tag(pfx[NS_CX], "txData"),
-                      XML.Element(prefixed_tag(pfx[NS_CX], "f"), XML.Text(f)),
-                      XML.Element(prefixed_tag(pfx[NS_CX], "v"), XML.Text(txt)))
-    t   = rebuild_path(t, [(NS_CX, "tx") => "tx"], tx -> _with_children(tx, [td]);
+    t   = rebuild_path(t, [(NS_CX, "tx") => "tx"], tx -> _cx_tx_bound(tx, f, vals, pfx);
                        prefixes = pfx, parent_key = (NS_CX, "title"))
     key  = (NS_CX, "title")
     txpr = first_element_with_tag(t, "txPr")
@@ -987,20 +1006,48 @@ function setAxisTitleText(c::ChartEx, id::Integer, ref::Union{CellRef,SheetCellR
 end
 
 """
-    setSeriesName(c::ChartEx, i, name::AbstractString; pareto=false) -> ChartEx
+    setSeriesName(c::Chart, i, name) -> Chart
+    setSeriesName(c::ChartEx, i, name; pareto=false) -> ChartEx
 
-Set the name of series `i` to `name`, typed rather than bound to a cell.
-Creates the series' `cx:tx` if it has none, and drops any `cx:f` binding.
-With `pareto = true`, series `i`'s Pareto line instead; an error if it has none.
+Set the name of series `i`, which the legend shows. `name` is typed text, or a
+`CellRef` or `SheetCellRef` to take it from a cell, as for
+[`setChartTitleText`](@ref). A bare `CellRef` means the chart's own sheet, and a
+chart on a chartsheet needs a `SheetCellRef`. A string is always text, never read
+as a reference.
+
+On a [`ChartEx`](@ref), with `pareto = true`, series `i`'s Pareto line instead; an error if it has none.
 
 Returns `c`, which remains valid.
 """
 setSeriesName(c::ChartEx, i::Integer, name::AbstractString; pareto::Bool = false) =
+    _cx_edit_series_tx!(c, i, (tx, pfx) -> _cx_tx_typed(tx, name, pfx); pareto)
+
+function setSeriesName(c::ChartEx, i::Integer, ref::Union{CellRef,SheetCellRef}; pareto::Bool = false)
+    f, vals, _ = _title_source(c, ref)
+    return _cx_edit_series_tx!(c, i, (tx, pfx) -> _cx_tx_bound(tx, f, vals, pfx); pareto)
+end
+
+_cx_edit_series_tx!(c::ChartEx, i::Integer, f; pareto::Bool = false) =
     _cx_edit_series!(c, i, (ser, pfx) ->
-        rebuild_path(ser, [(NS_CX, "tx") => "tx"],
-                     tx -> _cx_tx_typed(tx, name, pfx);
+        rebuild_path(ser, [(NS_CX, "tx") => "tx"], tx -> f(tx, pfx);
                      prefixes = pfx, parent_key = (NS_CX, "series"));
         pareto)
+
+setSeriesName(c::Chart, i::Integer, name::AbstractString) =
+    _set_series_tx!(c, i, pfx -> _c_el(pfx, "v", XML.Text(name)))
+
+function setSeriesName(c::Chart, i::Integer, ref::Union{CellRef,SheetCellRef})
+    node, _ = _title_ref(c, ref)
+    return _set_series_tx!(c, i, _ -> node)
+end
+
+function _set_series_tx!(c::Chart, i::Integer, make)
+    return _edit_chart!(c) do root, pfx
+        steps, skey, _ = _series_path(c, root, i)
+        steps, ser -> rebuild_path(ser, [(NS_C, "tx") => "tx"], tx -> _with_children(tx, [make(pfx)]);
+                                   prefixes = pfx, parent_key = skey)
+    end
+end
 
 # ---- layout properties (write) ----------------------------------------------
 

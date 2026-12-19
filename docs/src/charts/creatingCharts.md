@@ -121,8 +121,8 @@ julia> addSeries(cs, "Sheet1!B2:B5"; categories = "Sheet1!A2:A5");
 A series' `values`, `categories`, `name_ref` and `bubble_sizes` all take the
 same forms:
 
-- A range string — `"B2:B5"`, or `"Sheet1!B2:B5"` to name the sheet. An
-  unqualified range means the chart's own sheet.
+- A range string — `"B2:B5"`, or `"Sheet1!B2:B5"` to name the sheet, which can be
+  any sheet in the workbook. An unqualified range means the chart's own sheet.
 - A defined name, which resolves through the workbook.
 - A reference object: `XLSX.SheetCellRange`, `XLSX.CellRange` and the rest of
   the range types.

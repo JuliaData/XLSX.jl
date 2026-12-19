@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **Fix:** a chart on a worksheet can plot cells on another sheet, as in `addSeries(c, "Data!B2:B6")`, and `addChartEx` too. The same goes for categories, names and titles taken from cells. Before, only a defined name or a chart on its own sheet could
+- `setSeriesName`, `getSeriesName`, `getSeriesNameRange` and `getChartSeriesCount` work on every chart. Before, they were only for the kinds `addChartEx` makes. `setSeriesName` also takes a cell, as `setChartTitleText` does
+- **Fix:** `:x` and `:y` find the axes of charts made by openpyxl, which records both as being on the left, and titles given to them are turned the right way. Before, both were errors
+- **Fix:** chart and axis titles can be set in files made by LibreOffice, and in files with no theme, such as Apache POI's. Before, both were errors. Theme colors in a file with no theme are read as those Excel 365 gives it
+- **Changed:** a chart function used on a chart it isn't for, such as `setAxisMax` on a waterfall chart, throws an `XLSXError` that says which charts it is for. Before, it was a `MethodError`. Errors about markers, gap widths and axis units name the kind of chart or axis instead of its XML
+- Tests: each chart setting on every kind of chart `addChart` makes, read back after saving
 - `clearFormulaValues` removes the values saved with formulas, for a workbook, a sheet or a range, once a change has put them out of date. The formulas and formats stay. It is only a partial remedy: the cells read as `missing` until Excel recalculates, and it clears only the cells given, not others that depend on them
 - **Changed:** writing to part of an array formula's results, or a data table's, is an error, as in Excel, unless it is the cell with the formula, which removes it all. Before, Excel replaced the value written when it opened the file
 - **Fix:** replacing a formula that spills, or an array formula over several cells, or writing over it, empties its other results. Before, they stayed as ordinary values, and Excel showed `#SPILL!` for a new formula there. Deleting the formula's row or column empties them too

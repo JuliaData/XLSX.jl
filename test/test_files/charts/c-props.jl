@@ -443,12 +443,12 @@
         @test XLSX.Charts.getSeriesShapeProps(ct, 1).fill.fgcolor.rgb == "156082"
         @test XLSX.Charts.getSeriesShapeProps(ct, 5).fill.fgcolor.rgb == "104862"
 
-        # A cx: chart is a ChartEx, and the c: accessors are not defined for it.
+        # A cx: chart is a ChartEx, and the c: accessors say they are not for it.
         fm = XLSX.readxlsx(joinpath(data_directory, "chart_mixed.xlsx"))
         cms = XLSX.Charts.getCharts(fm)
         @test any(x -> x isa XLSX.Charts.ChartEx, cms)
         cx = first(x for x in cms if x isa XLSX.Charts.ChartEx)
-        @test_throws MethodError XLSX.Charts.getSeriesShapeProps(cx, 1)
+        @test_throws XLSX.XLSXError XLSX.Charts.getSeriesShapeProps(cx, 1)
     end
 
     @testset "fill cascade" begin

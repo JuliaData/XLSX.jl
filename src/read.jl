@@ -242,6 +242,12 @@ function get_default_namespace(r::XML.Node)::String
 
     throw(XLSXError("No default namespace found."))
 end
+# The namespace of element `r` itself, from its own prefix and declarations, or "".
+function _own_namespace(r::XML.Node)::String
+    t = XML.tag(r)
+    i = findfirst(':', t)
+    return get(get_namespaces(r), isnothing(i) ? "" : String(SubString(t, 1, prevind(t, i))), "")
+end
 function get_namespaces(r::XML.Node)::Dict{String,String}
     nss = Dict{String,String}()
     atts = XML.attributes(r)

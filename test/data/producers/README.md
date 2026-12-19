@@ -13,6 +13,10 @@ that the files can be made again.
 | `producer_poi.xlsx` | Apache POI 6.0.1, Java 21 | `PoiFile.java` | |
 | `producer_libreoffice.xlsx` | LibreOffice 26.8.3.1 | `libreoffice_file.py` | No color scale. |
 
+`charts_openpyxl.xlsx` is separate: column, bar, scatter and line charts whose axes
+openpyxl all records as being on the left, for `charts/settings.jl`. It was made by
+openpyxl 3.1.5 with `python openpyxl_charts.py charts_openpyxl.xlsx`.
+
 Each script takes the file to write and the picture to put in it:
 
 ```

@@ -325,20 +325,20 @@ function _chart_values(x::Union{XLSXFile,Worksheet}, r)
 end
 
 # Resolve `ref` against sheet `sheet` of `xf`, or against the workbook when `sheet`
-# is nothing (a chartsheet). Returns the c:f / cx:f text and the cell values.
+# is nothing (a chartsheet). A reference that names a sheet is to that sheet, whichever
+# sheet the chart is on. Returns the c:f / cx:f text and the cell values.
 function _resolve_ref(xf::XLSXFile, sheet::Union{Nothing,String}, ref)
     ref = _unfixed(ref)
-    if !(ref isa AbstractString)
-        x = isnothing(sheet) ? xf : getsheet(xf, sheet)
-        return (_chart_f(x, ref), _chart_values(x, ref))
-    end
-    g(x, r) = (_chart_f(x, r), _chart_values(x, r))
+    g(x, r) = (_chart_f(x, r), _chart_values(_sheet_given(r) ? xf : x, r))
+    ref isa AbstractString || return g(isnothing(sheet) ? xf : getsheet(xf, sheet), ref)
     out = isnothing(sheet) ? ref_chooser(g, xf, ref) : ref_chooser(g, getsheet(xf, sheet), ref)
     out isa Tuple || throw(XLSXError(
         "`$ref` is a defined name holding a constant, not a cell range, so a chart " *
         "series cannot plot it."))
     return out
 end
+
+_sheet_given(r) = r isa Union{SheetCellRef,SheetCellRange,SheetColumnRange,SheetRowRange,NonContiguousRange}
 
 # An absolute reference as getChartSeries reports it (`Data!$B$2:$B$5`, `$B$2`)
 # made one the resolver takes: a sheet-qualified one parsed as a chart part's
@@ -347,7 +347,7 @@ end
 function _unfixed(ref)
     ref isa AbstractString && occursin('$', ref) || return ref
     r = parse_chart_range(ref)
-    r isa Union{SheetCellRef,SheetCellRange,SheetColumnRange,SheetRowRange,NonContiguousRange} && return r
+    _sheet_given(r) && return r
     bare = replace(ref, '$' => "")
     return is_valid_cellname(bare) || is_valid_cellrange(bare) || is_valid_column_range(bare) ||
            is_valid_row_range(bare) ? bare : ref
@@ -634,9 +634,9 @@ end
               color=nothing, group=nothing) -> Chart
 
 Add a series to `c`, plotting `values`. Each reference is a range string
-(`"B2:B5"`), a defined name, or a reference object; an unqualified range means
-the chart's own sheet, and a chart on a chartsheet must name one
-(`"Data!B2:B5"`).
+(`"B2:B5"`), a defined name, or a reference object. A range that names no sheet
+is on the chart's own sheet. To plot another sheet's cells, name it
+(`"Data!B2:B5"`), as a chart on a chartsheet always must.
 
 `categories` are the category labels, or the X values (Excel's "Series X
 values", `c:xVal`) on a scatter or bubble chart; a bubble chart requires them,

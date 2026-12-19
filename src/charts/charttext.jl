@@ -414,11 +414,9 @@ function _title_or_new(t::XML.Node, kind::String, pfx; vertical::Bool = false)
     return isnothing(kids) || isempty(kids) ? _new_title(kind, pfx; vertical) : t
 end
 
-# An axis's title or Excel's new one, turned a quarter where the axis is drawn
-# on the left or right.
-_axis_title_or_new(t::XML.Node, axis::XML.Node, pfx) =
-    _title_or_new(t, "axis", pfx;
-                  vertical = _attr(first_element_with_tag(axis, "axPos"), "val") in ("l", "r"))
+# An axis's title or Excel's new one, turned a quarter where the axis is vertical.
+_axis_title_or_new(t::XML.Node, root::XML.Node, axis::XML.Node, pfx) =
+    _title_or_new(t, "axis", pfx; vertical = _is_vertical(root, axis))
 
 _title_with_text(t::XML.Node, text::DrawingText, wb::Workbook, pfx) =
     _title_with_tx(t, _text_from(_on_title_style(text, first_element_with_tag(t, "txPr"), wb),
@@ -546,7 +544,7 @@ function setAxisTitleText(c::Chart, ax::AxisRef, text::DrawingText)
     pfx  = chart_ns_prefixes(root)
     steps, _, el = _axis_path(c, root, ax)
     new = rebuild_path(root, [steps...; (NS_C, "title") => "title"],
-                       t -> _title_with_text(_axis_title_or_new(t, el, pfx), text, _wb(c), pfx);
+                       t -> _title_with_text(_axis_title_or_new(t, root, el, pfx), text, _wb(c), pfx);
                        prefixes = pfx)
     set_chart_root!(c, new)
     return c
@@ -561,7 +559,7 @@ function setAxisTitleText(c::Chart, ax::AxisRef, ref::Union{CellRef,SheetCellRef
     pfx  = chart_ns_prefixes(root)
     steps, _, el = _axis_path(c, root, ax)
     new = rebuild_path(root, [steps...; (NS_C, "title") => "title"],
-                       t -> _title_with_ref(_axis_title_or_new(t, el, pfx), strref, cellrich, _wb(c), pfx);
+                       t -> _title_with_ref(_axis_title_or_new(t, root, el, pfx), strref, cellrich, _wb(c), pfx);
                        prefixes = pfx)
     set_chart_root!(c, new)
     return c
