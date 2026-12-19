@@ -283,28 +283,29 @@ function getShapes(ws::Worksheet)
     out = NamedTuple{(:name, :kind, :from, :to, :text),Tuple{String,Symbol,String,String,String}}[]
     (isnothing(drawing_path) || !haskey(xf.data, drawing_path)) && return out
     for a in xml_elements(xml_root_element(get_xml_data(xf, drawing_path)))
-        localname(a) == "twoCellAnchor" || continue
+        _is_cell_anchor(a) || continue
         sp = first_element_with_tag(a, "sp")
         isnothing(sp) && continue
-        push!(out, _shape_info(a, sp))
+        push!(out, _shape_info(ws, a, sp))
     end
     return out
 end
 
-function _shape_info(a::XML.Node, sp::XML.Node)
+function _shape_info(ws::Worksheet, a::XML.Node, sp::XML.Node)
     nv = first_element_with_tag(sp, "nvSpPr")
     cnv = isnothing(nv) ? nothing : first_element_with_tag(nv, "cNvPr")
     csp = isnothing(nv) ? nothing : first_element_with_tag(nv, "cNvSpPr")
     geom = first_element_with_tag(something(first_element_with_tag(sp, "spPr"), sp), "prstGeom")
     kind = !isnothing(csp) && get(csp, "txBox", "0") in ("1", "true") ? :textbox :
            isnothing(geom) ? :custom : Symbol(get(geom, "prst", "rect"))
+    from, to = _anchor_cells(ws, a)
     body = first_element_with_tag(sp, "txBody")
     text = isnothing(body) ? "" :
         join((join((_element_text(t) for r in xml_elements(p) if localname(r) in ("r", "fld")
                     for t in xml_elements(r) if localname(t) == "t"), "") for p in xml_elements(body) if localname(p) == "p"), "\n")
     return (name = isnothing(cnv) ? "" : get(cnv, "name", ""), kind = kind,
-            from = something(_parse_cell_marker(a, "from"; is_to=false), ""),
-            to = something(_parse_cell_marker(a, "to"; is_to=true), ""), text = text)
+            from = something(from, ""),
+            to = something(to, ""), text = text)
 end
 
 """
@@ -326,10 +327,10 @@ function deleteShape(ws::Worksheet, ref::Union{AbstractString,CellRef})::Int
     bycell = ref isa CellRef || is_valid_cellname(ref)
     target = bycell ? string(ref isa CellRef ? ref : CellRef(ref)) : String(ref)
     return _delete_drawing_objects!(xf, sheet_path, drawing_path, a -> begin
-        localname(a) == "twoCellAnchor" || return false
+        _is_cell_anchor(a) || return false
         sp = first_element_with_tag(a, "sp")
         isnothing(sp) && return false
-        info = _shape_info(a, sp)
+        info = _shape_info(ws, a, sp)
         bycell ? info.from == target : info.name == target
     end)
 end

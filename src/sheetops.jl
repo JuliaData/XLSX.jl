@@ -291,7 +291,7 @@ function _copy_sheet_drawing!(xl::XLSXFile, ws::Worksheet, new_ws::Worksheet, sh
     register_content_type!(xl, "[Content_Types].xml";
                            tag="Override", key="PartName", val="/$new_drawing_path",
                            content_type=MIME_DRAWING)
-    for img in _images_for_drawing(xl, drawing_path, ws.name)
+    for img in _images_for_drawing(xl, drawing_path, ws)
         ext = detect_image_ext(xl.binary_data["xl/media/$(img.media_name)"])
         ext_no_dot = String(lstrip(ext, '.'))
         register_content_type!(xl, "[Content_Types].xml";

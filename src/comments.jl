@@ -413,7 +413,26 @@ const _VML_SHAPETYPE_NOTE = """
 # <v:shapetype> out.
 const _VML_SHAPE_RE = r"<v:shape\b[^>]*?(?:/>|>.*?</v:shape>)"s
 
-_vml_string(xf::XLSXFile, path::String) = String(copy(xf.binary_data[path]))
+_vml_string(xf::XLSXFile, path::String) = _usual_vml_prefixes(String(copy(xf.binary_data[path])))
+
+const _VML_PREFIXES = Dict(
+    "urn:schemas-microsoft-com:vml"          => "v",
+    "urn:schemas-microsoft-com:office:office" => "o",
+    "urn:schemas-microsoft-com:office:excel"  => "x",
+)
+
+# `vml` with the prefixes Excel uses, which the code here looks for: openpyxl names them
+# `ns0`, `ns1` and `ns2` when it runs without lxml.
+function _usual_vml_prefixes(vml::String)::String
+    root = match(r"<xml\b[^>]*>", vml)
+    isnothing(root) && return vml
+    declared = Dict(String(m[1]) => String(m[2]) for m in eachmatch(r"xmlns:([\w.-]+)\s*=\s*[\"']([^\"']*)[\"']", root.match))
+    renames = Dict(p => _VML_PREFIXES[uri] for (p, uri) in declared if get(_VML_PREFIXES, uri, p) != p)
+    (isempty(renames) || any(p -> haskey(declared, p), values(renames))) && return vml
+    old = join(keys(renames), "|")
+    # an element's or attribute's name, or the declaration itself
+    return replace(vml, Regex("(?<=<|</|\\s)(?:$old)(?=:)|(?<=\\sxmlns:)(?:$old)(?=\\s*=)") => p -> renames[p])
+end
 
 function _empty_vml(block::Int)::String
     return """
@@ -459,7 +478,7 @@ _vml_blocks(vml::AbstractString)::Vector{Int} =
 function _free_vml_block(xf::XLSXFile)::Int
     used = Set{Int}()
     for (k, v) in xf.binary_data
-        endswith(lowercase(k), ".vml") && union!(used, _vml_blocks(String(copy(v))))
+        endswith(lowercase(k), ".vml") && union!(used, _vml_blocks(_usual_vml_prefixes(String(copy(v)))))
     end
     b = 1
     while b in used; b += 1; end

@@ -883,6 +883,7 @@ mutable struct Workbook
     sst::SharedStringTable
     buffer_styles_is_float::Dict{Int, Bool}
     buffer_styles_is_datetime::Dict{Int, Bool}
+    buffer_styles_is_date_only::Dict{Int, Bool}
     styles_lock::ReentrantLock
     formulas_lock::ReentrantLock
     sst_lock::ReentrantLock

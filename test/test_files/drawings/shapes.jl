@@ -35,7 +35,7 @@
         @test XLSX.getShapes(ex[1]) == [
             (name="TextBox 1", kind=:textbox, from="B2", to="D5", text="Bold title\nSecond line"),
             (name="Rectangle 2", kind=:rect, from="G2", to="H5", text=""),
-            (name="Oval 3", kind=:ellipse, from="G8", to="H11", text="Oval")]
+            (name="Oval 3", kind=:ellipse, from="G8", to="H12", text="Oval")]       # 2 points into row 12
         @test isempty(XLSX.getImages(ex[1]))                                        # shapes aren't images
         @test isempty(XLSX.getShapes(XLSX.newxlsx()[1]))
     end

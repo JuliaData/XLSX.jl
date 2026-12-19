@@ -469,10 +469,16 @@ end
 # keeping the value in its Excel numeric form for storage in Cell.
 # A negative value is no date (Excel shows `####`) but the file is valid, so it is
 # read as the plain number it is rather than failing the whole sheet.
-function _parse_excel_datetime_raw(v::AbstractString)
+# A whole number is a date, unless it is written with a decimal point (`45351.0`), as
+# XLSX.jl writes a `DateTime` at midnight. Apache POI writes every date so: it is a date
+# if the cell's format (`num_style`) shows no time.
+function _parse_excel_datetime_raw(v::AbstractString, wb::Workbook, num_style::Int)
     isempty(v) && throw(XLSXError("Cannot convert an empty string into a datetime value."))
     if occursin('.', v) || occursin('E', v) || occursin('e', v) || v == "0"
         time_value = _parse_cell_float(v)
+        if time_value >= 1.0 && isinteger(time_value) && styles_is_date_only(wb, num_style)
+            return reinterpret(UInt64, Int64(time_value)), CT_DATE
+        end
         datatype = time_value < 0.0 ? CT_FLOAT : time_value < 1.0 ? CT_TIME : CT_DATETIME
         return reinterpret(UInt64, time_value), datatype
     else
@@ -488,7 +494,7 @@ function process_tv(wb::Workbook, t::AbstractString, v::AbstractString, num_styl
 
     if t == "n" || t == ""
         if styles_is_datetime(wb, num_style)
-            value, datatype = _parse_excel_datetime_raw(v)
+            value, datatype = _parse_excel_datetime_raw(v, wb, num_style)
         elseif styles_is_float(wb, num_style)
             datatype = CT_FLOAT
             value = reinterpret(UInt64, _parse_cell_float(v))

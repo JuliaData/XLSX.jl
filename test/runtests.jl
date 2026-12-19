@@ -88,6 +88,7 @@ testgroup("XML", [
 testgroup("Files", [
     "fixture files"           => "files/fixtures.jl",
     "Excel-made files"        => "files/excel-made.jl",
+    "other programs"          => "files/other-programs.jl",
     "file modes"              => "files/modes.jl",
     "FileIO"                  => "files/fileio.jl",
     "write and save"          => "files/write-save.jl",

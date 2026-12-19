@@ -12,6 +12,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Fix:** a value written over one of a spilling formula's results is kept, and Excel shows `#SPILL!` for the formula. Before, Excel replaced the value when it opened the file
 - **Fix:** sorting refuses rows holding any result of an array formula or a spill, not just the formula itself
 - **Fix:** writing a `RichTextString` of several runs over a formula removes the formula
+- **Fix:** `getImages` and `deleteImage` find pictures placed by one corner and a size, as openpyxl and ExcelJS place them, and `getShapes` and `deleteShape` find such shapes. Before, they were missed
+- **Fix:** the `to` cell of a picture, shape or chart that ends partway across a cell is that cell. Before, it was the cell above and to the left, which could even come before `from`. Those added with XLSX.jl end on a cell's edge, so theirs was right
+- **Fix:** inserting or deleting rows or columns moves the box of a note written by openpyxl running without lxml. Before, the box stayed behind, and Excel couldn't open the file
+- **Fix:** `setFill` works on cells with no fill in a file written by openpyxl. Before, it failed with a `MethodError`
+- **Fix:** a date saved as `45351.0`, as Apache POI saves them, is read as a `Date` if the cell's format shows no time. Before, it was a `DateTime`. This includes a `DateTime` at midnight that XLSX.jl wrote to a cell with such a format
+- **Fix:** merged cells are read, added and removed in a file that doesn't give their number, which is optional, and `removeMergedCells` can remove a merged range that goes past the last cell in use. Before, these were errors
+- Tests: a workbook made by each of openpyxl, XlsxWriter, ExcelJS, Apache POI and LibreOffice, read, edited and saved. The scripts that made them are in `test/data/producers`
 - `resizetable!` changes the cells an Excel Table covers, as *Table Design → Resize Table* does, and `addtablecolumn!` adds a column at its right, with values or a formula
 - `renamecolumn!` renames a column of an Excel Table, and every reference to it in the workbook (`Sales[Amount]`)
 - `setcalculatedcolumn!` gives a column of an Excel Table a formula that fills all its rows, and the rows added later, and `getcalculatedcolumn` reads it

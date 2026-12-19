@@ -95,7 +95,7 @@ using ..XLSX:
     get_workbook, get_xlsxfile, get_xml_data, get_worksheet_internal_file,
     getsheet, hassheet, getdata, getRichTextString, is_chartsheet, isdate1904, date_to_excel_value, time_to_excel_value,
     # references and defined names
-    abscell, mkabs, quoteit, ref_chooser, row_number, column_number, _parse_cell_marker,
+    abscell, mkabs, quoteit, ref_chooser, row_number, column_number, _anchor_cells,
     get_defined_name_value, is_defined_name_value_a_reference, is_workbook_defined_name,
     get_ext_refs, get_external_workbook_path,
     is_valid_cellname, is_valid_cellrange,
