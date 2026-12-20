@@ -79,14 +79,14 @@ is written. This is a property of the format, not of the package. Where the
 distinction matters, read the source cells — see
 [Blanks and errors](readingCharts.md#Blanks-and-errors).
 
-## Values are the ones Excel last wrote
+## Cached values don't follow the cells
 
-Nothing is recomputed. A chart's cached values are those of the last save by
-Excel, and a series added by [`addSeries`](@ref) caches the cells as they stand
-at that moment. Changing a cell afterwards does not update any chart that plots
-it; Excel does that when it next opens the file.
+A chart's cached values are those of the last save by Excel, and a series added
+by [`addSeries`](@ref) caches the cells as they stand at that moment. Changing a
+cell afterwards does not update any chart that plots it. Excel does that when it
+next opens the file, and [`refreshChartData`](@ref) does it when you ask.
 
-The same goes for formulas. A cell written by [`XLSX.setFormula`](@ref) has no
+Neither function calculates formulas. A cell written by [`XLSX.setFormula`](@ref) has no
 value until Excel calculates it, so a series plotting it is cached with no
 values, and [`getChartData`](@ref) finds none. Excel recalculates on opening
 and draws the chart from the results, so the chart looks right there. To read

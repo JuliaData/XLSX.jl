@@ -865,9 +865,8 @@ function _cx_tx_typed(tx::XML.Node, text::AbstractString, pfx::Dict{String,Strin
 end
 
 # A cx:tx bound to a cell: the reference and its cached text.
-function _cx_tx_bound(tx::XML.Node, f::AbstractString, vals::Vector, pfx::Dict{String,String})
-    v   = only(vals)
-    txt = ismissing(v) ? "" : string(v)
+function _cx_tx_bound(tx::XML.Node, f::AbstractString, srcs::Vector{_SourceCells}, pfx::Dict{String,String})
+    txt = _single_text(srcs, f)
     return _with_children(tx, [XML.Element(prefixed_tag(pfx[NS_CX], "txData"),
                                            XML.Element(prefixed_tag(pfx[NS_CX], "f"), XML.Text(f)),
                                            XML.Element(prefixed_tag(pfx[NS_CX], "v"), XML.Text(txt)))])
@@ -934,9 +933,9 @@ end
 # loses its runs, so stale typed text cannot render, and keeps their formatting
 # in the paragraph default, with whatever a rich-text cell's runs all share
 # laid over it — as for a c: title.
-function _cx_title_with_ref(t::XML.Node, f::AbstractString, vals::Vector, cellrich,
+function _cx_title_with_ref(t::XML.Node, f::AbstractString, srcs::Vector{_SourceCells}, cellrich,
                             wb::Workbook, pfx)
-    t   = rebuild_path(t, [(NS_CX, "tx") => "tx"], tx -> _cx_tx_bound(tx, f, vals, pfx);
+    t   = rebuild_path(t, [(NS_CX, "tx") => "tx"], tx -> _cx_tx_bound(tx, f, srcs, pfx);
                        prefixes = pfx, parent_key = (NS_CX, "title"))
     key  = (NS_CX, "title")
     txpr = first_element_with_tag(t, "txPr")
@@ -980,10 +979,10 @@ setChartTitleText(c::ChartEx, text::AbstractString) =
                  (t, pfx) -> _cx_title_with_text(t, text, pfx))
 
 function setChartTitleText(c::ChartEx, ref::Union{CellRef,SheetCellRef})
-    f, vals, cellrich = _title_source(c, ref)
+    f, srcs, cellrich = _title_source(c, ref)
     return _cx_edit_at!(c, [(NS_CX, "chart") => "chart",
                             (NS_CX, "title") => "title"],
-                        (t, pfx) -> _cx_title_with_ref(t, f, vals, cellrich, _wb(c), pfx))
+                        (t, pfx) -> _cx_title_with_ref(t, f, srcs, cellrich, _wb(c), pfx))
 end
 
 """
@@ -1000,9 +999,9 @@ setAxisTitleText(c::ChartEx, id::Integer, text::AbstractString) =
                  (t, pfx) -> _cx_title_with_text(t, text, pfx))
 
 function setAxisTitleText(c::ChartEx, id::Integer, ref::Union{CellRef,SheetCellRef})
-    f, vals, cellrich = _title_source(c, ref)
+    f, srcs, cellrich = _title_source(c, ref)
     return _cx_edit_at!(c, [_cx_axis_path(c, id)...; (NS_CX, "title") => "title"],
-                        (t, pfx) -> _cx_title_with_ref(t, f, vals, cellrich, _wb(c), pfx))
+                        (t, pfx) -> _cx_title_with_ref(t, f, srcs, cellrich, _wb(c), pfx))
 end
 
 """
@@ -1023,8 +1022,8 @@ setSeriesName(c::ChartEx, i::Integer, name::AbstractString; pareto::Bool = false
     _cx_edit_series_tx!(c, i, (tx, pfx) -> _cx_tx_typed(tx, name, pfx); pareto)
 
 function setSeriesName(c::ChartEx, i::Integer, ref::Union{CellRef,SheetCellRef}; pareto::Bool = false)
-    f, vals, _ = _title_source(c, ref)
-    return _cx_edit_series_tx!(c, i, (tx, pfx) -> _cx_tx_bound(tx, f, vals, pfx); pareto)
+    f, srcs, _ = _title_source(c, ref)
+    return _cx_edit_series_tx!(c, i, (tx, pfx) -> _cx_tx_bound(tx, f, srcs, pfx); pareto)
 end
 
 _cx_edit_series_tx!(c::ChartEx, i::Integer, f; pareto::Bool = false) =
@@ -1047,6 +1046,54 @@ function _set_series_tx!(c::Chart, i::Integer, make)
         steps, ser -> rebuild_path(ser, [(NS_C, "tx") => "tx"], tx -> _with_children(tx, [make(pfx)]);
                                    prefixes = pfx, parent_key = skey)
     end
+end
+
+function setSeriesRange(c::ChartEx, i::Integer; values = nothing, categories = nothing, bubble_sizes = nothing)::ChartEx
+    isnothing(bubble_sizes) || throw(XLSXError("`bubble_sizes` is only for bubble charts."))
+    isnothing(values) && isnothing(categories) && throw(XLSXError("Give `values` or `categories`."))
+    kind = getChartType(c)
+    isnothing(categories) || get(_CX_SERIES_RULES, kind, (; categories = :optional)).categories !== :none ||
+        throw(XLSXError("A $kind chart takes no categories."))
+    refs = Pair{String,String}[]                          # the dimension, and its new formula
+    byrow = nothing                                       # as it is, unless the values change
+    if !isnothing(values)
+        f, srcs = _series_ref(c, values)
+        byrow   = _runs_by_row(srcs)
+        push!(refs, "numDim" => f)
+    end
+    isnothing(categories) || push!(refs, "strDim" => first(_series_ref(c, categories)))
+    root = _cx_root(c)
+    mine = _cx_data_id(_cx_series_node(c, root, i))
+    isnothing(mine) && throw(XLSXError("Series $i of chart `$(c.name)` names no data."))
+    all  = [_cx_data_id(s) for s in _cx_series_nodes(root)]   # categories are shared
+    pfx  = chart_ns_prefixes(root)
+    function edit(cd)
+        for d in elements_with_tag(cd, "data"), (tag, f) in refs
+            id = _attr(d, "id")
+            id == mine || (tag == "strDim" && id in all) || continue
+            now = first(x for x in elements_with_tag(cd, "data") if _attr(x, "id") == id)
+            cd  = replace_child(cd, now, _cx_with_dim(now, tag, f, id == mine ? byrow : nothing, pfx))
+        end
+        return cd
+    end
+    set_chart_root!(c, rebuild_path(root, [(NS_CX, "chartData") => "chartData"], edit;
+                                    prefixes = pfx, parent_key = _CX_ROOT_KEY))
+    return c
+end
+
+_cx_data_id(ser::XML.Node) = _attr(first_element_with_tag(ser, "dataId"), "val")
+
+# A cx:data block with its `tag` dimension's formula replaced, and any values saved from
+# the old cells dropped; or with the dimension added, which only categories can need.
+# `byrow` is whether the points run along a row; `nothing` keeps the values' direction.
+function _cx_with_dim(data::XML.Node, tag::AbstractString, f::AbstractString, byrow, pfx)
+    isnothing(byrow) &&
+        (byrow = _attr(first_element_with_tag(first_element_with_tag(data, "numDim"), "f"), "dir") == "row")
+    fnode = _cx_f(prefixed_tag(pfx[NS_CX], "f"), f, byrow)
+    old   = first_element_with_tag(data, tag)
+    isnothing(old) && return _with_children(data, [XML.Element(prefixed_tag(pfx[NS_CX], tag), fnode; type = "cat");
+                                                   collect(XML.eachelement(data))])
+    return replace_child(data, old, _with_children(old, [fnode]))
 end
 
 # ---- layout properties (write) ----------------------------------------------

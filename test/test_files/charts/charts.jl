@@ -1357,8 +1357,11 @@ end
 @testset "Bool values cached as numbers" begin
     C = XLSX.Charts
     xf = XLSX.newxlsx()
-    kind = C._cache_kind(Any[true, false], xf)
-    @test kind[1] == "numRef" && kind[3](true) == "1"
+    ws = xf[1]
+    ws["A1:A2"] = [true; false;;]
+    c = C.addChart(ws, :column; anchor = "D2:K16")
+    C.addSeries(c, "A1:A2")
+    @test only(C.getChartSeries(c)).values.data == [1, 0]
 end
 
 @testset "a chart in a group of shapes" begin

@@ -217,6 +217,8 @@ Some things to know first:
   nothing else in it counts as empty, so may end the table.
 - Charts keep their own copies of the cells' values, and pivot tables theirs. Excel
   updates a chart when it opens the file, and a pivot table when you refresh it.
+  [`refreshChartData`](@ref XLSX.Charts.refreshChartData) updates charts from the cells,
+  so cleared formulas become blanks in them.
 
 ### Formulas with several results
 

@@ -12,6 +12,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Fix:** chart and axis titles can be set in files made by LibreOffice, and in files with no theme, such as Apache POI's. Before, both were errors. Theme colors in a file with no theme are read as those Excel 365 gives it
 - **Changed:** a chart function used on a chart it isn't for, such as `setAxisMax` on a waterfall chart, throws an `XLSXError` that says which charts it is for. Before, it was a `MethodError`. Errors about markers, gap widths and axis units name the kind of chart or axis instead of its XML
 - **Fix:** on 32-bit Julia, `:x`, `:y` and the other axis positions work on charts whose axis ids are past 2³¹, as Excel often writes them. Before, they could be an `InexactError`
+- `setSeriesRange` changes the cells a series of a chart plots, its categories or its bubble sizes, and keeps its name and formatting
+- `refreshChartData` updates a chart's own copy of the cells it plots, for one chart, a sheet or a workbook, so that `getChartData` and programs other than Excel see values changed since. It doesn't calculate formulas
+- `addSeries` and `addChartEx` take categories in several columns, or several rows, as levels
+- **Fix:** `addSeries` with text among a series' values saves it as 0, as Excel does. Before, Excel couldn't open the file
+- **Fix:** a chart made by `addChartEx` from cells along a row plots each of them. Before, Excel drew a single bar
+- `addSeries` saves the values in a chart as Excel does: categories as the text the cells show, values with the cells' number format, and nothing from hidden rows and columns
 - Tests: each chart setting on every kind of chart `addChart` makes, read back after saving
 - `clearFormulaValues` removes the values saved with formulas, for a workbook, a sheet or a range, once a change has put them out of date. The formulas and formats stay. It is only a partial remedy: the cells read as `missing` until Excel recalculates, and it clears only the cells given, not others that depend on them
 - **Changed:** writing to part of an array formula's results, or a data table's, is an error, as in Excel, unless it is the cell with the formula, which removes it all. Before, Excel replaced the value written when it opened the file

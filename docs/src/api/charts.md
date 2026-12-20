@@ -104,6 +104,7 @@ getChartSeriesCount
 getSeriesName
 getSeriesNameRange
 setSeriesName
+setSeriesRange
 getSeriesGroup
 getSeriesAxes
 getSeriesShapeProps
@@ -149,6 +150,7 @@ addChart
 addChartEx
 addSeries
 makeCombo
+refreshChartData
 deleteChart
 ```
 

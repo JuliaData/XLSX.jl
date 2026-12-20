@@ -310,6 +310,21 @@ julia> [getSeriesFill(ec, i).value.fgcolor.val for i in 1:3]
 A chart with more than one group — a combo chart — takes a `group` keyword to
 say which group a series joins; see [Combo charts](#Combo-charts).
 
+## Changing the cells a series plots
+
+[`setSeriesRange`](@ref) points a series at other cells, as when rows have been added
+below the data. The series keeps its name and formatting, and whatever isn't given stays
+as it was:
+
+```julia
+julia> setSeriesRange(ec, 1; values = "Data!B2:B6", categories = "Data!A2:A6");
+```
+
+When the cells stay the same and only their values change, there is nothing to do for
+Excel, which reads them again when it opens the file. For anything that reads the values
+saved in the chart, [`refreshChartData`](@ref) brings them up to date; see
+[Bringing the cache up to date](@ref).
+
 ## Combo charts
 
 `:combo` is Excel's "Clustered Column – Line on Secondary Axis": a column group

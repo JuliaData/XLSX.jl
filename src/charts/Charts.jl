@@ -92,6 +92,9 @@ using ..XLSX:
     first_element_with_tag, get_attr, get_prefixed_attr, has_localname, localname,
     ns_prefixes, chart_ns_prefixes, _with_drawingml_ns, _atts_vector, _rebuilt, prefixed_tag, with_attribute, xml_root_element, truncate_len,
     # workbook, sheets and cells
+    AbstractCell, EmptyCell, CT_EMPTY, CT_ERROR, CT_BOOL, CT_INT, CT_DATE, CT_FLOAT,
+    getcell, getcellrange, _cell_text, _format_code, _FmtSection, _row_attr, _col_attr,
+    is_worksheet_defined_name,
     get_workbook, get_xlsxfile, get_xml_data, get_worksheet_internal_file,
     getsheet, hassheet, getdata, getRichTextString, is_chartsheet, isdate1904, date_to_excel_value, time_to_excel_value,
     # references and defined names
@@ -118,6 +121,7 @@ export
     getChartType, getChartKind, getChartSchema,
     # Creating charts
     addChart, addChartEx, addSeries, makeCombo, deleteChart,
+    setSeriesRange, refreshChartData,
     # Chart level
     getChartSeries, getChartTypes, getChartGroups, getChartAxes, getChartAxis,
     getChartSeriesCount, getChartDataBlocks, getChartAxisIds,
@@ -195,6 +199,7 @@ include("types.jl")
 include("drawingml.jl")
 include("discovery.jl")
 include("creation.jl")
+include("chartcache.jl")
 include("chartcombo.jl")
 include("deletion.jl")
 include("chartschema.jl")

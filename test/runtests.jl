@@ -156,6 +156,7 @@ testgroup("Charts", [
     "c: properties"           => "charts/c-props.jl",
     "cx: properties"          => "charts/cx-props.jl",
     "chart settings"          => "charts/settings.jl",
+    "chart data"              => "charts/data.jl",
     "chart imports"           => "charts/imports.jl",
 ])
 testgroup("Quality", [
