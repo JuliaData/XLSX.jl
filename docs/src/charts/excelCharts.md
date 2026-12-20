@@ -134,9 +134,10 @@ guide says so.
 
 ## Handles never go stale
 
-A `Chart` is a handle: it holds the package and the part's path, and nothing
-else. Every accessor reads the part as it stands at that moment, and every
-setter returns the handle unchanged.
+A `Chart` is a handle: it holds the file and the part's path. Every accessor
+reads the part as it stands at that moment, every setter returns the handle
+unchanged, and `c.sheet`, `c.from` and `c.to` say where the chart is now, even
+after its sheet is renamed or rows are inserted above it.
 
 ```julia
 julia> setChartTitleText(c, "Revenue 2024-25") === c

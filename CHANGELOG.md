@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `refreshChartData` updates a chart's own copy of the cells it plots, for one chart, a sheet or a workbook, so that `getChartData` and programs other than Excel see values changed since. It doesn't calculate formulas
 - `addSeries` and `addChartEx` take categories in several columns, or several rows, as levels
 - `deleteSeries` deletes a series from a chart, as Excel's *Select Data → Remove* does. The others keep their colors, labels and legend entries
+- `setChartAnchor` moves or resizes a chart, as `setChartAnchor(c, "D2:K15")`
+- **Fix:** a chart's `sheet`, `from` and `to` are where it is now. Before, they were where it was when `getCharts` or `addChart` returned it, so after its sheet was renamed `addSeries`, `deleteChart` and others failed until it was fetched again
 - **Fix:** `setLegendEntryDeleted` and `getLegendEntryDeleted` use the right legend entry in charts whose legend Excel lists last to first: clustered bar charts, and stacked column, line and area charts with the legend at a side. Before, setting it hid another series' entry. The same goes for combo charts whose line comes first, and charts a series was deleted from. On pie and doughnut charts, whose legends list points, they take a point
 - **Fix:** a hidden legend entry stays with its series when a series is added, the legend is moved, an axis is reversed or the chart is made a combo chart
 - `addSeries` gives a new series the first color not in use, as Excel does

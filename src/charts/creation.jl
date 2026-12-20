@@ -88,12 +88,14 @@ function _add_chart_part!(ws::Worksheet, xml::Union{AbstractString,XML.Node}, st
 
     push!(root, _in_drawing_prefixes(isnothing(anchor) ?
         build_absolute_anchor(content) :
-        build_two_cell_anchor(
-            column_number(anchor.start) - 1, row_number(anchor.start) - 1,   # 0-based inclusive
-            column_number(anchor.stop),      row_number(anchor.stop),        # 0-based exclusive
-            content), root))
+        _chart_anchor(anchor, content), root))
     return path
 end
+
+_chart_anchor(r::CellRange, content::XML.Node) = build_two_cell_anchor(
+    column_number(r.start) - 1, row_number(r.start) - 1,   # 0-based inclusive
+    column_number(r.stop),      row_number(r.stop),        # 0-based exclusive
+    content)
 
 # The anchor is built with Excel's `xdr` and `a`; a drawing part read from a file
 # may bind those namespaces to other prefixes. Rename into the drawing's own, and

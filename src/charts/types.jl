@@ -126,8 +126,8 @@ abstract type AbstractChart end
 """
     Chart
 
-A handle to one `c:` chart part. It holds the part's identity and anchor only;
-everything else is read from the current part on each call, so a `Chart` never
+A handle to one `c:` chart part. Everything about the chart, its position
+included, is read from the file as it stands on each call, so a `Chart` never
 goes stale and setters return it unchanged.
 
 # Fields
@@ -166,7 +166,18 @@ function Base.getproperty(c::Chart, s::Symbol)
         Base.depwarn("`chart.series` is deprecated; use `getChartSeries(chart)`.", :series)
         return getChartSeries(c)
     end
-    return getfield(c, s)
+    return _handle_property(c, s)
+end
+
+# Where a chart is can change after its handle is made, as when its sheet is renamed or
+# rows are inserted above it, so these are read from the drawing each time. A chart that
+# is no longer on a sheet gives what it had.
+function _handle_property(c::AbstractChart, s::Symbol)
+    s in (:sheet, :from, :to) || return getfield(c, s)
+    frame = _find_frame(c)
+    isnothing(frame) && return getfield(c, s)
+    s === :sheet && return frame.ws.name
+    return _anchor_cells(frame.ws, frame.anchor)[s === :from ? 1 : 2]
 end
 
 """
@@ -207,6 +218,8 @@ struct ChartEx <: AbstractChart
     from::Union{Nothing,String}
     to::Union{Nothing,String}
 end
+
+Base.getproperty(c::ChartEx, s::Symbol) = _handle_property(c, s)
 
 """
     ChartExDimension

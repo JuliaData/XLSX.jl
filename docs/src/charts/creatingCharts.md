@@ -401,6 +401,21 @@ gives a series of its new group, keeping its name, data and data labels. A
 stacked chart's columns become clustered, as in Excel. The chart needs two series
 or more; to start a combo from nothing, use `addChart(ws, :combo; …)`.
 
+## Moving and resizing a chart
+
+[`setChartAnchor`](@ref) takes the cells a chart is to cover, as `anchor` does when it is
+made:
+
+```julia
+julia> setChartAnchor(c, "D20:M40");
+
+julia> c.from, c.to
+("D20", "M40")
+```
+
+A chart made here moves and changes size as rows and columns under it are inserted, deleted
+or resized. One set otherwise in Excel (*Format Chart Area → Properties*) stays that way.
+
 ## Deleting a chart
 
 [`deleteChart`](@ref) deletes a chart on a worksheet, whether XLSX.jl or Excel

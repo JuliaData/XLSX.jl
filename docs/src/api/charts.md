@@ -152,6 +152,7 @@ addChartEx
 addSeries
 makeCombo
 refreshChartData
+setChartAnchor
 deleteChart
 ```
 
