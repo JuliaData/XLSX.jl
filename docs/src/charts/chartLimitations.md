@@ -2,12 +2,6 @@
 CurrentModule = XLSX.Charts
 ```
 
-!!! note "Experimental"
-
-    Handling of native Excel charts in XLSX.jl is experimental and a work in 
-    progress. All aspects may be subject to change. Feedback is welcome!
-
-
 # Limitations
 
 What chart support does not do, and why. Most of these are deliberate stopping
@@ -102,12 +96,6 @@ series that plot zeros, in the order wanted and formatted to match, and hide the
 entries of the series that draw the data;
 [A Likert chart](../examples.md#A-diverging-stacked-bar-chart-for-Likert-scale-survey-data)
 shows how.
-
-## Lines and dashes: symbols in, strings out
-
-Dash, cap, compound and join are set with symbols (`:sysDot`, `:rnd`) and read
-back as strings (`"sysDot"`, `"rnd"`), because a getter reports what the file
-holds. An Excel name you set comes back as its DrawingML equivalent.
 
 ## Markers belong to some chart kinds only
 

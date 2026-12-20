@@ -41,7 +41,7 @@ const _SETTINGS = [
     "name cell"    => (c -> _SC.setSeriesName(c, 1, XLSX.CellRef("A2")), c -> (_SC.getSeriesName(c, 1), string(_SC.getSeriesNameRange(c, 1).cellref)), ("a", "A2"), ()),
     "fill"         => (c -> _SC.setSeriesFill(c, 1, "FF8800"), c -> _SC.getSeriesShapeProps(c, 1).fill.fgcolor.rgb, "FF8800", ()),
     "line"         => (c -> _SC.setSeriesLine(c, 1; color = "008000", width = 3, dash = :dash),
-                       c -> (l = _SC.getSeriesShapeProps(c, 1).line; (l.width, string(l.dash))), (3.0, "dash"), ()),
+                       c -> (l = _SC.getSeriesShapeProps(c, 1).line; (l.width, l.dash)), (3.0, :dash), ()),
     "marker"       => (c -> _SC.setMarker(c, 1; symbol = :diamond, size = 9), c -> (m = _SC.getSeriesMarker(c, 1); (Symbol(m.symbol), m.size)), (:diamond, 9),
                        setdiff(collect(keys(_SC.C_KINDS)), [_MARKERS..., :stackedLineMarkers, :percentStackedLine, :percentStackedLineMarkers])),
     "labels"       => (c -> _SC.setLabelFlag(c, 1, :value, true), c -> _SC.getLabelFlag(c, 1, :value), true, ()),

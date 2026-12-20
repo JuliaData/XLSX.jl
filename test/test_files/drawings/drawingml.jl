@@ -165,7 +165,7 @@
                 <a:bgClr><a:schemeClr val="bg1"/></a:bgClr>
             </a:pattFill>""")
         @test fl.kind === :pattern
-        @test fl.preset == "pct25"
+        @test fl.preset == :pct25
         @test fl.fgcolor.rgb == "112233"
         @test fl.bgcolor.val == "bg1"
         @test fl.bgcolor.rgb == uppercase(XLSX.get_theme_color_map(wb)["bg1"])
@@ -223,9 +223,9 @@
         @test ln.fill.kind === :solid
         @test ln.fill.fgcolor.rgb == "FF0000"
         @test ln.width == 1.5
-        @test ln.dash == "dash"          # an element, not an attribute
-        @test ln.cap == "rnd"
-        @test ln.compound == "sng"
+        @test ln.dash == :dash          # an element, not an attribute
+        @test ln.cap == :rnd
+        @test ln.compound == :sng
     end
 
     @testset "line with no outline" begin
@@ -447,7 +447,7 @@ const _NSDECL = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main
         b2 = _frag("""<a:rPr $_NSDECL b="true" i="on" u="none"/>""")
         @test XLSX.Charts._attr_bool(b2, "b") === true
         @test XLSX.Charts._attr_bool(b2, "i") === true
-        @test XLSX._attr(b2, "u") == "none"              # enum stays a string
+        @test XLSX._attr(b2, "u") == "none"              # the attribute itself
 
         # unparseable reads as absent, not as zero
         bad = _frag("""<a:rPr $_NSDECL sz="large"/>""")
@@ -500,7 +500,7 @@ const _NSDECL = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main
                 @test t.liststyle !== nothing              # preserved, even empty
 
                 @test t.body.rotation == -1000.0
-                @test t.body.anchor == "ctr"
+                @test t.body.anchor == :ctr
                 @test t.body.autofit === nothing           # absent, not :none
 
                 # the font lives in defRPr, and default_run_props finds it
@@ -509,8 +509,8 @@ const _NSDECL = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main
                 @test p.size == 9.0
                 @test p.bold === true
                 @test p.italic === false
-                @test p.under == "none"
-                @test t.paragraphs[1].props.align == "ctr"
+                @test p.under == :none
+                @test t.paragraphs[1].props.align == :ctr
 
                 @test XLSX.Charts.is_uniform(t)                        # no runs: uniform
             end
@@ -693,12 +693,12 @@ const _NSDECL = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main
                 #  vertOverflow="ellipsis" vert="horz" wrap="square"
                 #  anchor="ctr" anchorCtr="1"/>
                 @test t.body.rotation == -1000.0
-                @test t.body.vertical == "horz"
-                @test t.body.wrap == "square"
-                @test t.body.anchor == "ctr"
+                @test t.body.vertical == :horz
+                @test t.body.wrap == :square
+                @test t.body.anchor == :ctr
                 @test t.body.anchorctr === true
                 @test t.body.spcfirstlastpara === true
-                @test t.body.vertoverflow == "ellipsis"
+                @test t.body.vertoverflow == :ellipsis
                 @test t.body.horzoverflow === nothing
                 @test t.body.autofit === nothing     # absent, not :none
                 @test t.body.insetleft === nothing
@@ -712,8 +712,8 @@ const _NSDECL = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main
                 #  kern="1200" baseline="0"/>
                 @test p.size == 9.0
                 @test p.kern == 12.0
-                @test p.under == "none"
-                @test p.strike == "noStrike"
+                @test p.under == :none
+                @test p.strike == :noStrike
 
                 # Written as 0, so explicitly false — not absent.
                 @test p.bold === false
@@ -838,7 +838,7 @@ end
             @test sp.fill.kind == :solid
             @test sp.fill.fgcolor.rgb == "4472C4"
             @test sp.line.width == 1.5              # points, converted at parse
-            @test sp.line.dash == "dash"
+            @test sp.line.dash == :dash
             @test sp.line.fill.fgcolor.rgb == "203864"
             @test XLSX.Charts.hasFill(sp)
             @test XLSX.Charts.hasLine(sp)
@@ -913,7 +913,7 @@ end
 
             sp = XLSX.Charts.parse_drawing_shape_props(wb, node)
             @test sp.fill.kind == :pattern
-            @test sp.fill.preset == "ltUpDiag"      # not "lightUp"
+            @test sp.fill.preset == :ltUpDiag      # not "lightUp"
             @test XLSX.Charts.hasFill(sp)
         end
     end
@@ -1151,7 +1151,7 @@ end
             props=XLSX.Charts.DrawingParaProps(align="ctr",
                 defprops=XLSX.Charts.DrawingRunProps(size=10.5))))
         g = rt(t)
-        @test g.paragraphs[1].props.align == "ctr"
+        @test g.paragraphs[1].props.align == :ctr
         @test g.paragraphs[1].props.defprops.size ≈ 10.5
 
         # a solid fill on a run, scheme and srgb
@@ -1169,7 +1169,7 @@ end
         t = XLSX.Charts.DrawingText(XLSX.Charts.DrawingParagraph(XLSX.Charts.DrawingRun("x",
             props=XLSX.Charts.DrawingRunProps(line=XLSX.Charts.DrawingLine(width=1.5, dash="sysDot")))))
         l = XLSX.Charts.first_run_props(rt(t)).line
-        @test l.width ≈ 1.5 && l.dash == "sysDot"
+        @test l.width ≈ 1.5 && l.dash == :sysDot
 
         # body properties, including the three-way autofit
         for (af, extra) in ((:none, ()), (:shape, ()),
@@ -1177,7 +1177,7 @@ end
             t = XLSX.Charts.DrawingText("x"; body=XLSX.Charts.DrawingBodyProps(; rotation=-45.0, anchor="ctr",
                 autofit=af, extra...))
             b = rt(t).body
-            @test b.rotation ≈ -45.0 && b.anchor == "ctr" && b.autofit === af
+            @test b.rotation ≈ -45.0 && b.anchor == :ctr && b.autofit === af
         end
         b = rt(XLSX.Charts.DrawingText("x"; body=XLSX.Charts.DrawingBodyProps(autofit=:normal, fontscale=0.9))).body
         @test b.fontscale ≈ 0.9
@@ -1200,4 +1200,41 @@ end
             XLSX.Charts.DrawingColor(:scrgb, "", Pair{Symbol,Int}[], "000000", 1.0), pfx)
     end
 
+end
+
+@testset "words from a fixed list are Symbols, built from either" begin
+    C = XLSX.Charts
+    for (T, kws) in (C.DrawingLine      => (dash = "sysDot", cap = "rnd", compound = "dbl", join = "bevel"),
+                     C.DrawingRunProps  => (under = "sng", strike = "noStrike", caps = "small"),
+                     C.DrawingParaProps => (align = "ctr",),
+                     C.DrawingBodyProps => (vertical = "horz", wrap = "square", anchor = "b",
+                                            vertoverflow = "clip", horzoverflow = "overflow"))
+        a = T(; kws...)
+        @test a == T(; map(Symbol, kws)...)
+        @test all(k -> getfield(a, k) === Symbol(kws[k]), keys(kws))
+    end
+    @test C.DrawingFill(:pattern; preset = "pct25").preset === :pct25
+    @test C.DrawingRunProps(lang = "en-US", latin = "Arial").latin == "Arial"     # names stay text
+
+    # written, saved and read back
+    xf = XLSX.newxlsx("S")
+    s  = xf["S"]
+    s["A1:B4"] = Any["k" "v"; "a" 3; "b" 2; "c" 1]
+    c  = C.addChart(s, :column; anchor = "D2:K15")
+    C.addSeries(c, "B2:B4"; categories = "A2:A4")
+    body = C.DrawingBodyProps(rotation = -45, vertical = :horz, anchor = "ctr")
+    para = C.DrawingParagraph(C.DrawingRun("T"; props = C.DrawingRunProps(under = :dbl, caps = "all"));
+                              props = C.DrawingParaProps(align = :r))
+    C.setChartTitleText(c, C.DrawingText(para; body))
+    io = IOBuffer(); XLSX.writexlsx(io, xf); seekstart(io)
+    t  = C.getChartTitleText(only(C.getCharts(XLSX.readxlsx(io))))
+    @test (t.body.vertical, t.body.anchor) == (:horz, :ctr)
+    p  = only(t.paragraphs)
+    @test p.props.align === :r && (p.runs[1].props.under, p.runs[1].props.caps) == (:dbl, :all)
+
+    # a Pareto chart's line has labels of its own
+    cx = C.addChartEx(s, :pareto, "B2:B4"; categories = "A2:A4", anchor = "D20:K35")
+    @test isnothing(C.getDataLabelPosition(cx, 1; pareto = true))
+    C.setDataLabelPosition(cx, 1, :outEnd)
+    @test C.getDataLabelPosition(cx, 1) === :outEnd && isnothing(C.getDataLabelPosition(cx, 1; pareto = true))
 end

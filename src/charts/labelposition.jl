@@ -118,6 +118,7 @@ end
 
 """
     getDataLabelPosition(c, i; point=nothing) -> Union{Nothing,Symbol}
+    getDataLabelPosition(c::ChartEx, i; point=nothing, pareto=false) -> Union{Nothing,Symbol}
     getDataLabelPosition(c::Chart, d::ChartDataLabel) -> Union{Nothing,Symbol}
 
 Where the data labels of series `i` are drawn, or that of data point `point`, counting from
@@ -125,6 +126,8 @@ Where the data labels of series `i` are drawn, or that of data point `point`, co
 `:t` (above), `:b` (below), `:l` (left), `:r` (right) or `:bestFit`. `nothing` means the
 file doesn't say, so Excel chooses. A point with no label of its own gives its series'
 position. Given a label from [`getSeriesDataLabel`](@ref), it is that label's own.
+
+On a [`ChartEx`](@ref), with `pareto = true`, series `i`'s Pareto line instead; an error if it has none.
 
 See [`setDataLabelPosition`](@ref).
 """
@@ -137,9 +140,10 @@ end
 
 getDataLabelPosition(c::Chart, d::ChartDataLabel) = _sym_val(_node(c, d), "dLblPos")
 
-function getDataLabelPosition(c::ChartEx, i::Integer; point::Union{Nothing,Integer} = nothing)::Union{Nothing,Symbol}
+function getDataLabelPosition(c::ChartEx, i::Integer; point::Union{Nothing,Integer} = nothing,
+                              pareto::Bool = false)::Union{Nothing,Symbol}
     isnothing(point) || point >= 1 || throw(XLSXError("Data point positions start at 1; asked for $point."))
-    lbls = _cx_datalabels(c, i)
+    lbls = _cx_datalabels(c, i; pareto)
     own  = isnothing(point) ? nothing : _cx_symbol(_cx_label(lbls, point), "pos")
     return isnothing(own) ? _cx_symbol(lbls, "pos") : own
 end

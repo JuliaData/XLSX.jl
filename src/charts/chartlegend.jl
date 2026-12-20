@@ -4,11 +4,20 @@
 """
     getChartLegend(c::Chart) -> Union{Nothing,XML.Node}
 
-The `c:legend` element, or `nothing` if the chart has no legend. Returned as a
-node because the legend carries no identity of its own — pass it to
-[`getLegendShapeProps`](@ref) and friends, or read it directly.
+The `c:legend` element, or `nothing` if the chart has no legend.
+
+!!! warning "Deprecated"
+    This gives the file's own XML, and will be removed. Read a legend with
+    [`getLegendPos`](@ref), [`getLegendOverlay`](@ref), [`getLegendShapeProps`](@ref) and
+    [`getLegendTextProps`](@ref).
 """
-getChartLegend(c::Chart) =
+function getChartLegend(c::Chart)
+    Base.depwarn("`getChartLegend` is deprecated: use `getLegendPos`, `getLegendOverlay`, " *
+                 "`getLegendShapeProps` or `getLegendTextProps`.", :getChartLegend)
+    return _legend(c)
+end
+
+_legend(c::Chart) =
     first_element_with_tag(first_element_with_tag(chart_root(c), "chart"), "legend")
 
 """
@@ -20,7 +29,7 @@ getChartLegend(c::Chart) =
 or a legend with no explicit position. Set with [`setLegendPos`](@ref).
 """
 function getLegendPos(c::Chart)
-    v = _attr(first_element_with_tag(getChartLegend(c), "legendPos"), "val")
+    v = _attr(first_element_with_tag(_legend(c), "legendPos"), "val")
     return isnothing(v) ? nothing : Symbol(v)
 end
 
@@ -32,7 +41,7 @@ end
 than beside it. `nothing` means the chart has no legend, or the element was not
 written, in which case Excel treats it as `false`.
 """
-getLegendOverlay(c::Chart) = _bool_val(getChartLegend(c), "overlay")
+getLegendOverlay(c::Chart) = _bool_val(_legend(c), "overlay")
 
 """
     getLegendShapeProps(c::Chart) -> Union{Nothing,DrawingShapeProps}
@@ -40,7 +49,7 @@ getLegendOverlay(c::Chart) = _bool_val(getChartLegend(c), "overlay")
 Fill and border of the legend box (`c:legend/c:spPr`). `nothing` means the chart
 has no legend, or none was written.
 """
-getLegendShapeProps(c::Chart) = parse_drawing_shape_props(_wb(c), getChartLegend(c))
+getLegendShapeProps(c::Chart) = parse_drawing_shape_props(_wb(c), _legend(c))
 
 """
     getLegendTextProps(c::Chart) -> Union{Nothing,DrawingText}
@@ -49,7 +58,7 @@ getLegendShapeProps(c::Chart) = parse_drawing_shape_props(_wb(c), getChartLegend
 Text body for the legend entries (`c:legend/c:txPr`). `nothing` means the chart
 has no legend, or none was written.
 """
-getLegendTextProps(c::Chart)  = parse_drawing_text(_wb(c), getChartLegend(c))
+getLegendTextProps(c::Chart)  = parse_drawing_text(_wb(c), _legend(c))
 
 """
     getPlotAreaShapeProps(c::Chart) -> Union{Nothing,DrawingShapeProps}

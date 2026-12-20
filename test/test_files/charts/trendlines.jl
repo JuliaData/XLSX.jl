@@ -75,7 +75,7 @@ end
         @test _tl_kids(t.raw) == ["name", "spPr", "trendlineType", "forward", "backward", "intercept", "dispRSqr", "dispEq", "trendlineLbl"]
         @test !("trendlineLbl" in _tl_kids(ts[2].raw))
         l = _TL.getTrendlineShapeProps(x, t).line
-        @test l.width == 1.5 && string(l.dash) == "sysDot"
+        @test l.width == 1.5 && l.dash === :sysDot
         @test isempty(_TL.getSeriesTrendlines(x, 2))
     end
     @test _TL.deleteSeriesTrendlines(c, 1) === c && isempty(_TL.getSeriesTrendlines(c, 1))
@@ -119,17 +119,17 @@ end
 
 @testset "error bars" begin
     c = _tl_chart(:column)
-    for (type, name) in (:fixed => :fixedVal, :percent => :percentage, :stdDev => :stdDev)
+    for type in (:fixed, :percent, :stdDev)
         _TL.setSeriesErrorBars(c, 1; type, value = 2.5, bars = :plus)
         e = only(_TL.getSeriesErrorBars(_tl_back(c), 1))
-        @test (e.value_type, e.value, e.bar_type, e.no_end_cap, e.direction) == (name, 2.5, :plus, false, nothing)
+        @test (e.value_type, e.value, e.bar_type, e.no_end_cap, e.direction) == (type, 2.5, :plus, false, nothing)
         @test _tl_kids(e.raw) == ["errBarType", "errValType", "noEndCap", "val", "spPr"]
     end
     _TL.setSeriesErrorBars(c, 1; type = :range, plus = "D2:D7", minus = XLSX.CellRange("E2:E7"))
     b = _tl_back(c)
     e = only(_TL.getSeriesErrorBars(b, 1))
     r = _TL.getErrorBarsCustomRefs(b, e)
-    @test e.value_type === :cust && _tl_kids(e.raw) == ["errBarType", "errValType", "noEndCap", "plus", "minus", "spPr"]
+    @test e.value_type === :range && _tl_kids(e.raw) == ["errBarType", "errValType", "noEndCap", "plus", "minus", "spPr"]
     @test (r.plus.ref, r.minus.ref) == ("S!\$D\$2:\$D\$7", "S!\$E\$2:\$E\$7")
     @test r.plus.data == [0.1, 0.2, 0.3, 0.4, 0.5, 0.6] && r.minus.data == 1:6
     b.package["S"]["D2"] = 9                                             # and they are refreshed
@@ -142,7 +142,7 @@ end
     _TL.setSeriesErrorBars(c, 1; type = :fixed, value = 1, direction = :x)
     _TL.setSeriesErrorBars(c, 1; type = :percent, value = 5)
     es = _TL.getSeriesErrorBars(c, 1)
-    @test sort([(e.direction, e.value_type) for e in es]) == [(:x, :fixedVal), (:y, :percentage)]
+    @test sort([(e.direction, e.value_type) for e in es]) == [(:x, :fixed), (:y, :percent)]
     @test all(e -> _TL.getErrorBarsShapeProps(c, e).line.width == 0.75, es)
     @test _TL.deleteSeriesErrorBars(c, 1) === c && isempty(_TL.getSeriesErrorBars(c, 1))
     @test _TL.deleteSeriesErrorBars(c, 1) === c

@@ -9,8 +9,8 @@ the functions below into scope; the handle and value types are public but not
 exported, so refer to them as `XLSX.Charts.ChartSeries` and so on. They are 
 documented on the [Chart types](chartTypes.md) page.
 
-The names released before the sub-module existed — `getCharts`, `getChart`,
-`getChartData`, `getChartRanges`, `chartType`, `chartSchema`, `AbstractChart`,
+These names — `getCharts`, `getChart`,
+`getChartData`, `getChartRanges`, `getChartType`, `getChartSchema`, `AbstractChart`,
 `Chart`, `ChartEx`, `ChartRef` and `ChartSeries` — are also reachable as
 `XLSX.getCharts` and so on.
 
@@ -51,6 +51,20 @@ Three vocabularies are shared by many setters, and each is listed in full once:
 - **Text-property fields** (`:size`, `:bold`, `:fill`, `:font`, …) — at
   [`setChartTitleTextProp`](@ref).
 
+## What stays the same between versions
+
+Between versions Julia's package manager treats as compatible, XLSX.jl keeps the names
+and arguments of the functions on these pages, the names of the [chart types](chartTypes.md), the fields their docstrings
+describe, and the keyword constructors shown there.
+
+These may change in any version, compatible or not, so don't rely on them:
+
+- the `raw` field of a type, and the `container` and `props` of a [`FormatSite`](@ref),
+  which hold the file's own XML;
+- building a type from a plain list of all its fields, since a new version may add
+  fields;
+- anything in `XLSX.Charts` that isn't in this manual.
+
 ## Finding and reading charts
 
 ```@docs
@@ -69,7 +83,6 @@ getChartRanges
 ```@docs
 getChartTypes
 getChartGroups
-getChartLegend
 getLegendPos
 setLegendPos
 getLegendOverlay
@@ -167,4 +180,14 @@ Sparklines are part of `XLSX` itself, not `XLSX.Charts`. Guide: [Sparklines](../
 XLSX.addSparklines
 XLSX.getSparklines
 XLSX.deleteSparklines
+```
+
+## Deprecated
+
+These still work, with a warning when Julia is started with `--depwarn=yes`, and will
+be removed.
+
+```@docs
+getChartLegend
+getLabelPosition
 ```

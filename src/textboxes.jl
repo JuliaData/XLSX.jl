@@ -255,8 +255,8 @@ function _sp_run_props(tag::String, atts::Dict{Symbol,Any})
     name = get(atts, :name, nothing)
     (isnothing(name) || name isa AbstractString) || throw(XLSXError("The font `name` must be a string. Found `$(repr(name))`."))
     rp = Charts.DrawingRunProps(lang = "en-US", size = Float64(size), bold = bold, italic = italic,
-                                under = isnothing(under) ? nothing : under == "single" ? "sng" : "dbl",
-                                strike = strike === true ? "sngStrike" : nothing, baseline = baseline,
+                                under = isnothing(under) ? nothing : under == "single" ? :sng : :dbl,
+                                strike = strike === true ? :sngStrike : nothing, baseline = baseline,
                                 latin = isnothing(name) ? nothing : String(name))
     node = Charts._run_props_node(rp, tag[3:end], _DML_A)
     color = get(atts, :color, nothing)

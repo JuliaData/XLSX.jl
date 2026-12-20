@@ -204,14 +204,14 @@ include("textboxes.jl")   # uses the DrawingML layer in Charts
 
 # Names released as `XLSX.x` before the sub-module existed.
 using .Charts: AbstractChart, Chart, ChartEx, ChartRef, ChartSeries,
-    chartSchema, getChartSchema, chartType, getChartType,
+    getChartSchema, getChartType,
     getCharts, getChart, getChartData, getChartRanges
 
 @static if VERSION >= v"1.11"
     eval(Meta.parse("""
     public Charts,
             AbstractChart, Chart, ChartEx, ChartRef, ChartSeries,
-            chartSchema, getChartSchema, chartType, getChartType, 
+            getChartSchema, getChartType,
             getCharts, getChart, getChartData, getChartRanges
     """))
 end

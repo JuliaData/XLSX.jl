@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **Breaking:** chart settings that are one of a fixed list of words, such as a line's `dash` or a font's `under`, read back as a `Symbol`, as they are set. Before, they were a `String`. **Code such as `line.dash == "dash"` now gives `false`, with no error.** The *Migration Guide* lists the fields
+- **Breaking:** the `value_type` of error bars is `:fixed`, `:percent` or `:range`, as `setSeriesErrorBars` takes. Before, it was `:fixedVal`, `:percentage` or `:cust`
+- **Breaking:** `chartType`, `chartSchema`, `chart.title`, `chart.series` and `chart.charttypes`, deprecated in v0.13.0, are removed. Use `getChartType`, `getChartSchema`, `getChartTitle`, `getChartSeries` and `getChartTypes`
+- **Deprecated:** `getLabelPosition`: use `getDataLabelPosition`, which now takes `pareto` too. `getChartLegend`: use `getLegendPos` and the other legend functions
+- Charts are no longer experimental. The manual says which parts of `XLSX.Charts` stay the same between versions
 - **Fix:** a chart on a worksheet can plot cells on another sheet, as in `addSeries(c, "Data!B2:B6")`, and `addChartEx` too. The same goes for categories, names and titles taken from cells. Before, only a defined name or a chart on its own sheet could
 - `setSeriesName`, `getSeriesName`, `getSeriesNameRange` and `getChartSeriesCount` work on every chart. Before, they were only for the kinds `addChartEx` makes. `setSeriesName` also takes a cell, as `setChartTitleText` does
 - **Fix:** `:x` and `:y` find the axes of charts made by openpyxl, which records both as being on the left, and titles given to them are turned the right way. Before, both were errors

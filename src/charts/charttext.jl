@@ -146,7 +146,7 @@ end
 # Each run property's value type: its field type, `Union{Nothing,T}`, without the
 # `Nothing`. Taken by intersecting with the types the fields hold, since Base has no
 # public way to remove a type from a Union; a field of any other type fails the check.
-const _RUN_PROP_VALUE_TYPES = Union{String,Float64,Bool,DrawingFill,DrawingLine}
+const _RUN_PROP_VALUE_TYPES = Union{String,Symbol,Float64,Bool,DrawingFill,DrawingLine}
 
 const _RUN_PROP_TYPES = Dict{Symbol,Type}(
     f => typeintersect(t, _RUN_PROP_VALUE_TYPES)

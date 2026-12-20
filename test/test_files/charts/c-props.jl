@@ -397,7 +397,7 @@
 
         sp = XLSX.Charts.getTrendlineShapeProps(c, t)
         @test sp.line.width == 1.5                       # w="19050"
-        @test sp.line.dash == "sysDot"                   # element, not attribute
+        @test sp.line.dash == :sysDot                   # element, not attribute
         @test isnothing(sp.fill)
 
         # The label carries formatting but no typed text.
@@ -414,7 +414,7 @@
         e = es[1]
         @test isnothing(e.direction)                     # omitted on a bar chart
         @test e.bar_type == :both
-        @test e.value_type == :fixedVal
+        @test e.value_type == :fixed
         @test e.value == 0.5
         @test e.no_end_cap === false
 
@@ -607,18 +607,18 @@
 
         # dash by either vocabulary
         c = XLSX.Charts.setSeriesLineDash(c, 2, :roundDot)
-        @test XLSX.Charts.getSeriesLine(c, 2).value.dash == "sysDot"
+        @test XLSX.Charts.getSeriesLine(c, 2).value.dash == :sysDot
         c = XLSX.Charts.setSeriesLineDash(c, 2, :sysDash)
-        @test XLSX.Charts.getSeriesLine(c, 2).value.dash == "sysDash"
+        @test XLSX.Charts.getSeriesLine(c, 2).value.dash == :sysDash
 
         c = XLSX.Charts.setSeriesLineCap(c, 2, :round)
-        @test XLSX.Charts.getSeriesLine(c, 2).value.cap == "rnd"
+        @test XLSX.Charts.getSeriesLine(c, 2).value.cap == :rnd
 
         c = XLSX.Charts.setSeriesLineCompound(c, 2, :double)
-        @test XLSX.Charts.getSeriesLine(c, 2).value.compound == "dbl"
+        @test XLSX.Charts.getSeriesLine(c, 2).value.compound == :dbl
 
         c = XLSX.Charts.setSeriesLineJoin(c, 2, :miter)
-        @test XLSX.Charts.getSeriesLine(c, 2).value.join == "miter"
+        @test XLSX.Charts.getSeriesLine(c, 2).value.join == :miter
         c = XLSX.Charts.setSeriesLineMiterLimit(c, 2, 8)
         @test XLSX.Charts.getSeriesLine(c, 2).value.miter_limit ≈ 8.0
 
@@ -630,12 +630,12 @@
         # :inherit removes one property and leaves the rest
         c = XLSX.Charts.setSeriesLineDash(c, 2, :inherit)
         e = XLSX.Charts.getSeriesLine(c, 2)
-        @test isnothing(e.value.dash) && e.value.cap == "rnd" && e.value.width ≈ 2.25
+        @test isnothing(e.value.dash) && e.value.cap == :rnd && e.value.width ≈ 2.25
 
         # the sugar is one rebuild, and a bad value leaves nothing applied
         c = XLSX.Charts.setSeriesLine(c, 3; color="blue", width=1.5, dash=:dash)
         e = XLSX.Charts.getSeriesLine(c, 3)
-        @test e.value.fill.fgcolor.rgb == "0000FF" && e.value.width ≈ 1.5 && e.value.dash == "dash"
+        @test e.value.fill.fgcolor.rgb == "0000FF" && e.value.width ≈ 1.5 && e.value.dash == :dash
 
         before = XML.write(XLSX.Charts.getSeriesShapeProps(c, 3).raw)
         @test_throws XLSX.XLSXError XLSX.Charts.setSeriesLine(c, 3; width=3, dash=:nonsense)
@@ -781,12 +781,12 @@
         # underline, strike and caps take their DrawingML vocabularies — as Symbol
         # or String — plus Excel's names and, for the first two, a Bool. Anything
         # else would make a part Excel refuses, so it throws.
-        for (field, v, want) in ((:under, :dbl, "dbl"), (:underline, "wavy", "wavy"),
-                                 (:under, :single, "sng"), (:under, true, "sng"),
-                                 (:under, false, "none"),
-                                 (:strike, "dblStrike", "dblStrike"), (:strikethrough, true, "sngStrike"),
-                                 (:strike, :none, "noStrike"),
-                                 (:caps, :small, "small"), (:caps, "all", "all"))
+        for (field, v, want) in ((:under, :dbl, :dbl), (:underline, "wavy", :wavy),
+                                 (:under, :single, :sng), (:under, true, :sng),
+                                 (:under, false, :none),
+                                 (:strike, "dblStrike", :dblStrike), (:strikethrough, true, :sngStrike),
+                                 (:strike, :none, :noStrike),
+                                 (:caps, :small, :small), (:caps, "all", :all))
             c = XLSX.Charts.setLabelTextProp(c, 1, field, v)
             f = get(XLSX.Charts._RUN_PROP_ALIASES, field, field)
             @test XLSX.Charts.getLabelTextProp(c, 1, f).value == want
@@ -842,7 +842,7 @@
         # the chart space rung
         c = XLSX.Charts.setChartSpaceTextProp(c, :caps, "all")
         e = XLSX.Charts.getLabelTextProp(c, 3, :caps)
-        @test e.value == "all" && e.site.level === :chartspace
+        @test e.value === :all && e.site.level === :chartspace
 
         # survives a write and reopen
         XLSX.writexlsx(tmp, xf; overwrite=true)
@@ -1217,7 +1217,7 @@
             @test isnothing(XLSX.Charts.getLegendEntryDeleted(c, 2))
             c = XLSX.Charts.setLegendEntryDeleted(c, 2, false)
             @test XLSX.Charts.getLegendEntryDeleted(c, 2) === false
-            lg = XLSX.Charts.getChartLegend(c)
+            lg = XLSX.Charts._legend(c)
             entries = [k for k in XML.eachelement(lg) if XLSX.localname(k) == "legendEntry"]
             @test [XLSX.Charts._int_val(k, "idx") for k in entries] == [0, 1, 2]
             @test issorted([findfirst(==(XLSX.localname(k)), XLSX.Charts.CHILD_ORDER[(XLSX.Charts.NS_C, "legend")])
@@ -1256,9 +1256,9 @@
             pfx = XLSX.Charts.ns_prefixes(XLSX.Charts.chart_root(c))
             c = XLSX.Charts._set_legend(c, (lg, key, _) -> XLSX.Charts.insert_child(lg, key,
                     XML.Element(XLSX.Charts.prefixed_tag(pfx[XLSX.Charts.NS_C], "layout"))))
-            @test !isnothing(XLSX.first_element_with_tag(XLSX.Charts.getChartLegend(c), "layout"))
+            @test !isnothing(XLSX.first_element_with_tag(XLSX.Charts._legend(c), "layout"))
             c = XLSX.Charts.setLegendPos(c, :tr; overlay=true)
-            lg = XLSX.Charts.getChartLegend(c)
+            lg = XLSX.Charts._legend(c)
             @test isnothing(XLSX.first_element_with_tag(lg, "layout"))
             @test issorted([findfirst(==(XLSX.localname(k)), XLSX.Charts.CHILD_ORDER[lkey])
                             for k in XML.eachelement(lg)])
@@ -1493,14 +1493,14 @@
             for v in (true, 1)
                 @test run_props(Dict{Symbol,Any}(:bold => v)).bold === true
                 @test run_props(Dict{Symbol,Any}(:italic => v)).italic === true
-                @test run_props(Dict{Symbol,Any}(:under => v)).under == "sng"
-                @test run_props(Dict{Symbol,Any}(:strike => v)).strike == "sngStrike"
+                @test run_props(Dict{Symbol,Any}(:under => v)).under == :sng
+                @test run_props(Dict{Symbol,Any}(:strike => v)).strike == :sngStrike
             end
             for v in (false, 0)                                  # explicit off, not absent
                 @test run_props(Dict{Symbol,Any}(:bold => v)).bold === false
                 @test run_props(Dict{Symbol,Any}(:italic => v)).italic === false
-                @test run_props(Dict{Symbol,Any}(:under => v)).under == "none"
-                @test run_props(Dict{Symbol,Any}(:strike => v)).strike == "noStrike"
+                @test run_props(Dict{Symbol,Any}(:under => v)).under == :none
+                @test run_props(Dict{Symbol,Any}(:strike => v)).strike == :noStrike
             end
             @test_throws XLSX.XLSXError run_props(Dict{Symbol,Any}(:bold => "yes"))
             @test run_props(Dict{Symbol,Any}(:vertAlign => "superscript")).baseline ≈ 0.30
@@ -1736,7 +1736,7 @@
                 @test [x.text for x in r] == ["H", "2", "O"]
                 @test isnothing(r[1].props)
                 @test r[2].props.baseline ≈ -0.25 && r[2].props.latin == "Arial"
-                @test r[3].props.under == "sng" && r[3].props.strike == "noStrike"
+                @test r[3].props.under == :sng && r[3].props.strike == :noStrike
             finally
                 isfile(tmp) && rm(tmp)
             end
@@ -1971,13 +1971,13 @@
         @test isnothing(tm.order)
         ln = XLSX.Charts.getTrendlineShapeProps(c, tp).line
         @test ln.width ≈ 1.5
-        @test ln.dash == "sysDot"
+        @test ln.dash == :sysDot
 
         # Custom error bars with cell references for both directions.
         c = chart("errbars")
         e = only(XLSX.Charts.getSeriesErrorBars(c, 1))
         @test e.bar_type === :both
-        @test e.value_type === :cust
+        @test e.value_type === :range
         @test isnothing(e.direction)                                 # no c:errDir written
         @test e.no_end_cap === false
         refs = XLSX.Charts.getErrorBarsCustomRefs(c, e)
@@ -1997,7 +1997,7 @@
         c = chart("join")
         l = XLSX.Charts.getSeriesLine(c, 1).value
         @test l.width ≈ 3.0
-        @test l.join == "bevel"
+        @test l.join == :bevel
     end
 
     @testset "gridlines written without c:spPr are still gridlines" begin

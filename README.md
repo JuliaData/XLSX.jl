@@ -65,7 +65,7 @@ julia> Pkg.add("XLSX")
 * Native Excel Tables
 * Merged cells, column widths, row heights, hidden and grouped rows and columns, and freeze/split panes
 * Hyperlinks, images and cell comments
-* Native Excel charts: read, format and create (experimental)
+* Native Excel charts: read, format and create
 * [FileIO.jl](https://github.com/JuliaIO/FileIO.jl) integration
 
 See the [documentation](https://juliadata.github.io/XLSX.jl/stable) for guides and the full API.

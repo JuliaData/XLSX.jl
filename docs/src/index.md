@@ -32,7 +32,7 @@ This package follows ECMA-376 to parse and generate XLSX files.
   and [freeze/split panes](formatting/freezeAndSplitPanes.md)
 * [Adding, copying, renaming, moving and deleting sheets](sheets/worksheets.md)
 * [Hyperlinks](sheets/hyperlinks.md), [images](sheets/images.md) and [cell comments](sheets/comments.md)
-* Native [Excel charts](charts/excelCharts.md): read, format and create (experimental)
+* Native [Excel charts](charts/excelCharts.md): read, format and create
 * [FileIO.jl](https://github.com/JuliaIO/FileIO.jl) integration (see the [FileIO Tutorial](tutorial/FileIOtutorial.md))
 
 [Supported features](features.md) lists every Excel feature, what XLSX.jl can do with it,

@@ -6,7 +6,8 @@ CurrentModule = XLSX.Charts
 
 The types the chart API takes and returns: handles, the value types read from a
 chart, and the DrawingML structs that carry formatting. The functions are on the
-[Charts](charts.md) page.
+[Charts](charts.md) page, which also says
+[what stays the same between versions](charts.md#What-stays-the-same-between-versions).
 
 ## Handles and values
 

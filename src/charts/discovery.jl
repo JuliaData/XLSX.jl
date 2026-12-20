@@ -534,8 +534,6 @@ end
 getChartSchema(::Chart)   = :c
 getChartSchema(::ChartEx) = :cx
 
-@deprecate chartSchema(c::AbstractChart) getChartSchema(c)
-
 """
     getChartType(c::AbstractChart) -> Symbol
 
@@ -566,8 +564,6 @@ function getChartType(c::ChartEx)::Symbol
     only(ls) == "clusteredColumn" && return _cx_has_binning(c) ? :histogram : :clusteredColumn
     return Symbol(only(ls))
 end
-
-@deprecate chartType(c::AbstractChart) getChartType(c)
 
 """
     getChartKind(c::AbstractChart) -> Union{Nothing,Symbol}

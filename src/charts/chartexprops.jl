@@ -357,12 +357,15 @@ end
 """
     getLabelPosition(c::ChartEx, i; pareto=false) -> Union{Nothing, Symbol}
 
-Data label position for series `i`, e.g. `:outEnd` (outside-end), `:inEnd`
-(inside-end), `:ctr` (centre). With
-`pareto = true`, series `i`'s Pareto line instead; an error if it has none.
+Where the data labels of series `i` are drawn.
+
+!!! warning "Deprecated"
+    Use [`getDataLabelPosition`](@ref), which does the same on every chart.
 """
-getLabelPosition(c::ChartEx, i::Integer; pareto::Bool = false) =
-    _cx_symbol(_cx_datalabels(c, i; pareto), "pos")
+function getLabelPosition(c::ChartEx, i::Integer; pareto::Bool = false)
+    Base.depwarn("`getLabelPosition(c, i)` is deprecated; use `getDataLabelPosition(c, i)`.", :getLabelPosition)
+    return getDataLabelPosition(c, i; pareto)
+end
 
 # ---- formatting cascades ---------------------------------------------------
 

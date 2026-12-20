@@ -2,12 +2,6 @@
 CurrentModule = XLSX.Charts
 ```
 
-!!! note "Experimental"
-
-    Handling of native Excel charts in XLSX.jl is experimental and a work in 
-    progress. All aspects may be subject to change. Feedback is welcome!
-
-
 # Charts
 
 !!! tip "Start here: create a chart"

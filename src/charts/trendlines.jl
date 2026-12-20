@@ -148,8 +148,6 @@ end
 
 # ---- error bars ---------------------------------------------------------------
 
-const _ERROR_TYPES = (fixed = "fixedVal", percent = "percentage", stdDev = "stdDev", stdErr = "stdErr", range = "cust")
-
 _error_direction(e::XML.Node) = something(_sym_val(e, "errDir"), :y)     # bar charts have only y, and don't say so
 
 """

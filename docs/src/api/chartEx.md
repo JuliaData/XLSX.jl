@@ -25,7 +25,6 @@ getSeriesQuartileMethod
 getSeriesParentLabelLayout
 getLabelFlag(::ChartEx, ::Integer, ::Symbol)
 setLabelFlag(::ChartEx, ::Integer, ::Symbol, ::Bool)
-getLabelPosition
 setSeriesLayoutFlag
 setSeriesSubtotals
 setSeriesBinning

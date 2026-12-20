@@ -2,12 +2,6 @@
 CurrentModule = XLSX.Charts
 ```
 
-!!! note "Experimental"
-
-    Handling of native Excel charts in XLSX.jl is experimental and a work in 
-    progress. All aspects may be subject to change. Feedback is welcome!
-
-
 # Formatting charts
 
 ```julia
@@ -95,10 +89,8 @@ remember:
 `:solid`, `:dash` and `:dashDot`; `:flat`; and `:thickThin` and `:thinThick` are
 spelled the same either way.
 
-Setters take symbols; getters report strings, because that is what the file
-holds. So `dash = :sysDot` reads back as `"sysDot"`, and an Excel name you set
-comes back as its DrawingML equivalent — `dash = :longDash` reads back as
-`"lgDash"`.
+Getters give the DrawingML name, because that is what the file holds. So
+`dash = :sysDot` reads back as `:sysDot`, and `dash = :longDash` as `:lgDash`.
 
 ## Three states, not two
 
@@ -372,6 +364,14 @@ julia> setDataLabelPosition(c, 1, :outEnd; point = 3); # but the third above its
 
 ## Titles and legends
 
+A title can be read as plain text, or with its formatting:
+
+| | [`getChartTitle`](@ref), [`getAxisTitle`](@ref) | [`getChartTitleText`](@ref), [`getAxisTitleText`](@ref) |
+| --- | --- | --- |
+| gives | plain text, a `String` | text with its formatting, a [`DrawingText`](@ref) |
+| title taken from a cell | the cell's text, as last saved | `nothing` |
+| charts `addChartEx` makes | yes | no |
+
 A title's text and its formatting are separate. [`getChartTitleText`](@ref)
 gives the literal rich text, [`getChartTitleRef`](@ref) the formula when the
 title is bound to a cell, and [`getChartTitleTextProps`](@ref) the formatting
@@ -467,9 +467,8 @@ julia> setChartTitleText(cx, rt);
 julia> setAxisTitleText(cx, 1, CellRef("B1"));
 ```
 
-Legends are read through [`getChartLegend`](@ref) and its companions —
-[`getLegendPos`](@ref), [`getLegendOverlay`](@ref),
-[`getLegendShapeProps`](@ref), [`getLegendTextProps`](@ref) — and their text is
+Legends are read through [`getLegendPos`](@ref), [`getLegendOverlay`](@ref),
+[`getLegendShapeProps`](@ref) and [`getLegendTextProps`](@ref), and their text is
 set with [`setLegendTextProp`](@ref).
 
 [`setLegendPos`](@ref) moves the legend to one of Excel's five positions: `:b`

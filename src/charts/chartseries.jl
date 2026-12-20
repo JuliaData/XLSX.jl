@@ -257,6 +257,15 @@ getTrendlineLabelShapeProps(c::Chart, t::ChartTrendline) = parse_drawing_shape_p
 
 _trendline_lbl(n::XML.Node) = first_element_with_tag(n, "trendlineLbl")
 
+# The words `setSeriesErrorBars` takes for the kinds of error bar, and the file's.
+const _ERROR_TYPES = (fixed = "fixedVal", percent = "percentage", stdDev = "stdDev", stdErr = "stdErr", range = "cust")
+
+function _error_type(e::XML.Node)
+    v = _sym_val(e, "errValType")
+    k = findfirst(==(string(v)), _ERROR_TYPES)
+    return something(k, Some(v))
+end
+
 # --- error bars -----------------------------------------------------------
 
 """
@@ -269,7 +278,7 @@ function getSeriesErrorBars(c::Chart, i::Integer)::Vector{ChartErrorBars}
     _, ser = _series_pick(c, chart_root(c), i)
     sidx = _ser_idx(ser)
     return [ChartErrorBars(sidx, k, _sym_val(el, "errDir"), _sym_val(el, "errBarType"),
-                           _sym_val(el, "errValType"), _num_val(el, "val"),
+                           _error_type(el), _num_val(el, "val"),
                            _bool_val(el, "noEndCap"), el)
             for (k, el) in enumerate(elements_with_tag(ser, "errBars"))]
 end
