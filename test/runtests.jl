@@ -160,6 +160,7 @@ testgroup("Charts", [
     "deleting chart series"   => "charts/deleteseries.jl",
     "chart position"          => "charts/placement.jl",
     "fills, label positions"  => "charts/labelposition.jl",
+    "trendlines, error bars"  => "charts/trendlines.jl",
     "chart imports"           => "charts/imports.jl",
 ])
 testgroup("Quality", [

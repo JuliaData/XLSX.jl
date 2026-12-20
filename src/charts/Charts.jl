@@ -159,7 +159,7 @@ export
     getAxisMajorUnit, getAxisMinorUnit, getAxisLabelAlign, getAxisLabelOffset,
     getAxisMultiLevelLabels, getAxisCrossBetween,
     setAxisTitleText, setAxisTitleTextProp, setAxisTickLabelPos, 
-    setAxisScaling, setAxisMin, setAxisMax, setAxisOrientation, 
+    setAxisScaling, setAxisMin, setAxisMax, setAxisLogBase, setAxisOrientation, 
     setAxisCrosses, setAxisCrossesAt, setAxisNumberFormatCode, setAxisNumberFormatLinked, 
     setAxisMajorTickMark, setAxisMinorTickMark, setAxisGridlines, setAxisTextProp, setAxisLine,
     setAxisMajorUnit, setAxisMinorUnit,
@@ -170,10 +170,13 @@ export
     getLabelTextProp, getLabelFlag, getLabelPosition,
     setMarker, setMarkerSymbol, setMarkerSize, setMarkerFill,
     setMarkerLineColor, setMarkerLineWidth,
-    setLabelText, setLabelTextProp, setLabelDeleted, setLabelFlag,
+    setLabelText, setLabelTextProp, setLabelDeleted, getLabelDeleted, setLabelFlag,
     # Trendlines and error bars
     getTrendlineShapeProps, getTrendlineLabelText, getTrendlineLabelTextProps,
     getTrendlineLabelShapeProps, getErrorBarsShapeProps, getErrorBarsCustomRefs,
+    addSeriesTrendline, deleteSeriesTrendlines, setSeriesErrorBars, deleteSeriesErrorBars,
+    # Pulled-out slices
+    getSeriesExplosion, setSeriesExplosion,
     # Types users construct
     SchemeColor,
     # Predicates
@@ -214,6 +217,7 @@ include("chartexprops.jl")
 include("deleteseries.jl")
 include("placement.jl")
 include("labelposition.jl")
+include("trendlines.jl")
 include("wrongtype.jl")        # last: it adds methods to the functions above
 
 end # module Charts

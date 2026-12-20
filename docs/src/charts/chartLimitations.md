@@ -117,6 +117,13 @@ The same applies to the options [`addSeries`](@ref) takes: `smooth` is for line
 and scatter series, `line` for scatter, and `color` has no meaning on a pie or
 doughnut chart, whose points are colored individually.
 
+## Trendlines and error bars belong to some chart kinds only
+
+As in Excel, [`addSeriesTrendline`](@ref) throws on stacked, pie, doughnut and radar charts,
+and [`setSeriesErrorBars`](@ref) on pie, doughnut and radar charts. Their line can be read but
+not yet changed: a new trendline is dotted in its series' color, and new error bars are thin
+and gray.
+
 ## Resolving text properties
 
 [`getLabelTextProp`](@ref) resolves one run property up the cascade for a

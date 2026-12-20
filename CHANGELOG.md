@@ -20,6 +20,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `setChartSpaceFill` and `setPlotAreaFill` set the fill of a whole chart and of its plot area. `getChartSpaceShapeProps` and `getPlotAreaShapeProps` read them on every chart, not just those `addChart` makes
 - `setDataLabelPosition` sets where a series' data labels go, or one point's, and refuses a position Excel doesn't allow for that kind of chart, which could stop it opening the file. `getDataLabelPosition` takes a series too, and works on every chart
 - **Fix:** formatting a single data label, as with `setLabelTextProp` given a point, keeps it where its series' labels are. Before, Excel moved it to the default position
+- `addSeriesTrendline` adds a trendline to a series of a chart: linear, logarithmic, exponential, power, polynomial or moving average, with its equation and R² if wanted. `deleteSeriesTrendlines` deletes them
+- `setSeriesErrorBars` gives a series error bars, of a fixed length, a percentage, standard deviations, the standard error, or taken from cells. `deleteSeriesErrorBars` deletes them
+- `setAxisLogBase`, and `logBase` in `setAxisScaling`, make a value axis logarithmic, with a base from 2 to 1000
+- `setSeriesExplosion` pulls out the slices of a pie or doughnut chart, or one of them, and `getSeriesExplosion` reads it
+- `getLabelDeleted` says whether the label of a point has been deleted
+- **Changed:** on a logarithmic axis, `setAxisMin`, `setAxisMax` and `setAxisScaling` refuse a bound of 0 or less, as Excel does
 - **Fix:** a chart's `sheet`, `from` and `to` are where it is now. Before, they were where it was when `getCharts` or `addChart` returned it, so after its sheet was renamed `addSeries`, `deleteChart` and others failed until it was fetched again
 - **Fix:** `setLegendEntryDeleted` and `getLegendEntryDeleted` use the right legend entry in charts whose legend Excel lists last to first: clustered bar charts, and stacked column, line and area charts with the legend at a side. Before, setting it hid another series' entry. The same goes for combo charts whose line comes first, and charts a series was deleted from. On pie and doughnut charts, whose legends list points, they take a point
 - **Fix:** a hidden legend entry stays with its series when a series is added, the legend is moved, an axis is reversed or the chart is made a combo chart

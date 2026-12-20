@@ -583,6 +583,16 @@ checking them together, so a range can be moved past its old bounds in one
 call. [`setAxisMin`](@ref), [`setAxisMax`](@ref) and
 [`setAxisOrientation`](@ref) set one each.
 
+[`setAxisLogBase`](@ref) makes a value axis logarithmic, with a base from 2 to 1000, and
+`:inherit` makes it linear again. A bound of 0 or less can't be shown on one, so change
+both together where there is one:
+
+```julia
+julia> setAxisLogBase(c, :y, 10);
+
+julia> setAxisScaling(c, :y; logBase = 10, min = 1);
+```
+
 [`setAxisNumberFormatCode`](@ref) also unlinks the format from the source cells,
 without which Excel ignores it. A two-section code such as `"0%;0%"` shows
 negative values without a minus sign.
@@ -612,6 +622,41 @@ julia> setAxisCrosses(c, ax, :max);                    # keep the value axis at 
 That pair is the usual fix for a bar chart, which plots its first category at
 the bottom: reversing the categories moves the value axis to the top, and
 crossing at the maximum category moves it back.
+
+## Trendlines and error bars
+
+[`addSeriesTrendline`](@ref) adds a trendline to a series: `:linear`, unless told otherwise,
+`:log`, `:exp`, `:power`, `:poly` or `:movingAvg`. It is dotted, in the series' color, as in
+Excel, which works out the line itself when it opens the file:
+
+```julia
+julia> addSeriesTrendline(c, 1; forward = 2, displayEquation = true, displayRSquared = true);
+
+julia> addSeriesTrendline(c, 1, :movingAvg; period = 3, name = "3-month average");
+```
+
+[`setSeriesErrorBars`](@ref) gives a series error bars of a fixed length, a percentage, a
+number of standard deviations or the standard error, or takes their lengths from cells:
+
+```julia
+julia> setSeriesErrorBars(c, 1; type = :percent, value = 5);
+
+julia> setSeriesErrorBars(c, 1; type = :range, plus = "D2:D7", minus = "E2:E7");
+```
+
+Scatter and bubble charts can have horizontal ones too, with `direction = :x`.
+[`deleteSeriesTrendlines`](@ref) and [`deleteSeriesErrorBars`](@ref) delete them. Excel has no
+trendlines on stacked, pie, doughnut or radar charts, and no error bars on the last three,
+so there they are errors.
+
+## Pulling out slices
+
+[`setSeriesExplosion`](@ref) pulls out the slices of a pie or doughnut chart, by a percentage
+of its radius. Without a point it moves every slice, so set single ones afterwards:
+
+```julia
+julia> setSeriesExplosion(c, 1, 15; point = 2);      # only the second slice
+```
 
 ## Bar spacing
 

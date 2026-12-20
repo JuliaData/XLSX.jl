@@ -391,7 +391,7 @@ getAxisMax(c::Chart, ax::AxisRef)     = _num_val(_axis_scaling(_axnode(c, ax)), 
 """
     getAxisLogBase(c::Chart, ax::ChartAxis) -> Union{Nothing,Float64}
 
-`c:scaling/c:logBase`. `nothing` means a linear axis.
+`c:scaling/c:logBase`. `nothing` means a linear axis. See [`setAxisLogBase`](@ref).
 """
 getAxisLogBase(c::Chart, ax::AxisRef) = _num_val(_axis_scaling(_axnode(c, ax)), "logBase")
 
@@ -542,7 +542,7 @@ setAxisTickLabelPos(c::Chart, ax::AxisRef, pos::Symbol) =
         _with_val(el, key, pfx, "tickLblPos", _check_sym(pos, _AX_TICK_LBL_POS, "tick label position")))
 
 """
-    setAxisScaling(c, ax; orientation, min, max) -> Chart
+    setAxisScaling(c, ax; orientation, min, max, logBase) -> Chart
 
 Set several `c:scaling` properties in one rebuild. A keyword left unspecified is
 left alone; `:inherit` removes it.
@@ -550,6 +550,8 @@ left alone; `:inherit` removes it.
 - `orientation` — `:minMax`, or `:maxMin` to plot the axis in reverse order.
 - `min`, `max` — fixed bounds, as finite `Real`s in the axis's own units (on a
   date axis, Excel date serial numbers). `:inherit` returns a bound to automatic.
+- `logBase` — a base from 2 to 1000 for a logarithmic scale, on a value axis, or
+  `:inherit` for a linear one. Such an axis can't have a bound of 0 or less.
 
 Throws if the resulting bounds would have `min ≥ max`. Checking once all
 keywords are applied means a range can be moved in one call past its old
@@ -559,23 +561,58 @@ might not allow.
 Throws if the axis has no `c:scaling`; see [`getAxisOrientation`](@ref).
 """
 function setAxisScaling(c::Chart, ax::AxisRef;
-                        orientation = nothing, min = nothing, max = nothing)
-    all(isnothing, (orientation, min, max)) && return c
+                        orientation = nothing, min = nothing, max = nothing, logBase = nothing)
+    all(isnothing, (orientation, min, max, logBase)) && return c
     o  = isnothing(orientation) ? nothing : _check_sym(orientation, _AX_ORIENTATIONS, "axis orientation")
     lo = isnothing(min) ? nothing : _finite(min, "An axis minimum")
     hi = isnothing(max) ? nothing : _finite(max, "An axis maximum")
+    base = isnothing(logBase) ? nothing : _log_base(logBase)
     skey = (NS_C, "scaling")
     return _set_axis(c, ax, (el, key, pfx) -> begin
         sc = _axis_scaling(el)
+        if !isnothing(base)
+            base === :inherit || key[2] == "valAx" || throw(XLSXError(
+                "Only a value axis can be logarithmic, not a category or date axis."))
+            sc = _with_val(sc, skey, pfx, "logBase", base)
+        end
         isnothing(o)  || (sc = _with_val(sc, skey, pfx, "orientation", o))
         isnothing(lo) || (sc = _with_val(sc, skey, pfx, "min", lo))
         isnothing(hi) || (sc = _with_val(sc, skey, pfx, "max", hi))
         a, b = _num_val(sc, "min"), _num_val(sc, "max")
         isnothing(a) || isnothing(b) || a < b || throw(XLSXError(
             "Axis minimum ($a) must be less than its maximum ($b)."))
+        if !isnothing(_num_val(sc, "logBase")) && !all(isnothing, (base, lo, hi))
+            for x in (a, b)
+                isnothing(x) || x > 0 || throw(XLSXError(
+                    "A logarithmic axis can't have a bound of 0 or less; got $x. Set `min` and `max` with " *
+                    "`setAxisScaling`, or give `:inherit` for automatic ones."))
+            end
+        end
         insert_child(el, key, sc)
     end)
 end
+
+function _log_base(v)
+    v === :inherit && return :inherit
+    v isa Real && !(v isa Bool) && 2 <= v <= 1000 ||
+        throw(XLSXError("The base of a logarithmic axis is a number from 2 to 1000, or `:inherit` for a linear axis; got $(repr(v))."))
+    return _xsd_double(Float64(v))
+end
+
+"""
+    setAxisLogBase(c, ax, base) -> Chart
+
+Give a value axis a logarithmic scale of base `base`, from 2 to 1000: Excel's
+"Logarithmic scale". Each gridline is then `base` times the last. `:inherit`
+makes the axis linear again.
+
+Excel can't show 0 or less on such an axis, so it is an error where the axis has
+a fixed minimum or maximum like that. [`setAxisScaling`](@ref) changes both at
+once: `setAxisScaling(c, :y; logBase = 10, min = 1)`.
+
+See [`getAxisLogBase`](@ref).
+"""
+setAxisLogBase(c::Chart, ax::AxisRef, base) = setAxisScaling(c, ax; logBase = base)
 
 """
     setAxisMin(c, ax, value) -> Chart
