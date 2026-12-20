@@ -72,6 +72,16 @@ julia> setAxisLine(c, :y; color = "000000", width = 1);
 
 ![Two column charts side by side. Left, Excel's default formatting. Right, the first series filled red with a dotted black outline, and a black border round the plot area](../images/chartFormat_fill.png)
 
+[`setPlotAreaFill`](@ref) fills the plot area, and [`setChartSpaceFill`](@ref) the whole
+chart behind it. Both take the colors `setSeriesFill` does, `:none` to let what is
+behind show through, and `:inherit`:
+
+```julia
+julia> setChartSpaceFill(c, "F2F2F2");
+
+julia> setPlotAreaFill(c, :none);
+```
+
 Widths are points, as in Excel's own boxes. Dash, cap and compound take the
 DrawingML name or Excel's name for the same thing, whichever you find easier to
 remember:
@@ -349,6 +359,16 @@ labels have no category name, and a Pareto line has no labels at all.
 
 Formatting labels with [`setLabelTextProp`](@ref) doesn't make them appear, so
 style them and show them in either order.
+
+[`setDataLabelPosition`](@ref) says where they go, for the whole series or for one
+point. It takes only the positions Excel offers for that kind of chart, since Excel may
+not open a file with any other:
+
+```julia
+julia> setDataLabelPosition(c, 1, :inEnd);             # inside the end of each column
+
+julia> setDataLabelPosition(c, 1, :outEnd; point = 3); # but the third above its column
+```
 
 ## Titles and legends
 

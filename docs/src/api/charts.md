@@ -92,6 +92,8 @@ getChartSpaceShapeProps
 getChartSpaceTextProps
 setChartSpaceTextProp
 setPlotAreaLine
+setPlotAreaFill
+setChartSpaceFill
 getChartDispBlanksAs
 setChartDispBlanksAs
 ```

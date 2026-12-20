@@ -362,3 +362,58 @@ end
 setPlotAreaLine(c::Chart, what::Symbol) =
     _set_shape_under(c, _plotarea_steps, _line_instruction(what))
 
+# ── Fills of the plot area and the whole chart ────────────────────────────────
+
+"""
+    setPlotAreaFill(c, color) -> chart
+
+Set the fill of the plot area, the part inside the axes. $(_DOC_COLOR_ARG) `:none` makes it
+clear, so the chart's own fill shows through, and `:inherit` removes the setting.
+
+See [`setChartSpaceFill`](@ref) for the whole chart, [`setPlotAreaLine`](@ref) for the
+border and [`getPlotAreaShapeProps`](@ref) to read the fill back.
+"""
+setPlotAreaFill(c::Chart, color) = _set_shape_under(c, _plotarea_steps, _fill_setter(color))
+setPlotAreaFill(c::ChartEx, color) = _cx_set_fill(c, _CX_PLOT_SURFACE, color)
+
+"""
+    setChartSpaceFill(c, color) -> chart
+
+Set the fill of the whole chart, behind its title, legend and plot area: what Excel calls
+the chart area. $(_DOC_COLOR_ARG) `:none` makes it clear, so the cells under the chart
+show through, and `:inherit` removes the setting.
+
+See [`setPlotAreaFill`](@ref) for the plot area alone, and
+[`getChartSpaceShapeProps`](@ref) to read the fill back.
+"""
+setChartSpaceFill(c::Chart, color) = _set_shape_under(c, _ -> [], _fill_setter(color))
+setChartSpaceFill(c::ChartEx, color) = _cx_set_fill(c, [], color)
+
+const _CX_PLOT_SURFACE = [(NS_CX, t) => t for t in ("chart", "plotArea", "plotAreaRegion", "plotSurface")]
+
+function _fill_setter(color)
+    what = color isa Symbol && !(color in (:none, :inherit)) ? String(color) : color
+    return (sp, pfx) -> _sp_with_fill(sp, (NS_A, "spPr"), what, pfx)
+end
+
+function _cx_set_fill(c::ChartEx, steps, color)
+    if color === :inherit                                   # nothing to remove, so nothing to make
+        isnothing(_cx_shape_under(c, steps)) && return c
+    end
+    set = _fill_setter(color)
+    return _edit_chart!(c) do _, pfx
+        [steps...; (NS_A, "spPr") => "spPr"], sp -> set(sp, pfx)
+    end
+end
+
+function _cx_shape_under(c::ChartEx, steps)
+    n = chart_root(c)
+    for (_, tag) in steps
+        n = first_element_with_tag(n, tag)
+    end
+    return first_element_with_tag(n, "spPr")
+end
+
+getChartSpaceShapeProps(c::ChartEx) = parse_drawing_shape_props(_wb(c), chart_root(c))
+getPlotAreaShapeProps(c::ChartEx) =
+    parse_drawing_shape_props(_wb(c), foldl((n, s) -> first_element_with_tag(n, s[2]), _CX_PLOT_SURFACE; init = chart_root(c)))

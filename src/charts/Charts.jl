@@ -131,7 +131,7 @@ export
     getChartLegend, getLegendPos, getLegendOverlay, getLegendShapeProps, getLegendTextProps,
     setChartTitleText, setChartTitleTextProp, setChartSpaceTextProp, setLegendTextProp,
     setLegendEntryDeleted, getLegendEntryDeleted, setLegendPos, setLegendOverlay,
-    setPlotAreaLine, getChartDispBlanksAs, setChartDispBlanksAs,
+    setPlotAreaLine, setPlotAreaFill, setChartSpaceFill, getChartDispBlanksAs, setChartDispBlanksAs,
     # Series
     getSeriesName, getSeriesNameRange, getSeriesData, getSeriesHidden,
     getSeriesGroup, getSeriesAxes, getSeriesAxisIds, getSeriesLayout,
@@ -166,7 +166,7 @@ export
     # Data points, markers and labels
     getDataPointShapeProps, getDataPointMarker, getMarkerFill,
     getDataLabelText, getDataLabelTextProps, getDataLabelShapeProps,
-    getDataLabelPosition, getDataLabelOffset,
+    getDataLabelPosition, setDataLabelPosition, getDataLabelOffset,
     getLabelTextProp, getLabelFlag, getLabelPosition,
     setMarker, setMarkerSymbol, setMarkerSize, setMarkerFill,
     setMarkerLineColor, setMarkerLineWidth,
@@ -213,6 +213,7 @@ include("chartstyle.jl")
 include("chartexprops.jl")
 include("deleteseries.jl")
 include("placement.jl")
+include("labelposition.jl")
 include("wrongtype.jl")        # last: it adds methods to the functions above
 
 end # module Charts

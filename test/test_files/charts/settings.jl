@@ -33,6 +33,10 @@ const _SETTINGS = [
     "entry"        => (c -> _SC.setLegendEntryDeleted(c, 1, true), c -> _SC.getLegendEntryDeleted(c, 1), true, (:bubble,)),
     "blanks"       => (c -> _SC.setChartDispBlanksAs(c, :zero), _SC.getChartDispBlanksAs, :zero, ()),
     "plot line"    => (c -> _SC.setPlotAreaLine(c; color = "blue", width = 2), c -> _SC.getPlotAreaShapeProps(c).line.width, 2.0, ()),
+    "plot fill"    => (c -> _SC.setPlotAreaFill(c, "FFFF00"), c -> _SC.getPlotAreaShapeProps(c).fill.fgcolor.rgb, "FFFF00", ()),
+    "chart fill"   => (c -> _SC.setChartSpaceFill(c, "00FFFF"), c -> _SC.getChartSpaceShapeProps(c).fill.fgcolor.rgb, "00FFFF", ()),
+    "label place"  => (c -> _SC.setDataLabelPosition(c, 1, :ctr), c -> _SC.getDataLabelPosition(c, 1), :ctr,
+                       (:area, :stackedArea, :percentStackedArea, :doughnut, :radar, :filledRadar)),
     "name"         => (c -> _SC.setSeriesName(c, 1, "Q1"), c -> (_SC.getSeriesName(c, 1), _SC.getSeriesNameRange(c, 1)), ("Q1", nothing), ()),
     "name cell"    => (c -> _SC.setSeriesName(c, 1, XLSX.CellRef("A2")), c -> (_SC.getSeriesName(c, 1), string(_SC.getSeriesNameRange(c, 1).cellref)), ("a", "A2"), ()),
     "fill"         => (c -> _SC.setSeriesFill(c, 1, "FF8800"), c -> _SC.getSeriesShapeProps(c, 1).fill.fgcolor.rgb, "FF8800", ()),
@@ -141,7 +145,7 @@ end
     msg(f) = try f(); "" catch e; e isa XLSX.XLSXError ? e.msg : rethrow() end
     @test occursin("`addChart` makes", msg(() -> _SC.setAxisMax(cx, :y, 3)))
     @test occursin("`addChartEx` makes", msg(() -> _SC.setSeriesSubtotals(c, 1, [1])))
-    @test occursin("Use `getLabelPosition`", msg(() -> _SC.getDataLabelPosition(cx, 1, 1)))
+    @test occursin("Use `getDataLabelPosition`", msg(() -> _SC.getLabelPosition(c, 1)))
     # every exported function that takes a chart has an answer for either type
     for n in names(_SC)
         f = getfield(_SC, n)

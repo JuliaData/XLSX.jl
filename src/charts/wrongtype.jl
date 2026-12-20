@@ -6,7 +6,6 @@
 
 # What to use instead, where there is an equivalent.
 const _OTHER_TYPE = Dict{Symbol,Symbol}(
-    :getDataLabelPosition => :getLabelPosition,
     :getLabelPosition     => :getDataLabelPosition,
     :getChartAxes         => :getChartAxisIds,
     :getChartAxisIds      => :getChartAxes,

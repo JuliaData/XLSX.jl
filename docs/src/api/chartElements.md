@@ -78,6 +78,7 @@ getDataLabelText
 getDataLabelTextProps
 getDataLabelShapeProps
 getDataLabelPosition
+setDataLabelPosition
 getDataLabelOffset
 getLabelTextProp
 setLabelText
