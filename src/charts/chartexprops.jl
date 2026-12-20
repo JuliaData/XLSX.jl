@@ -158,14 +158,14 @@ getSeriesHidden(c::ChartEx, i::Integer; pareto::Bool = false) =
     _cx_bool(_cx_series_node(c, i; pareto), "hidden")
 
 """
-    getSeriesAxisIds(c::ChartEx, i; pareto=false) -> Vector{Int}
+    getSeriesAxisIds(c::ChartEx, i; pareto=false) -> Vector{Int64}
 
 The `id`s of the `cx:axis` elements series `i` is plotted against, as written.
 These are axis ids, not positions. Empty if the series names none.
 
 With `pareto = true`, series `i`'s Pareto line instead; an error if it has none.
 """
-getSeriesAxisIds(c::ChartEx, i::Integer; pareto::Bool = false)::Vector{Int} =
+getSeriesAxisIds(c::ChartEx, i::Integer; pareto::Bool = false)::Vector{Int64} =
     [parse(Int64, get_attr(n, "val")) for n in elements_with_tag(_cx_series_node(c, i; pareto), "axisId")]
 
 # ---- names and titles ------------------------------------------------------
@@ -805,12 +805,12 @@ function setLegendOverlay(c::ChartEx, overlay::Union{Bool,Symbol})
 end
 
 """
-    getChartAxisIds(c::ChartEx) -> Vector{Int}
+    getChartAxisIds(c::ChartEx) -> Vector{Int64}
 
 The `id` of each `cx:axis`, in document order. These are the values
 [`getSeriesAxisIds`](@ref) refers to.
 """
-getChartAxisIds(c::ChartEx)::Vector{Int} =
+getChartAxisIds(c::ChartEx)::Vector{Int64} =
     [parse(Int64, get_attr(a, "id")) for a in
      elements_with_tag(first_element_with_tag(_cx_chart(c), "plotArea"), "axis")]
 

@@ -186,3 +186,18 @@ end
     @test _SC.getChartTitle(c) == "Title"
     @test _SC.getAxisTitle(c, _SC.getChartAxis(c, :x)) == "Across"
 end
+
+# Excel's axis ids are unsigned 32-bit, so on 32-bit Julia they don't fit in an Int.
+@testset "axis ids past Int32" begin
+    xf = XLSX.newxlsx("S")
+    c  = _settings_chart(xf["S"], :combo)
+    node = C -> XLSX.parse(replace(XLSX.XML.write(C), r"(axId|crossAx) val=\"(\d+)\"" =>
+                           s -> replace(s, r"\d+" => d -> string(3_000_000_000 + parse(Int64, d) % 1_000_000_000))), XLSX.XML.Node)
+    _SC.set_chart_root!(c, XLSX.xml_root_element(node(_SC.chart_root(c))))
+    @test all(a -> a.axid > typemax(Int32), _SC.getChartAxes(c))
+    for ax in (:x, :y, :y2)
+        _SC.setAxisTitleText(c, ax, "title $ax")
+        @test _SC.getAxisTitle(c, _SC.getChartAxis(c, ax)) == "title $ax"
+    end
+    @test _SC.getChartAxisIds(_SC.addChartEx(xf["S"], :waterfall, "B2:B6"; anchor = "F20:M35")) isa Vector{Int64}
+end

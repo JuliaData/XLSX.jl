@@ -38,7 +38,7 @@ _axis_desc(ax::ChartAxis) =
 # which, unless it doesn't tell a pair apart: openpyxl writes "l" for both. Excel goes by
 # the chart then: the category axis is horizontal except on bar charts, and of two value
 # axes the group's first is.
-function _drawn_axes(root::XML.Node, ids::Vector{Int}, flat::Vector{ChartAxis}, horiz::Bool)
+function _drawn_axes(root::XML.Node, ids::Vector{Int64}, flat::Vector{ChartAxis}, horiz::Bool)
     hits = [ax for ax in flat if (ax.pos in (:b, :t)) == horiz && !isnothing(ax.pos)]
     (length(hits) == 1 || length(flat) != 2) && return hits
     g    = first(g for g in _group_nodes(root) if issetequal(_group_axids(g), ids))
@@ -82,7 +82,7 @@ function _resolve_axis(c::Chart, root::XML.Node, sel::Symbol)::ChartAxis
 
     # Each distinct set of axes the groups plot against, in document order: the
     # first is the primary pair, the next the secondary.
-    sets = Vector{Int}[]
+    sets = Vector{Int64}[]
     for g in _group_nodes(root)
         ids = _group_axids(g)
         isempty(ids) || any(s -> issetequal(s, ids), sets) || push!(sets, ids)
