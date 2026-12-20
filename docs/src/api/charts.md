@@ -105,6 +105,7 @@ getSeriesName
 getSeriesNameRange
 setSeriesName
 setSeriesRange
+deleteSeries
 getSeriesGroup
 getSeriesAxes
 getSeriesShapeProps

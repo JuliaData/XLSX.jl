@@ -507,6 +507,14 @@ end
 
 const _SER_DATA_TAGS = ("idx", "order", "tx", "cat", "val", "xVal", "yVal", "bubbleSize", "extLst")
 
+# Every series of a chart, or of one group, those filtered out included.
+_all_series(root::XML.Node) = XML.Node[s for g in _group_nodes(root) for s in _group_series(g)]
+_group_series(n::XML.Node) = XML.Node[s for k in XML.eachelement(n)
+                                      for s in (localname(k) == "ser" ? (k,) : _group_series(k))]
+
+# The number Excel gives a new series: the lowest not in use.
+_first_unused(used) = (u = Set(used); first(n for n in Iterators.countfrom(0) if !(n in u)))
+
 _accent(i::Integer) = "accent" * string(mod1(i, 6))
 
 
@@ -671,9 +679,8 @@ function addSeries(c::Chart, values;
     root = chart_root(c)
     pfx  = chart_ns_prefixes(root)
     g    = target.node
-    sers = [s for (_, s) in _series_nodes(root)]          # idx and order count the whole chart
-    n    = length(sers)
-    idx  = maximum((something(_int_val(s, "idx"),   -1) for s in sers); init = -1) + 1
+    sers = _all_series(root)                              # idx and order count the whole chart
+    idx  = _first_unused(_int_val(s, "idx") for s in sers)
     ord  = maximum((something(_int_val(s, "order"), -1) for s in sers); init = -1) + 1
 
     kids = XML.Node[_c_el(pfx, "idx"; val = string(idx)),
@@ -687,7 +694,7 @@ function addSeries(c::Chart, values;
 
     pat, from = _series_pattern(tmpl...)
     pattern = [_in_prefixes(k, pfx) for k in pat]
-    col     = something(color, _accent(n + 1))
+    col     = something(color, _accent(idx + 1))
     for k in pattern
         t = localname(k)
         t == "dPt" && continue                                    # rebuilt below
@@ -832,6 +839,9 @@ function _cx_add_series(root::XML.Node, xf::XLSXFile, sheet, kind::Symbol, value
     tx   = _cx_name_tx(xf, sheet, name, name_ref)
     isnothing(tx) || (main = insert_child(main, (NS_CX, "series"), tx))
     main = insert_child(main, (NS_CX, "series"), XML.Element("cx:dataId"; val = string(id)))
+    fmts = [_cx_attr(s, "formatIdx") for s in sers]         # its color, where they say theirs
+    all(isnothing, fmts) ||
+        (main = with_attribute(main, "formatIdx", string(_first_unused(tryparse(Int, something(f, "")) for f in fmts))))
     new_sers = XML.Node[main]
     kind === :pareto && push!(new_sers, with_attribute(pattern[2], "ownerIdx", string(length(sers))))
 

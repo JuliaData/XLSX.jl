@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `setSeriesRange` changes the cells a series of a chart plots, its categories or its bubble sizes, and keeps its name and formatting
 - `refreshChartData` updates a chart's own copy of the cells it plots, for one chart, a sheet or a workbook, so that `getChartData` and programs other than Excel see values changed since. It doesn't calculate formulas
 - `addSeries` and `addChartEx` take categories in several columns, or several rows, as levels
+- `deleteSeries` deletes a series from a chart, as Excel's *Select Data → Remove* does. The others keep their colors, labels and legend entries
+- **Fix:** `setLegendEntryDeleted` and `getLegendEntryDeleted` use the right legend entry in charts whose legend Excel lists last to first: clustered bar charts, and stacked column, line and area charts with the legend at a side. Before, setting it hid another series' entry. The same goes for combo charts whose line comes first, and charts a series was deleted from. On pie and doughnut charts, whose legends list points, they take a point
+- **Fix:** a hidden legend entry stays with its series when a series is added, the legend is moved, an axis is reversed or the chart is made a combo chart
+- `addSeries` gives a new series the first color not in use, as Excel does
+- `getSeriesFill` finds the automatic color of a series in a box & whisker chart after another has been deleted
 - **Fix:** `addSeries` with text among a series' values saves it as 0, as Excel does. Before, Excel couldn't open the file
 - **Fix:** a chart made by `addChartEx` from cells along a row plots each of them. Before, Excel drew a single bar
 - `addSeries` saves the values in a chart as Excel does: categories as the text the cells show, values with the cells' number format, and nothing from hidden rows and columns

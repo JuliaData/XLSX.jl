@@ -217,10 +217,10 @@
         xf  = XLSX.openxlsx(joinpath(data_directory, "chartex_colors.xlsx"); mode = "rw")
         box = only(filter(c -> basename(c.path) == "chartEx7.xml", XLSX.Charts.getCharts(xf)))
 
-        # A series carrying formatIdx, which no fixture has.
+        # A series carrying formatIdx, which says its color once another is deleted.
         ser = XLSX.Charts._cx_series_node(box, 2)
-        ser["formatIdx"] = "5"
-        @test nostyle(XLSX.Charts.getSeriesFill(box, 2))
+        ser["formatIdx"] = "0"
+        @test XLSX.Charts.getSeriesFill(box, 2).value.fgcolor.rgb == "156082"
         @test XLSX.Charts.getSeriesFill(box, 1).value.fgcolor.rgb == "156082"   # others still answer
 
         # Without its style part the chart ends its cascade where it did before.

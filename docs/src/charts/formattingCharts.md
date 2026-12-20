@@ -469,9 +469,12 @@ julia> getLegendPos(c), getLegendOverlay(c)
 
 ![Two column charts. Right, the title CO2 emissions in rich text, with a subscript 2 and emissions in bold red, a value axis titled £m, and the legend at the top right over the plot area](../images/chartFormat_titles.png)
 
-A legend shows an entry for every series, in series order. Entries can be
-hidden, but not reordered. [`setLegendEntryDeleted`](@ref) hides or shows the
-entries of the series at the given positions, in one rebuild:
+A legend shows an entry for every series, in series order, or for every point of
+a pie or doughnut chart. Excel lists the series of some charts last to first, such
+as stacked columns with the legend at the side. Entries can be hidden, but not
+reordered. [`setLegendEntryDeleted`](@ref) hides or shows the
+entries of the series (or points) at the given positions, in one rebuild. A hidden
+entry stays with its series when other series are added or deleted:
 
 ```julia
 julia> setLegendEntryDeleted(c, [1, 3], true);

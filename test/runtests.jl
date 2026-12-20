@@ -157,6 +157,7 @@ testgroup("Charts", [
     "cx: properties"          => "charts/cx-props.jl",
     "chart settings"          => "charts/settings.jl",
     "chart data"              => "charts/data.jl",
+    "deleting chart series"   => "charts/deleteseries.jl",
     "chart imports"           => "charts/imports.jl",
 ])
 testgroup("Quality", [

@@ -325,6 +325,23 @@ Excel, which reads them again when it opens the file. For anything that reads th
 saved in the chart, [`refreshChartData`](@ref) brings them up to date; see
 [Bringing the cache up to date](@ref).
 
+## Deleting a series
+
+[`deleteSeries`](@ref) does what *Select Data → Remove* does in Excel. The series after it
+move up one position, and all keep their colors, labels and legend entries:
+
+```julia
+julia> deleteSeries(ec, 1);
+
+julia> [getSeriesName(ec, i) for i in 1:getChartSeriesCount(ec)]
+2-element Vector{String}:
+ "2025"
+ "2026"
+```
+
+Deleting the last series of one group of a combo chart deletes the group, and any axes only
+it used. To delete the whole chart, see [Deleting a chart](@ref).
+
 ## Combo charts
 
 `:combo` is Excel's "Clustered Column – Line on Secondary Axis": a column group

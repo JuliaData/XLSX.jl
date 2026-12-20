@@ -53,8 +53,7 @@ decides", not "this is off":
 - **Monochromatic colour schemes** (Chart Design → Change Colors →
   Monochromatic). No formula was found that reproduces Excel's shades for
   these exactly, so no answer is given rather than an approximate one.
-- **Region maps and Pareto lines**, and series written with a `formatIdx`
-  attribute, which Excel itself has not been seen to write.
+- **Region maps and Pareto lines.**
 - **`c:` charts.** These do not use the style parts at all: a `c:` series
   written without formatting is drawn from the chart's built-in style number
   (`c:style`), and Excel deletes the two parts when it saves such a chart.
@@ -95,8 +94,9 @@ has saved.
 
 ## Legend entries follow series order
 
-Excel draws a legend entry for each series, in series order, and can hide
-entries but not reorder them. So [`setLegendEntryDeleted`](@ref) hides entries,
+Excel draws a legend entry for each series, in series order (or the reverse, for
+clustered bars, and for stacked columns, lines and areas with the legend at a
+side), and can hide entries but not reorder them. So [`setLegendEntryDeleted`](@ref) hides entries,
 and there is no setter for their order. To show a legend in another order, add
 series that plot zeros, in the order wanted and formatted to match, and hide the
 entries of the series that draw the data;

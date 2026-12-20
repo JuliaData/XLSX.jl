@@ -35,11 +35,11 @@
 # changes nothing, and Excel drops both parts when it saves such a chart.
 #
 # Every step answers `nothing` when it meets a case the fixtures do not cover
-# (an unknown layout, a series carrying `formatIdx`, a zero or non-numeric
+# (an unknown layout, a point of a series carrying `formatIdx`, a zero or non-numeric
 # waterfall value, a blank top-level category, a numbered `cs:styleClr`), and
 # the cascade then ends where it did before this rung existed.
 
-# Layouts whose series take one colour, numbered by series position.
+# Layouts whose series take one colour, numbered by `formatIdx` or else by position.
 const _CX_STYLE_BY_SERIES = ("clusteredColumn", "funnel", "boxWhisker")
 
 # The chart's style and colours parts, as root elements, or `nothing` for either
@@ -91,10 +91,11 @@ end
 function _cx_style_index(c::ChartEx, i::Integer, point, pareto::Bool)
     root = _cx_root(c)
     ser  = _cx_series_node(c, root, i; pareto)
-    isnothing(_cx_attr(ser, "formatIdx")) || return nothing
     layout = _cx_attr(ser, "layoutId")
+    fmt    = _cx_attr(ser, "formatIdx")               # written once a series has been deleted
     layout in _CX_STYLE_BY_SERIES &&
-        return findfirst(s -> s === ser, _cx_series_nodes(root)) - 1
+        return isnothing(fmt) ? findfirst(s -> s === ser, _cx_series_nodes(root)) - 1 : tryparse(Int, fmt)
+    isnothing(fmt) || return nothing
     isnothing(point) && return nothing                # the series has no single colour
     layout == "waterfall" && return _waterfall_index(c, i, point)
     layout in ("treemap", "sunburst") && return _hierarchy_index(c, i, point)

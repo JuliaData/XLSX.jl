@@ -121,7 +121,7 @@ export
     getChartType, getChartKind, getChartSchema,
     # Creating charts
     addChart, addChartEx, addSeries, makeCombo, deleteChart,
-    setSeriesRange, refreshChartData,
+    setSeriesRange, deleteSeries, refreshChartData,
     # Chart level
     getChartSeries, getChartTypes, getChartGroups, getChartAxes, getChartAxis,
     getChartSeriesCount, getChartDataBlocks, getChartAxisIds,
@@ -211,6 +211,7 @@ include("chartlegend.jl")
 include("chartcascade.jl")
 include("chartstyle.jl")
 include("chartexprops.jl")
+include("deleteseries.jl")
 include("wrongtype.jl")        # last: it adds methods to the functions above
 
 end # module Charts
