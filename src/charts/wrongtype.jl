@@ -29,10 +29,7 @@ function _throw_wrong_type(f::Symbol, c::AbstractChart)
 end
 
 # Whether `f` has a method taking a `T` first.
-_takes(f, T::Type) = any(methods(f)) do m
-    p = Base.unwrap_unionall(m.sig).parameters
-    length(p) >= 2 && p[2] isa Type && T <: p[2]
-end
+_takes(f, T::Type) = !isempty(methods(f, Tuple{T, Vararg{Any}}))
 
 for name in names(@__MODULE__)
     f = getfield(@__MODULE__, name)
