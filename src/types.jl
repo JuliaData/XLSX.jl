@@ -883,6 +883,7 @@ mutable struct Workbook
     sst::SharedStringTable
     buffer_styles_is_float::Dict{Int, Bool}
     buffer_styles_is_datetime::Dict{Int, Bool}
+    buffer_styles_is_date_only::Dict{Int, Bool}
     styles_lock::ReentrantLock
     formulas_lock::ReentrantLock
     sst_lock::ReentrantLock
@@ -904,6 +905,7 @@ mutable struct Workbook
     style_table_cache::Dict{String, Vector{XML.Node}} # cache for fonts/borders/fills, keyed by tag ("fonts","borders","fills")
     style_index_cache::Dict{String, Dict{XML.Node, Int}} # their reverse, and that of cellXfs_cache: node => 0-based id (see get_style_index)
     next_table_id::Union{Int,Nothing}   # nothing until first computed
+    result_ranges::Union{Nothing,Dict{String,Vector{Pair{CellRef,CellRange}}}}   # see `_result_ranges`
 end
 
 @enum TemplateType begin

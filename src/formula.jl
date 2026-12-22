@@ -372,6 +372,7 @@ function update_formulas_missing_sheet!(wb::Workbook, name::String)
     for ref in formulas_to_delete
         delete!(wb.formulas, ref)
     end
+    _forget_result_ranges!(wb)
 
     return nothing
 end
@@ -399,6 +400,7 @@ function update_formulas_renamed_sheet!(wb::Workbook, old_name::String, new_name
         delete!(wb.formulas, ref)
         wb.formulas[SheetCellRef(new_name, ref.cellref)] = f
     end
+    _forget_result_ranges!(wb)
 
     return nothing
 end
@@ -445,7 +447,7 @@ function update_sheet_xml_formulas_renamed_sheet!(wb::Workbook, old_name::String
     end
     # and the formulas tables keep in their own parts (calculated columns, totals rows)
     is_writable(get_xlsxfile(wb)) &&
-        _rewrite_table_formulas!((f, _) -> replace(f, repoint), get_xlsxfile(wb))
+        _rewrite_table_formulas!((f, _...) -> replace(f, repoint), get_xlsxfile(wb))
     return nothing
 end
 
@@ -459,7 +461,7 @@ function update_sheet_xml_formulas_missing_sheet!(wb::Workbook, name::String)
     for ws in wb.sheets
         is_chartsheet(wb, ws.name) || _repoint_sheet_xml_formulas!(ws, repoint)
     end
-    _rewrite_table_formulas!((f, _) -> replace(f, repoint), get_xlsxfile(wb))   # and the tables' own
+    _rewrite_table_formulas!((f, _...) -> replace(f, repoint), get_xlsxfile(wb))   # and the tables' own
     return nothing
 end
 
@@ -842,6 +844,11 @@ formula is made by `XLSX.jl` and formulae are usually stored verbatim, as given.
 The exception is line breaks: Excel refuses a formula containing a carriage return,
 so `"\\r\\n"` and `"\\r"` are stored as `"\\n"` (as Excel itself does for Alt+Enter).
 
+In an Excel Table, a formula can refer to the table's own columns as in Excel: `=[@Qty]*[@Price]`
+for the cells of its row, or `=SUM([Qty])` for a whole column. It is stored, and returned, as
+Excel stores it, with the table named: `=Sales[[#This Row],[Qty]]*Sales[[#This Row],[Price]]`.
+Such a reference outside a table, or to a column the table doesn't have, is an error.
+
 Non-contiguous ranges (`"A1:A3,C1"`, or a defined name for one) are not supported by
 `setFormula`, nor are rows or columns given as a vector or step range (`[1, 3]`,
 `1:2:9`): each gives an error. Set the formula in each cell or contiguous range separately.
@@ -871,12 +878,21 @@ such as `XLSX.XL_NA`. For a range, give one value for every cell, or an array wi
 range's shape, read row by row. It isn't checked against the formula. Excel still
 recalculates on opening.
 
+!!! warning
+    Setting a formula, or changing any cell, leaves every formula that depends on it, directly
+    or through other formulas, with its old value until Excel recalculates. See
+    [Values that go out of date](@ref); [`clearFormulaValues`](@ref) helps only in part.
+
+Writing over a formula with several results (a spill, an array formula or a data table)
+empties its other cells. Writing over one of those cells stops a spilling formula, which
+Excel shows as `#SPILL!`; for an array formula or data table it is an error, as in Excel.
+
 If a cell spills but any of the cells in the spill range already contains a value, Excel will 
 show a `#SPILL` error.
 
 More details can be found in the section [Using Formulas](@ref).
 
-See also [`XLSX.getFormula`](@ref).
+See also [`XLSX.getFormula`](@ref), [`clearFormulaValues`](@ref).
 
 # Examples:
 
@@ -1007,6 +1023,7 @@ _formula_line_ends(f::AbstractString) = occursin('\r', f) ? replace(f, "\r\n" =>
 function setFormula(ws::Worksheet, rng::CellRange; val::AbstractString, raw::Bool=false, spill::Union{Nothing,Bool}=nothing, value=nothing)
     _require_writable(get_xlsxfile(ws), "set formula")
     values = _formula_values(rng, value)   # checked before anything changes
+    raw || (val = _store_structured_refs(ws, rng, val))
     f = _set_range_formula!(ws, rng, val, raw, spill)
     isnothing(values) || foreach((c, v) -> _cache_formula_value!(ws, c, v), rng, values)
     return f
@@ -1014,6 +1031,7 @@ end
 function setFormula(ws::Worksheet, cellref::CellRef; val::AbstractString, raw::Bool=false, spill::Union{Nothing,Bool}=nothing, value=nothing)
     _require_writable(get_xlsxfile(ws), "set formula")
     v = _formula_value(value)
+    raw || (val = _store_structured_refs(ws, CellRange(cellref, cellref), val))
     f = _set_cell_formula!(ws, cellref, val, raw, spill)
     _cache_formula_value!(ws, cellref, v)
     return f
@@ -1026,7 +1044,9 @@ function _set_range_formula!(ws::Worksheet, rng::CellRange, val::AbstractString,
 
     is_sheetcell = occursin(RGX_FORMULA_SHEET_CELL, val)
 
-    if is_array || is_sheetcell || occursin("#", val) # Don't use ReferencedFormulas for sheetcell formulas or dynamic array functions. Set each cell individually.
+    # Don't use ReferencedFormulas for sheetcell formulas, dynamic array functions or structured references
+    # (Excel won't open a file with one in a shared formula). Set each cell individually.
+    if is_array || is_sheetcell || occursin('#', val) || occursin('[', val)
         start = rng.start
         first = true
         f1 = ""

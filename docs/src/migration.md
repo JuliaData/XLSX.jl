@@ -1,5 +1,59 @@
 # Migration Guide
 
+## Chart changes since v0.13.5
+
+Charts are no longer experimental, so some names and results that would be hard to
+change later have changed now.
+
+### Chart settings read back as Symbols
+
+A setting that is one of a fixed list of words reads back as a `Symbol`, as it is set.
+It used to be a `String`.
+
+```julia
+setSeriesLine(c, 1; dash = :sysDot)
+line = getSeriesLine(c, 1).value
+
+line.dash == "sysDot"   # before
+line.dash == :sysDot    # now
+```
+
+**A comparison with a string gives `false`, not an error**, so look for these in your code:
+
+| Type | Fields |
+| --- | --- |
+| `DrawingLine` | `dash`, `cap`, `compound`, `join` |
+| `DrawingRunProps` | `under`, `strike`, `caps` |
+| `DrawingParaProps` | `align` |
+| `DrawingBodyProps` | `vertical`, `wrap`, `anchor`, `vertoverflow`, `horzoverflow` |
+| `DrawingFill` | `preset` |
+| `DrawingShapeProps` | `bwmode` |
+
+The same goes for `getLabelTextProp` given `:under`, `:strike` or `:caps`. Font names and
+languages are still strings, and the types' keyword constructors take either.
+
+### Error bars read back with the words that set them
+
+The `value_type` of a `ChartErrorBars` is `:fixed`, `:percent` or `:range`, as
+`setSeriesErrorBars` takes. It used to be `:fixedVal`, `:percentage` or `:cust`. This also
+gives `false` rather than an error in old comparisons. `:stdDev` and `:stdErr` are unchanged.
+
+### Removed and deprecated chart names
+
+Removed, after being deprecated in v0.13.0:
+
+| Removed | Use instead |
+| --- | --- |
+| `chart.title`, `chart.charttypes`, `chart.series` | `getChartTitle`, `getChartTypes`, `getChartSeries` |
+| `chartType`, `chartSchema` | `getChartType`, `getChartSchema` |
+
+Deprecated, and still working:
+
+| Deprecated | Use instead |
+| --- | --- |
+| `getLabelPosition` | `getDataLabelPosition` |
+| `getChartLegend` | `getLegendPos`, `getLegendOverlay`, `getLegendShapeProps`, `getLegendTextProps` |
+
 ## Behaviour changes in v0.13 patch releases
 
 The v0.13.x patch releases fixed many edge cases. A few of the fixes change
@@ -97,7 +151,7 @@ so on. These changes may need changes to existing code:
   `Vector{Pair{Union{CellRange,NonContiguousRange},...}}` rather than
   `Vector{Pair{CellRange,...}}`.
 
-Deprecated, and still working:
+Deprecated in v0.13.0, and removed since v0.13.5:
 
 | Deprecated | Use instead |
 | --- | --- |

@@ -164,7 +164,7 @@ function _restyle_fill(sh::Worksheet, allXfNodes::Vector{XML.Node}, style::UInt3
 
     cell_style   = styles_cell_xf(allXfNodes, style)
     cell_fill    = getFill(wb, cell_style)
-    old_fill_atts = cell_fill.fill["patternFill"]
+    old_fill_atts = something(cell_fill.fill["patternFill"], Dict{String,String}())   # openpyxl's `<patternFill/>` has none
 
     patternFill = Dict{String,String}()
 

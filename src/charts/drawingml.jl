@@ -193,7 +193,7 @@ function parse_drawing_fill(wb::Workbook, node::Union{Nothing,XML.Node})::Union{
         fg = parse_drawing_color(wb, first_element_with_tag(el, "fgClr"))
         bg = parse_drawing_color(wb, first_element_with_tag(el, "bgClr"))
         prst = get_attr(el, "prst")
-        return DrawingFill(kind, fg, bg, isempty(prst) ? nothing : prst, el)
+        return DrawingFill(kind, fg, bg, isempty(prst) ? nothing : Symbol(prst), el)
     end
 
     return DrawingFill(kind, nothing, nothing, nothing, el)
@@ -221,10 +221,10 @@ function parse_drawing_line(wb::Workbook, node::Union{Nothing,XML.Node})::Union{
     return DrawingLine(
         parse_drawing_fill(wb, el),
         _attr_emu(el, "w"),          # points, converted at parse time
-        _attr(dash, "val"),
-        _attr(el, "cap"),
-        _attr(el, "cmpd"),
-        isnothing(join) ? nothing : String(localname(join)),
+        _attr_word(dash, "val"),
+        _attr_word(el, "cap"),
+        _attr_word(el, "cmpd"),
+        isnothing(join) ? nothing : Symbol(localname(join)),
         _attr_pct_opt(join, "lim"),  # nothing for round and bevel
         el,
     )
@@ -259,7 +259,7 @@ function Base.show(io::IO, ln::DrawingLine)
                      _show_color(ln.fill.fgcolor))
     end
     isnothing(ln.width) || push!(parts, string(ln.width) * "pt")
-    isnothing(ln.dash)  || push!(parts, ln.dash)
+    isnothing(ln.dash)  || push!(parts, string(ln.dash))
     print(io, "XLSX.Charts.DrawingLine(",
           isempty(parts) ? "inherited" : join(parts, ", "), ")")
 end
@@ -331,6 +331,9 @@ _attr_int(node, key) = (s = _attr(node, key); s === nothing ? nothing : tryparse
 
 _attr_bool(node, key) = (s = _attr(node, key); isnothing(s) ? nothing : s in ("1", "true", "on"))   # "on" accepted too, as some writers use it
 
+# One of a fixed list of words, as a Symbol.
+_attr_word(node, key) = _word(_attr(node, key))
+
 # 1/100 pt -> pt   (sz, kern, spc)
 _attr_pt(node, key) = (n = _attr_int(node, key); n === nothing ? nothing : n / 100)
 
@@ -387,9 +390,9 @@ function parse_drawing_run_props(wb::Workbook, node::XML.Node; tag::AbstractStri
         _attr_pt(el, "sz"),
         _attr_bool(el, "b"),
         _attr_bool(el, "i"),
-        _attr(el, "u"),          # none | sng | dbl | heavy | dotted | ...
-        _attr(el, "strike"),     # noStrike | sngStrike | dblStrike
-        _attr(el, "cap"),        # none | small | all
+        _attr_word(el, "u"),          # none | sng | dbl | heavy | dotted | ...
+        _attr_word(el, "strike"),     # noStrike | sngStrike | dblStrike
+        _attr_word(el, "cap"),        # none | small | all
         _attr_pct_opt(el, "baseline"),
         _attr_pt(el, "kern"),
         _attr_pt(el, "spc"),
@@ -417,7 +420,7 @@ function parse_drawing_paragraph_props(wb::Workbook, node::XML.Node; tag::Abstra
     el === nothing && return nothing
 
     return DrawingParaProps(
-        _attr(el, "algn"),       # l | ctr | r | just | justLow | dist | thaiDist
+        _attr_word(el, "algn"),       # l | ctr | r | just | justLow | dist | thaiDist
         _attr_int(el, "lvl"),
         _attr_emu(el, "marL"),
         _attr_emu(el, "marR"),
@@ -461,14 +464,14 @@ function parse_drawing_body_props(node::XML.Node; tag::AbstractString="bodyPr")
 
     return DrawingBodyProps(
         _attr_deg(el, "rot"),
-        _attr(el, "vert"),          # horz | vert | vert270 | wordArtVert | ...
-        _attr(el, "wrap"),          # none | square
-        _attr(el, "anchor"),        # t | ctr | b | just | dist
+        _attr_word(el, "vert"),          # horz | vert | vert270 | wordArtVert | ...
+        _attr_word(el, "wrap"),          # none | square
+        _attr_word(el, "anchor"),        # t | ctr | b | just | dist
         _attr_bool(el, "anchorCtr"),
         _attr_bool(el, "upright"),
         _attr_bool(el, "spcFirstLastPara"),
-        _attr(el, "vertOverflow"),  # overflow | ellipsis | clip
-        _attr(el, "horzOverflow"),  # overflow | clip
+        _attr_word(el, "vertOverflow"),  # overflow | ellipsis | clip
+        _attr_word(el, "horzOverflow"),  # overflow | clip
         _attr_emu(el, "lIns"),
         _attr_emu(el, "tIns"),
         _attr_emu(el, "rIns"),
@@ -505,7 +508,7 @@ function parse_drawing_shape_props(wb::Workbook, node::Union{Nothing,XML.Node};
         parse_drawing_fill(wb, el),
         parse_drawing_line(wb, el),
         effects,
-        _attr(el, "bwMode"),
+        _attr_word(el, "bwMode"),
         el,
     )
 end
@@ -1103,12 +1106,12 @@ Absent fields are not written, so a line says only what it carries.
 function _line_node(line::DrawingLine, pfx::Dict{String,String})
     node = _el(pfx, "ln")
     isnothing(line.width)       || (node = _ln_with_width(node, line.width))
-    isnothing(line.cap)         || (node = _ln_with_cap(node, Symbol(line.cap)))
-    isnothing(line.compound)    || (node = _ln_with_compound(node, Symbol(line.compound)))
+    isnothing(line.cap)         || (node = _ln_with_cap(node, line.cap))
+    isnothing(line.compound)    || (node = _ln_with_compound(node, line.compound))
     isnothing(line.fill)        || (node = insert_child(node, (NS_A, "ln"),
                                                _fill_node_from(line.fill, pfx)))
-    isnothing(line.dash)        || (node = _ln_with_dash(node, Symbol(line.dash), pfx))
-    isnothing(line.join)        || (node = _ln_with_join(node, Symbol(line.join), pfx))
+    isnothing(line.dash)        || (node = _ln_with_dash(node, line.dash, pfx))
+    isnothing(line.join)        || (node = _ln_with_join(node, line.join, pfx))
     isnothing(line.miter_limit) || (node = _ln_with_miter_limit(node, line.miter_limit))
     return node
 end

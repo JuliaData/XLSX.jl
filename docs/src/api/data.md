@@ -33,6 +33,7 @@ Guide: [Using Formulas](../formulae/formulas.md).
 
 ```@docs
 XLSX.setFormula
+XLSX.clearFormulaValues
 XLSX.getFormula
 ```
 

@@ -257,6 +257,15 @@ getTrendlineLabelShapeProps(c::Chart, t::ChartTrendline) = parse_drawing_shape_p
 
 _trendline_lbl(n::XML.Node) = first_element_with_tag(n, "trendlineLbl")
 
+# The words `setSeriesErrorBars` takes for the kinds of error bar, and the file's.
+const _ERROR_TYPES = (fixed = "fixedVal", percent = "percentage", stdDev = "stdDev", stdErr = "stdErr", range = "cust")
+
+function _error_type(e::XML.Node)
+    v = _sym_val(e, "errValType")
+    k = findfirst(==(string(v)), _ERROR_TYPES)
+    return something(k, Some(v))
+end
+
 # --- error bars -----------------------------------------------------------
 
 """
@@ -269,7 +278,7 @@ function getSeriesErrorBars(c::Chart, i::Integer)::Vector{ChartErrorBars}
     _, ser = _series_pick(c, chart_root(c), i)
     sidx = _ser_idx(ser)
     return [ChartErrorBars(sidx, k, _sym_val(el, "errDir"), _sym_val(el, "errBarType"),
-                           _sym_val(el, "errValType"), _num_val(el, "val"),
+                           _error_type(el), _num_val(el, "val"),
                            _bool_val(el, "noEndCap"), el)
             for (k, el) in enumerate(elements_with_tag(ser, "errBars"))]
 end
@@ -622,6 +631,8 @@ function _set_marker(c::Chart, i::Integer, point::Union{Nothing,Integer}, f)
     root = chart_root(c)
     pfx  = chart_ns_prefixes(root)
     steps, ser_key = _series_path(c, root, i)
+    isnothing(point) && !("marker" in CHILD_ORDER[ser_key]) && throw(XLSXError(
+        "Series $i of chart `$(c.name)` can't have markers: only line, scatter and radar series do."))
     marker_in(parent, key, g = f) = rebuild_path(parent, [(NS_C, "marker") => "marker"],
                                                  mk -> g(mk, pfx); prefixes = pfx, parent_key = key)
     # A point given a marker of its own for the first time starts from the series'
@@ -801,7 +812,7 @@ bar-of-pie groups only.
 """
 function getGroupGapWidth(c::Chart, g::ChartGroup)
     el = _group_node(c, chart_root(c), g)
-    _require_kind(el, (:barChart, :bar3DChart, :ofPieChart), "gapWidth")
+    _require_kind(el, (:barChart, :bar3DChart, :ofPieChart), "a gap width")
     return _int_val(el, "gapWidth")
 end
 
@@ -815,7 +826,7 @@ from [`getChartGroups`](@ref); bar and bar-of-pie groups only.
 function setGroupGapWidth(c::Chart, g::ChartGroup, pct)
     v = _check_pct(pct, 0, 500, "A gap width")
     return _set_group(c, g, (el, key, pfx) -> begin
-        _require_kind(el, (:barChart, :bar3DChart, :ofPieChart), "gapWidth")
+        _require_kind(el, (:barChart, :bar3DChart, :ofPieChart), "a gap width")
         _with_val(el, key, pfx, "gapWidth", v)
     end)
 end
@@ -829,7 +840,7 @@ end
 """
 function getGroupOverlap(c::Chart, g::ChartGroup)
     el = _group_node(c, chart_root(c), g)
-    _require_kind(el, (:barChart,), "overlap")
+    _require_kind(el, (:barChart,), "an overlap")
     return _int_val(el, "overlap")
 end
 
@@ -844,7 +855,7 @@ series to sit on the one before it.
 function setGroupOverlap(c::Chart, g::ChartGroup, pct)
     v = _check_pct(pct, -100, 100, "An overlap")
     return _set_group(c, g, (el, key, pfx) -> begin
-        _require_kind(el, (:barChart,), "overlap")
+        _require_kind(el, (:barChart,), "an overlap")
         _with_val(el, key, pfx, "overlap", v)
     end)
 end

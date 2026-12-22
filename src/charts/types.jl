@@ -126,8 +126,8 @@ abstract type AbstractChart end
 """
     Chart
 
-A handle to one `c:` chart part. It holds the part's identity and anchor only;
-everything else is read from the current part on each call, so a `Chart` never
+A handle to one `c:` chart part. Everything about the chart, its position
+included, is read from the file as it stands on each call, so a `Chart` never
 goes stale and setters return it unchanged.
 
 # Fields
@@ -153,20 +153,17 @@ struct Chart <: AbstractChart
     to::Union{Nothing,String}
 end
 
-# v0.12 exposed these as fields; Chart is now a handle that reads the part on
-# demand. Kept for one release with a deprecation warning.
-function Base.getproperty(c::Chart, s::Symbol)
-    if s === :title
-        Base.depwarn("`chart.title` is deprecated; use `getChartTitle(chart)`.", :title)
-        return getChartTitle(c)
-    elseif s === :charttypes
-        Base.depwarn("`chart.charttypes` is deprecated; use `getChartTypes(chart)`.", :charttypes)
-        return getChartTypes(c)
-    elseif s === :series
-        Base.depwarn("`chart.series` is deprecated; use `getChartSeries(chart)`.", :series)
-        return getChartSeries(c)
-    end
-    return getfield(c, s)
+Base.getproperty(c::Chart, s::Symbol) = _handle_property(c, s)
+
+# Where a chart is can change after its handle is made, as when its sheet is renamed or
+# rows are inserted above it, so these are read from the drawing each time. A chart that
+# is no longer on a sheet gives what it had.
+function _handle_property(c::AbstractChart, s::Symbol)
+    s in (:sheet, :from, :to) || return getfield(c, s)
+    frame = _find_frame(c)
+    isnothing(frame) && return getfield(c, s)
+    s === :sheet && return frame.ws.name
+    return _anchor_cells(frame.ws, frame.anchor)[s === :from ? 1 : 2]
 end
 
 """
@@ -207,6 +204,8 @@ struct ChartEx <: AbstractChart
     from::Union{Nothing,String}
     to::Union{Nothing,String}
 end
+
+Base.getproperty(c::ChartEx, s::Symbol) = _handle_property(c, s)
 
 """
     ChartExDimension
@@ -303,6 +302,11 @@ always that. The other two exist for construction.
 """
 const ColorSpec = Union{DrawingColor, SchemeColor, String}
 
+# A value from a fixed list of words, such as a dash or an underline, is held as a Symbol.
+# The keyword constructors below take a String as well.
+_word(::Nothing) = nothing
+_word(v::Union{Symbol,AbstractString}) = Symbol(v)
+
 """
     DrawingFill
 
@@ -320,8 +324,8 @@ on write.
   or `:group`.
 - `fgcolor` - the color of a solid fill, or a pattern's foreground.
 - `bgcolor` - a pattern's background; `nothing` otherwise.
-- `preset::Union{Nothing,String}` - a pattern's `prst` attribute, e.g. `"pct25"`,
-  `"ltUpDiag"`.
+- `preset::Union{Nothing,Symbol}` - a pattern's `prst` attribute, e.g. `:pct25`,
+  `:ltUpDiag`.
 - `raw::Union{Nothing,XML.Node}` - the element as read, or `nothing` for a fill
   built in code. Gradient, pattern, picture and group fills are written back from
   it.
@@ -330,7 +334,7 @@ struct DrawingFill
     kind::Symbol
     fgcolor::Union{Nothing,ColorSpec}
     bgcolor::Union{Nothing,ColorSpec}
-    preset::Union{Nothing,String}
+    preset::Union{Nothing,Symbol}
     raw::Union{Nothing,XML.Node}
 end
 
@@ -346,7 +350,7 @@ by hand may carry a SchemeColor or a string, which has no resolved value until
 it is written and read back.
 """
 DrawingFill(kind::Symbol; fgcolor = nothing, bgcolor = nothing, preset = nothing) =
-    DrawingFill(kind, fgcolor, bgcolor, preset, nothing)
+    DrawingFill(kind, fgcolor, bgcolor, _word(preset), nothing)
 
 """
     DrawingLine
@@ -361,10 +365,10 @@ is - solid, gradient, pattern or none.
   says nothing about it, `kind === :none` where it explicitly has no outline.
 - `width::Union{Nothing,Float64}` - the `w` attribute, in points (the file stores
   EMU, 12700 to the point).
-- `dash::Union{Nothing,String}` - `"solid"`, `"dash"`, `"sysDot"`, and so on.
-- `cap::Union{Nothing,String}` - `"rnd"`, `"sq"`, `"flat"`.
-- `compound::Union{Nothing,String}` - the `cmpd` attribute: `"sng"`, `"dbl"`, …
-- `join::Union{Nothing,String}` - `"round"`, `"bevel"` or `"miter"`, from the
+- `dash::Union{Nothing,Symbol}` - `:solid`, `:dash`, `:sysDot`, and so on.
+- `cap::Union{Nothing,Symbol}` - `:rnd`, `:sq`, `:flat`.
+- `compound::Union{Nothing,Symbol}` - the `cmpd` attribute: `:sng`, `:dbl`, …
+- `join::Union{Nothing,Symbol}` - `:round`, `:bevel` or `:miter`, from the
   `a:round`/`a:bevel`/`a:miter` child.
 - `miter_limit::Union{Nothing,Float64}` - the `a:miter` `lim`, as a multiple of
   the line width; only with a miter join.
@@ -374,17 +378,17 @@ is - solid, gradient, pattern or none.
 struct DrawingLine
     fill::Union{Nothing,DrawingFill}
     width::Union{Nothing,Float64}         # w, points (file stores EMU)
-    dash::Union{Nothing,String}
-    cap::Union{Nothing,String}
-    compound::Union{Nothing,String}
-    join::Union{Nothing,String}           # :round, :bevel, :miter
+    dash::Union{Nothing,Symbol}
+    cap::Union{Nothing,Symbol}
+    compound::Union{Nothing,Symbol}
+    join::Union{Nothing,Symbol}           # :round, :bevel, :miter
     miter_limit::Union{Nothing,Float64}   # multiple of line width; only with miter
     raw::Union{Nothing,XML.Node}
 end
 
 DrawingLine(; fill = nothing, width = nothing, dash = nothing, cap = nothing,
               compound = nothing, join = nothing, miter_limit = nothing) =
-    DrawingLine(fill, width, dash, cap, compound, join, miter_limit, nothing)
+    DrawingLine(fill, width, _word(dash), _word(cap), _word(compound), _word(join), miter_limit, nothing)
 
 """
     DrawingShapeProps
@@ -414,7 +418,7 @@ struct DrawingShapeProps
     fill::Union{Nothing,DrawingFill}
     line::Union{Nothing,DrawingLine}
     effects::Union{Nothing,XML.Node}    # a:effectLst or a:effectDag
-    bwmode::Union{Nothing,String}       # bwMode: clr | auto | gray | ltGray | invGray | ...
+    bwmode::Union{Nothing,Symbol}       # bwMode: clr | auto | gray | ltGray | invGray | ...
     raw::Union{Nothing,XML.Node}
 end
 
@@ -433,8 +437,8 @@ is `nothing` was not written, and is inherited.
 - `lang::String` — language tag, `"en-US"`.
 - `size::Float64` — font size in points (the file stores 1/100 pt).
 - `bold`, `italic::Bool`.
-- `under`, `strike`, `caps::String` — the DrawingML vocabulary as written:
-  `"sng"`, `"noStrike"`, `"small"` and so on.
+- `under`, `strike`, `caps::Symbol` — the DrawingML vocabulary as written:
+  `:sng`, `:noStrike`, `:small` and so on.
 - `baseline::Float64` — vertical offset as a fraction of the font size;
   positive is superscript.
 - `kern::Float64` — smallest font size, in points, at which to kern.
@@ -454,9 +458,9 @@ struct DrawingRunProps
     size::Union{Nothing,Float64}        # sz, points
     bold::Union{Nothing,Bool}           # b
     italic::Union{Nothing,Bool}         # i
-    under::Union{Nothing,String}        # u
-    strike::Union{Nothing,String}
-    caps::Union{Nothing,String}         # cap
+    under::Union{Nothing,Symbol}        # u
+    strike::Union{Nothing,Symbol}
+    caps::Union{Nothing,Symbol}         # cap
     baseline::Union{Nothing,Float64}    # fraction of the font size
     kern::Union{Nothing,Float64}        # points
     spacing::Union{Nothing,Float64}     # spc, points
@@ -473,7 +477,7 @@ DrawingRunProps(; lang = nothing, size = nothing, bold = nothing, italic = nothi
                   baseline = nothing, kern = nothing, spacing = nothing,
                   fill = nothing, line = nothing,
                   latin = nothing, ea = nothing, cs = nothing) =
-    DrawingRunProps(lang, size, bold, italic, under, strike, caps, baseline,
+    DrawingRunProps(lang, size, bold, italic, _word(under), _word(strike), _word(caps), baseline,
                     kern, spacing, fill, line, latin, ea, cs, nothing)
 
 """
@@ -482,9 +486,10 @@ DrawingRunProps(; lang = nothing, size = nothing, bold = nothing, italic = nothi
 Paragraph properties (`a:pPr`). Margins and indent are points; spacing fields
 are `(:pct, percent)` or `(:pts, points)`. `defprops` is the nested `a:defRPr`,
 which in a chart `txPr` is usually the only place the font is specified.
+`align` is `:l`, `:ctr`, `:r`, `:just`, `:justLow`, `:dist` or `:thaiDist`.
 """
 struct DrawingParaProps
-    align::Union{Nothing,String}        # algn
+    align::Union{Nothing,Symbol}        # algn
     level::Union{Nothing,Int}           # lvl
     marginleft::Union{Nothing,Float64}  # marL, points
     marginright::Union{Nothing,Float64} # marR, points
@@ -502,7 +507,7 @@ DrawingParaProps(; align = nothing, level = nothing,
                    rtl = nothing, linespacing = nothing,
                    spacebefore = nothing, spaceafter = nothing,
                    defprops = nothing) =
-    DrawingParaProps(align, level, marginleft, marginright, indent, rtl,
+    DrawingParaProps(_word(align), level, marginleft, marginright, indent, rtl,
                      linespacing, spacebefore, spaceafter, defprops, nothing)
 
 
@@ -630,8 +635,8 @@ function _rich_run_props(atts)
     kw = Dict{Symbol,Any}()
     haskey(atts, :bold)   && (kw[:bold]   = _rich_flag(atts[:bold], :bold))
     haskey(atts, :italic) && (kw[:italic] = _rich_flag(atts[:italic], :italic))
-    haskey(atts, :under)  && (kw[:under]  = _rich_flag(atts[:under], :under) ? "sng" : "none")
-    haskey(atts, :strike) && (kw[:strike] = _rich_flag(atts[:strike], :strike) ? "sngStrike" : "noStrike")
+    haskey(atts, :under)  && (kw[:under]  = _rich_flag(atts[:under], :under) ? :sng : :none)
+    haskey(atts, :strike) && (kw[:strike] = _rich_flag(atts[:strike], :strike) ? :sngStrike : :noStrike)
     if haskey(atts, :vertAlign)
         va = string(atts[:vertAlign])
         haskey(_VERTALIGN_BASELINE, va) || throw(XLSXError(
@@ -656,18 +661,19 @@ _rich_fgcolor(c) = get_color(c)
 Text-body properties (`a:bodyPr`). `rotation` is degrees (stored as 1/60000),
 insets are points, and `autofit` is `:none`, `:normal` or `:shape` — parsed
 from a child element, with `fontscale` and `linespacereduction` populated only
-for `:normal`.
+for `:normal`. `vertical`, `wrap`, `anchor`, `vertoverflow` and `horzoverflow` are
+Symbols, the words as written: `:horz`, `:square`, `:ctr` and so on.
 """
 struct DrawingBodyProps
     rotation::Union{Nothing,Float64}           # rot, degrees
-    vertical::Union{Nothing,String}            # vert
-    wrap::Union{Nothing,String}
-    anchor::Union{Nothing,String}
+    vertical::Union{Nothing,Symbol}            # vert
+    wrap::Union{Nothing,Symbol}
+    anchor::Union{Nothing,Symbol}
     anchorctr::Union{Nothing,Bool}
     upright::Union{Nothing,Bool}
     spcfirstlastpara::Union{Nothing,Bool}
-    vertoverflow::Union{Nothing,String}
-    horzoverflow::Union{Nothing,String}
+    vertoverflow::Union{Nothing,Symbol}
+    horzoverflow::Union{Nothing,Symbol}
     insetleft::Union{Nothing,Float64}
     insettop::Union{Nothing,Float64}
     insetright::Union{Nothing,Float64}
@@ -686,8 +692,8 @@ DrawingBodyProps(; rotation = nothing, vertical = nothing, wrap = nothing,
                    insetright = nothing, insetbottom = nothing,
                    autofit = nothing, fontscale = nothing,
                    linespacereduction = nothing) =
-    DrawingBodyProps(rotation, vertical, wrap, anchor, anchorctr, upright,
-                     spcfirstlastpara, vertoverflow, horzoverflow,
+    DrawingBodyProps(rotation, _word(vertical), _word(wrap), _word(anchor), anchorctr, upright,
+                     spcfirstlastpara, _word(vertoverflow), _word(horzoverflow),
                      insetleft, insettop, insetright, insetbottom,
                      autofit, fontscale, linespacereduction, nothing)
 
@@ -896,8 +902,13 @@ two, one per direction.
 # Fields
 - `series_idx` — `c:idx` of the owning series.
 - `ordinal` — 1-based position among the series' `c:errBars` elements.
-- `direction`, `bar_type`, `value_type`, `value`, `no_end_cap` — as written;
-  `nothing` means absent.
+- `direction` — `:x` or `:y`.
+- `bar_type` — `:both`, `:plus` or `:minus`.
+- `value_type` — the `type` [`setSeriesErrorBars`](@ref) takes: `:fixed`, `:percent`,
+  `:stdDev`, `:stdErr` or `:range`.
+- `value`, `no_end_cap` — as written.
+
+  Any of these is `nothing` where the file doesn't have it.
 - `raw` — the element as read, or `nothing` for error bars built in code.
 
 Identified by `series_idx` and `ordinal`, as [`ChartTrendline`](@ref).
@@ -945,6 +956,9 @@ the style, holding the fill Excel draws.
 `kind` distinguishes what `props` holds, so a chain is interpretable without
 knowing which resolver built it: `:shape` for an `spPr` on the element itself,
 `:marker` for an `spPr` on its `c:marker`, `:text` for a `txPr`.
+
+`level` and `kind` are the fields to rely on. `container` and `props` are the file's own
+XML, whose form may change between versions.
 """
 struct FormatSite
     level::Symbol                      # :point, :series, :group, :chartspace, :style, :theme

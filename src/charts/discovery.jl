@@ -436,7 +436,7 @@ _cx_title(c::ChartEx) = _cx_tx_text(_cx_title_tx(c))
 # ===========================================================================
 
 function charts_for_sheet!(found::Vector{ChartLocation}, xf::XLSXFile,
-                           sheet_path::String, sheet_name::String)
+                           sheet_path::String, ws::Worksheet)
     drawing_path = _drawing_path_for_sheet(xf, sheet_path)
     isnothing(drawing_path) && return found
     haskey(xf.data, drawing_path) || return found
@@ -446,8 +446,7 @@ function charts_for_sheet!(found::Vector{ChartLocation}, xf::XLSXFile,
 
     for anchor in XML.eachelement(xml_root_element(xf.data[drawing_path]))
         endswith(localname(anchor), "Anchor") || continue
-        from = _parse_cell_marker(anchor, "from"; is_to=false)
-        to   = _parse_cell_marker(anchor, "to"; is_to=true)
+        from, to = _anchor_cells(ws, anchor)
         for shape in _shapes_in_groups(effective_shapes(anchor))
             chart_el = frame_chart_element(shape)
             isnothing(chart_el) && continue
@@ -458,7 +457,7 @@ function charts_for_sheet!(found::Vector{ChartLocation}, xf::XLSXFile,
             chart_path, reltype = entry
             haskey(xf.data, chart_path) || continue
             push!(found, ChartLocation(chart_path,
-                                       (sheet=sheet_name, from=from, to=to, rId=rId),
+                                       (sheet=ws.name, from=from, to=to, rId=rId),
                                        reltype == REL_CHARTEX ? :cx : :c))
         end
     end
@@ -471,7 +470,7 @@ function chart_anchors(xf::XLSXFile)::Vector{ChartLocation}
     found = ChartLocation[]
     for sheet in wb.sheets
         sheet_path = get_relationship_target_by_id("xl", wb, sheet.relationship_id)
-        charts_for_sheet!(found, xf, sheet_path, sheet.name)
+        charts_for_sheet!(found, xf, sheet_path, sheet)
     end
     return found
 end
@@ -502,7 +501,7 @@ function chart_positions(ws::Worksheet)::Vector{ChartLocation}
     xf = get_xlsxfile(ws)
     found = ChartLocation[]
     sheet_path = get_relationship_target_by_id("xl", get_workbook(ws), ws.relationship_id)
-    charts_for_sheet!(found, xf, sheet_path, ws.name)
+    charts_for_sheet!(found, xf, sheet_path, ws)
     out = ChartLocation[]
     seen = Set{String}()
     for loc in found
@@ -535,8 +534,6 @@ end
 getChartSchema(::Chart)   = :c
 getChartSchema(::ChartEx) = :cx
 
-@deprecate chartSchema(c::AbstractChart) getChartSchema(c)
-
 """
     getChartType(c::AbstractChart) -> Symbol
 
@@ -567,8 +564,6 @@ function getChartType(c::ChartEx)::Symbol
     only(ls) == "clusteredColumn" && return _cx_has_binning(c) ? :histogram : :clusteredColumn
     return Symbol(only(ls))
 end
-
-@deprecate chartType(c::AbstractChart) getChartType(c)
 
 """
     getChartKind(c::AbstractChart) -> Union{Nothing,Symbol}

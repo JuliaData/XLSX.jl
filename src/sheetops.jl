@@ -8,7 +8,8 @@ rename!(ws::Worksheet, name::AbstractString) = renamesheet!(ws, name)
 """
     renamesheet!(ws::Worksheet, name::AbstractString)
 
-Rename a `Worksheet` to `name`.
+Rename a `Worksheet` to `name`. Formulas, defined names, charts and pivot tables that refer
+to the sheet follow.
 
 See also [`addsheet!`](@ref), [`copysheet!`](@ref), [`deletesheet!`](@ref), [`movesheet!`](@ref)
 
@@ -30,6 +31,7 @@ function renamesheet!(ws::Worksheet, name::AbstractString)
     isempty(name) && throw(XLSXError("A sheet name cannot be empty."))
     check_valid_sheetname(name)
 
+    _rename_pivot_sheet!(ws, name)
     for p in (parts_with_content_type(xf, MIME_CHART)..., parts_with_content_type(xf, MIME_CHARTEX)...)
         repoint_chart_refs!(xf, p, ws.name, name)
     end
@@ -289,7 +291,7 @@ function _copy_sheet_drawing!(xl::XLSXFile, ws::Worksheet, new_ws::Worksheet, sh
     register_content_type!(xl, "[Content_Types].xml";
                            tag="Override", key="PartName", val="/$new_drawing_path",
                            content_type=MIME_DRAWING)
-    for img in _images_for_drawing(xl, drawing_path, ws.name)
+    for img in _images_for_drawing(xl, drawing_path, ws)
         ext = detect_image_ext(xl.binary_data["xl/media/$(img.media_name)"])
         ext_no_dot = String(lstrip(ext, '.'))
         register_content_type!(xl, "[Content_Types].xml";
@@ -331,6 +333,7 @@ function _copy_sheet_names_and_formulas!(wb::Workbook, ws::Worksheet, new_ws::Wo
         f isa ExplicitFormula && (f.formula = replace(f.formula, repoint))
         wb.formulas[SheetCellRef(new_ws.name, k.cellref)] = f
     end
+    _forget_result_ranges!(wb)
     new_ws.next_formula_id = ws.next_formula_id   # the copied shared formulas keep their ids
     return nothing
 end

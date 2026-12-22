@@ -88,6 +88,7 @@ testgroup("XML", [
 testgroup("Files", [
     "fixture files"           => "files/fixtures.jl",
     "Excel-made files"        => "files/excel-made.jl",
+    "other programs"          => "files/other-programs.jl",
     "file modes"              => "files/modes.jl",
     "FileIO"                  => "files/fileio.jl",
     "write and save"          => "files/write-save.jl",
@@ -110,11 +111,13 @@ testgroup("Cells", [
 testgroup("Tables", [
     "readtable/writetable"    => "tables/tables.jl",
     "Excel tables"            => "tables/excel-tables.jl",
+    "table columns"           => "tables/table-columns.jl",
 ])
 testgroup("Sheets", [
     "add/copy/move sheets"    => "sheets/add-copy-move.jl",
     "defined names"           => "sheets/defined-names.jl",
     "insert/delete rows/cols" => "sheets/row-col-edit.jl",
+    "pivot tables"            => "sheets/pivot-edits.jl",
     "merged cells"            => "sheets/merge.jl",
     "hide and group"          => "sheets/hide-group.jl",
     "panes"                   => "sheets/panes.jl",
@@ -152,6 +155,12 @@ testgroup("Charts", [
     "charts"                  => "charts/charts.jl",
     "c: properties"           => "charts/c-props.jl",
     "cx: properties"          => "charts/cx-props.jl",
+    "chart settings"          => "charts/settings.jl",
+    "chart data"              => "charts/data.jl",
+    "deleting chart series"   => "charts/deleteseries.jl",
+    "chart position"          => "charts/placement.jl",
+    "fills, label positions"  => "charts/labelposition.jl",
+    "trendlines, error bars"  => "charts/trendlines.jl",
     "chart imports"           => "charts/imports.jl",
 ])
 testgroup("Quality", [

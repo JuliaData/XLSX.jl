@@ -746,3 +746,169 @@ end
     XLSX.setFormula(s, "F1:F3", "=SUM(2:2)+A1")
     @test XLSX.getFormula(s, "F3") == "=SUM(4:4)+A3"
 end
+
+# formula_results_excel.xlsx was made by Excel 365: in "Calc", a shared formula (B1:B5), a
+# spill (C1:C5), an array formula (D1:D3), a formula of each type (E1:E5), plain values
+# (A, F, G) and a data table (H9:H11, its formula in H8); in "Other", two more formulas.
+@testset "formula results" begin
+    fixture() = XLSX.openxlsx(joinpath(data_directory, "formula_results_excel.xlsx"); mode="rw")
+    function reread(xf)
+        io = IOBuffer()
+        XLSX.writexlsx(io, xf)
+        SAVE_FILES && save_outfile(xf)
+        return XLSX.openxlsx(IOBuffer(take!(io)); mode="rw")
+    end
+    col(s, c, n=5) = [s["$c$i"] for i in 1:n]
+    ref(s, c) = XLSX.get_workbook(s).formulas[XLSX.SheetCellRef(s.name, XLSX.CellRef(c))].ref
+    all_formulas(xf) = Dict(k => XLSX.getFormula(xf[k.sheet], k.cellref) for k in keys(XLSX.get_workbook(xf).formulas))
+    styles(s) = [c isa XLSX.EmptyCell ? 0 : Int(c.style) for c in XLSX.getcellrange(s, "A1:H11")]
+
+    @testset "clearFormulaValues: workbook" begin
+        xf = fixture()
+        before, st = all_formulas(xf), styles(xf["Calc"])
+        @test XLSX.clearFormulaValues(xf) == 16
+        @test XLSX.clearFormulaValues(xf) == 0             # nothing left to clear
+        for x in (xf, reread(xf))
+            s = x["Calc"]
+            @test all(ismissing, s["B1:E5"])
+            @test all(ismissing, s["H8:H11"])
+            @test all(ismissing, x["Other"]["A1:A2"])
+            @test col(s, "A") == [5, 3, 4, 1, 2]      # plain values stay
+            @test s["F1"] == "kept" && s["F2"] == 42
+            @test s["G9:G11"] == [1; 2; 3;;]
+            @test all_formulas(x) == before && styles(s) == st
+            @test ref(s, "C1") == "C1:C5" && ref(s, "D1") == "D1:D3" && ref(s, "H9") == "H9:H11"
+        end
+    end
+
+    @testset "clearFormulaValues: $what" for (what, clear, n, cleared) in [
+            ("sheet", s -> XLSX.clearFormulaValues(s), 14, ["B1", "C5", "E5", "H11"]),
+            ("cell", s -> XLSX.clearFormulaValues(s, "B2"), 1, ["B2"]),
+            ("range", s -> XLSX.clearFormulaValues(s, "B2:B4"), 3, ["B2", "B3", "B4"]),
+            ("columns", s -> XLSX.clearFormulaValues(s, "A:B"), 5, ["B1", "B5"]),
+            ("rows", s -> XLSX.clearFormulaValues(s, "5:5"), 3, ["B5", "C1", "C5", "E5"]),
+            ("areas", s -> XLSX.clearFormulaValues(s, "B1,E1:E2"), 3, ["B1", "E1", "E2"]),
+            ("mixed areas", s -> XLSX.clearFormulaValues(s, "B2:B3,E:E"), 7, ["B2", "B3", "E1", "E5"]),
+            ("with the sheet", s -> XLSX.clearFormulaValues(s, "Calc!B2:B4"), 3, ["B2", "B4"]),
+            ("from the workbook", s -> XLSX.clearFormulaValues(XLSX.get_xlsxfile(s), "Calc!B:B"), 5, ["B1", "B5"]),
+            ("row and column", s -> XLSX.clearFormulaValues(s, 1, 2), 1, ["B1"]),
+            ("unit ranges", s -> XLSX.clearFormulaValues(s, 2:3, 2:2), 2, ["B2", "B3"]),
+            ("colon", s -> XLSX.clearFormulaValues(s, :, 5), 5, ["E1", "E5"]),
+            ("part of a spill", s -> XLSX.clearFormulaValues(s, "C3"), 1, ["C1", "C2", "C3", "C4", "C5"]),
+            ("part of an array", s -> XLSX.clearFormulaValues(s, "D2:D9"), 1, ["D1", "D2", "D3"]),
+            ("part of a data table", s -> XLSX.clearFormulaValues(s, "H11"), 1, ["H9", "H10", "H11"]),
+            ("no formulas", s -> XLSX.clearFormulaValues(s, "A1:A5"), 0, String[]),
+            ("beyond the data", s -> XLSX.clearFormulaValues(s, "Z1:Z9"), 0, String[])]
+        s = fixture()["Calc"]
+        values = Dict(c => s[c] for c in ("A1", "B1", "B2", "B5", "C1", "D1", "E1", "E5", "H8", "H9"))
+        @test clear(s) == n
+        @test all(c -> ismissing(s[c]), cleared)
+        what == "sheet" || @test all(isequal(s[c], v) || c in cleared || ismissing(s[c]) for (c, v) in values)
+        @test s["A1"] == 5
+    end
+
+    @testset "clearFormulaValues: names, given values, refusals" begin
+        xf = fixture()
+        XLSX.addDefinedName(xf, "Results", "Calc!B1:B2")
+        @test XLSX.clearFormulaValues(xf, "Results") == 2
+        @test ismissing(xf["Calc"]["B2"]) && xf["Calc"]["B3"] == 8
+
+        xf = XLSX.newxlsx()
+        s = xf[1]
+        XLSX.setFormula(s, "A1", "=NA()"; value=XLSX.XL_NA)
+        XLSX.setFormula(s, "A2", "=TODAY()"; value=Date(2026, 1, 1))
+        XLSX.setFormula(s, "A3", "=1")                 # never had a value
+        @test XLSX.clearFormulaValues(s) == 2
+        @test ismissing(s["A1"]) && !XLSX.iserror(s, "A1")
+        @test XLSX.getcell(s, "A2").style != 0         # still formatted as a date
+
+        path = joinpath(data_directory, "formula_results_excel.xlsx")
+        @test_throws XLSX.XLSXError XLSX.clearFormulaValues(XLSX.readxlsx(path))
+        @test_throws XLSX.XLSXError XLSX.clearFormulaValues(XLSX.readxlsx(path)["Calc"], "B1")
+        @test_throws XLSX.XLSXError XLSX.clearFormulaValues(s, "not a range")
+        @test_throws XLSX.XLSXError XLSX.clearFormulaValues(s, "Elsewhere!A1")
+    end
+
+    @testset "writing over a formula with several results" begin
+        # A new formula, a value, or nothing: the old results go, but not their formats
+        for write in (s -> XLSX.setFormula(s, "C1", "=SORT(A1:A5,,-1)"), s -> (s["C1"] = 99), s -> (s["C1"] = missing))
+            xf = fixture()
+            s = xf["Calc"]
+            style = XLSX.getcell(s, "C2").style
+            write(s)
+            for x in (s, reread(xf)["Calc"])
+                @test all(ismissing, col(x, "C")[2:5])
+                @test XLSX.getcell(x, "C2").style == style != 0
+            end
+        end
+        s = fixture()["Calc"]
+        s["D1:D3"] = [7, 8, 9]                         # all of an array formula
+        @test col(s, "D", 3) == [7, 8, 9]
+        s["H9"] = 7                                    # a data table's first cell
+        @test ismissing(s["H10"]) && ismissing(s["H11"])
+        s["E1"] = XLSX.RichTextString([XLSX.RichTextRun("a"), XLSX.RichTextRun("b", [:bold => true])])
+        @test isnothing(XLSX.getFormula(s, "E1")) && s["E1"] == "ab"
+    end
+
+    @testset "writing over one of the results" begin
+        for (write, v) in ((s -> (s["C3"] = "mine"), "mine"), (s -> XLSX.setFormula(s, "C3", "=1+1"; value=2), 2))
+            xf = fixture()
+            s = xf["Calc"]
+            write(s)
+            for x in (s, reread(xf)["Calc"])
+                @test isequal(col(x, "C"), [1, missing, v, missing, missing])
+                @test ref(x, "C1") in ("C1", "C1:C1")
+                @test !isnothing(XLSX.getFormula(x, "C1"))
+                x["C4"] = 4; x["C5"] = 5               # no longer the formula's
+                @test x["C3"] == v && x["C4"] == 4
+            end
+        end
+        s = fixture()["Calc"]
+        s["C3"] = missing                              # nothing to keep: Excel fills it again
+        @test ref(s, "C1") == "C1:C5" && s["C4"] == 4
+        for c in ("D2", "H10")
+            @test_throws r"part of one" s[c] = 7
+            @test_throws r"part of one" XLSX.setFormula(s, c, "=1")
+        end
+        @test s["D2"] == 30 && s["H10"] == 200 && isnothing(XLSX.getFormula(s, "D2"))
+    end
+
+    @testset "sorting" begin
+        s = fixture()["Calc"]
+        @test_throws r"Cannot sort" XLSX.setAutoFilter(s, "A2:C5"; sort="C" => :descending)   # results of C1
+        @test col(s, "C") == 1:5
+    end
+
+    @testset "after the sheet changes" begin
+        s = fixture()["Calc"]
+        s["J1"] = 1                                    # the ranges are known before each edit
+        XLSX.insertRows(s, 3)
+        s["C4"] = "x"
+        @test isequal(col(s, "C", 6), [1, missing, missing, "x", missing, missing])
+        @test_throws XLSX.XLSXError s["D4"] = 1
+
+        s = fixture()["Calc"]
+        XLSX.deleteRows(s, 1)                          # the formulas go, and their results
+        @test all(ismissing, col(s, "C")) && all(ismissing, col(s, "D"))
+        @test col(s, "A", 4) == [3, 4, 1, 2]
+
+        xf = fixture()
+        s = xf["Calc"]
+        s["J1"] = 1
+        c = XLSX.copysheet!(s, "Copy")
+        c = xf["Copy"]
+        c["C2"] = "z"
+        @test isequal(col(c, "C"), [1, "z", missing, missing, missing])
+        @test col(s, "C") == 1:5 && ref(s, "C1") == "C1:C5"
+        XLSX.renamesheet!(s, "New")
+        s["C1"] = 1
+        @test all(ismissing, col(s, "C")[2:5])
+
+        xf = fixture()
+        xf["Calc"]["J1"] = 1
+        XLSX.deletesheet!(xf, "Calc")
+        n = XLSX.addsheet!(xf, "Calc")
+        n["C1:C5"] = [1, 2, 3, 4, 5]; n["C3"] = 9; n["D2"] = 1
+        @test col(n, "C") == [1, 2, 9, 4, 5]
+    end
+end

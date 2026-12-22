@@ -149,7 +149,8 @@ end
 
 const _TABLE_FORMULA_ELEMENTS = ("calculatedColumnFormula", "totalsRowFormula")
 
-# Apply `g` to the formulas held in every table part: calculated columns and totals.
+# Apply `g` to the formulas held in every table part: calculated columns and totals. It is
+# given the formula, the name of the table's sheet, the table and the formula's element.
 function _rewrite_table_formulas!(g::Function, xf::XLSXFile)
     wb = get_workbook(xf)
     for s in wb.sheets
@@ -158,12 +159,34 @@ function _rewrite_table_formulas!(g::Function, xf::XLSXFile)
                 xml_root_element(get_xml_data(xf, _table_part_path(s, t.name))), "tableColumns"))
             for f in xml_elements(c)
                 localname(f) in _TABLE_FORMULA_ELEMENTS || continue
-                v = XML.is_simple_value(f)
+                v = text_value(f)   # array formulas have an attribute
                 isnothing(v) && continue
-                w = g(v, s.name)
+                w = g(v, s.name, t, localname(f))
                 w == v || (f[end] = XML.Text(w))
             end
         end
+    end
+    return nothing
+end
+
+# The formulas held in table parts, shifted for edit `e` after the tables in `plan` (as
+# they were) have moved. A calculated column's formula is the one for the table's first
+# data row. Where the edit deletes that row, or puts a new one in its place, Excel leaves
+# the formula as it was, now being for the new first row: `B2*2` is still `B2*2`.
+function _shift_table_formulas!(xf::XLSXFile, plan, e::RowColEdit)
+    kept = Dict{String,Int}()    # how far the first data row of such a table moves
+    for (t, action) in plan
+        action === :move && e.axis === :row || continue
+        top = _first_data_row(t)
+        if e.count > 0
+            e.at == top && t.has_header_row && (kept[uppercase(t.name)] = 0)
+        elseif e.at <= top <= _edit_last_deleted(e)
+            kept[uppercase(t.name)] = e.at - top
+        end
+    end
+    _rewrite_table_formulas!(xf) do f, own, t, element
+        rows = element == "calculatedColumnFormula" ? get(kept, uppercase(t.name), nothing) : nothing
+        return isnothing(rows) ? _shift_formula(f, e; own_sheet=own) : shift_excel_references(f, (rows, 0))
     end
     return nothing
 end
@@ -173,20 +196,25 @@ end
 # case), or `nothing` if the whole table is gone.
 function _kill_structured_refs(formula::AbstractString, dead::Dict{String,Union{Nothing,Set{String}}})::String
     isempty(dead) && return String(formula)
+    return _map_structured_refs(formula) do name, spec
+        haskey(dead, uppercase(name)) || return nothing   # another table
+        cols = dead[uppercase(name)]
+        killed = isnothing(cols) || any(c -> uppercase(c) in cols, _structured_ref_columns(spec))
+        return killed ? "#REF!" : nothing
+    end
+end
+
+# `formula` with each structured reference replaced by `g(table, specifier)`, or left as
+# it is where that is `nothing`.
+function _map_structured_refs(g::Function, formula::AbstractString)::String
     s = String(formula)
     out = IOBuffer()
     i = 1
     for m in eachmatch(_RX_STRUCTURED_REF, s)
         write(out, SubString(s, i, prevind(s, m.offset)))
         i = m.offset + ncodeunits(m.match)
-        name = m[:table]
-        if isnothing(name) || !haskey(dead, uppercase(name))   # a string, or another table
-            write(out, m.match)
-            continue
-        end
-        cols = dead[uppercase(name)]
-        killed = isnothing(cols) || any(c -> uppercase(c) in cols, _structured_ref_columns(m[:spec]))
-        write(out, killed ? "#REF!" : m.match)
+        new = isnothing(m[:table]) ? nothing : g(m[:table], m[:spec])   # no table: a string
+        write(out, something(new, m.match))
     end
     write(out, SubString(s, i))
     return String(take!(out))
@@ -213,21 +241,26 @@ end
 
 # Make every structured reference to what `dead` names #REF!, wherever formulas are.
 function _kill_structured_refs!(xf::XLSXFile, dead::Dict{String,Union{Nothing,Set{String}}})
-    isempty(dead) && return nothing
+    isempty(dead) || _rewrite_structured_refs!(f -> _kill_structured_refs(f, dead), xf)
+    return nothing
+end
+
+# Apply `g` to every formula in the workbook that may hold a structured reference: in
+# cells, conditional formats, data validations, defined names, charts and tables.
+function _rewrite_structured_refs!(g::Function, xf::XLSXFile)
     wb = get_workbook(xf)
-    kill(f) = _kill_structured_refs(f, dead)
     for f in values(wb.formulas)
-        f isa ExplicitFormula && (f.formula = kill(f.formula))
+        f isa ExplicitFormula && (f.formula = g(f.formula))
     end
     for s in wb.sheets
-        is_chartsheet(wb, s.name) || _repoint_sheet_xml_formulas!(s, r"(?s)\A.+\z" => kill)
+        is_chartsheet(wb, s.name) || _repoint_sheet_xml_formulas!(s, r"(?s)\A.+\z" => g)
     end
     for names in (wb.workbook_names, wb.worksheet_names), (k, v) in collect(names)
-        v.value isa String && startswith(v.value, '=') && (names[k] = DefinedNameValue(kill(v.value), v.isabs, v.hidden))
+        v.value isa String && startswith(v.value, '=') && (names[k] = DefinedNameValue(g(v.value), v.isabs, v.hidden))
     end
     for mime in (MIME_CHART, MIME_CHARTEX), path in parts_with_content_type(xf, mime)
-        _rewrite_chart_formulas!(kill, xml_root_element(get_xml_data(xf, path)))
+        _rewrite_chart_formulas!(g, xml_root_element(get_xml_data(xf, path)))
     end
-    _rewrite_table_formulas!((f, _) -> kill(f), xf)
+    _rewrite_table_formulas!((f, _...) -> g(f), xf)
     return nothing
 end

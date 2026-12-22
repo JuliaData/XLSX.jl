@@ -128,15 +128,6 @@ getDataLabelText(c::Chart, d::ChartDataLabel) =
     parse_drawing_text(_wb(c), first_element_with_tag(_node(c, d), "tx"); tag="rich")
 
 """
-    getDataLabelPosition(c::Chart, d::ChartDataLabel) -> Union{Nothing,Symbol}
-
-`c:dLblPos` — `:ctr` (centre), `:inEnd` (inside-end), `:inBase` (inside-base),
-`:outEnd` (outside-end), `:l` (left), `:r` (right), `:t` (above), `:b` (below),
-`:bestFit`. Which values are legal depends on the chart type.
-"""
-getDataLabelPosition(c::Chart, d::ChartDataLabel) = _sym_val(_node(c, d), "dLblPos")
-
-"""
     getDataLabelOffset(c::Chart, d::ChartDataLabel) -> Union{Nothing,NamedTuple}
 
 Manual position offset (`c:dLbl/c:layout/c:manualLayout`) as `(x, y)`,
@@ -155,7 +146,7 @@ end
 # Each run property's value type: its field type, `Union{Nothing,T}`, without the
 # `Nothing`. Taken by intersecting with the types the fields hold, since Base has no
 # public way to remove a type from a Union; a field of any other type fails the check.
-const _RUN_PROP_VALUE_TYPES = Union{String,Float64,Bool,DrawingFill,DrawingLine}
+const _RUN_PROP_VALUE_TYPES = Union{String,Symbol,Float64,Bool,DrawingFill,DrawingLine}
 
 const _RUN_PROP_TYPES = Dict{Symbol,Type}(
     f => typeintersect(t, _RUN_PROP_VALUE_TYPES)
@@ -239,8 +230,8 @@ flags shows labels with Excel's own defaults — legend key, series name and val
 — which would turn them on for a series that had none.
 
 The per-point form creates the individual `c:dLbl` if the point has none, placed
-in index order and carrying the same `show*` flags as its `c:dLbls`, so it
-displays exactly what its sibling labels display. Formatting one label on a
+in index order and carrying the same `show*` flags and position as its
+`c:dLbls`, so it displays exactly what its sibling labels display. Formatting one label on a
 series whose labels are off does not make that label appear.
 
 A label that has been deleted carries only `c:delete` and cannot be formatted —
@@ -414,11 +405,9 @@ function _title_or_new(t::XML.Node, kind::String, pfx; vertical::Bool = false)
     return isnothing(kids) || isempty(kids) ? _new_title(kind, pfx; vertical) : t
 end
 
-# An axis's title or Excel's new one, turned a quarter where the axis is drawn
-# on the left or right.
-_axis_title_or_new(t::XML.Node, axis::XML.Node, pfx) =
-    _title_or_new(t, "axis", pfx;
-                  vertical = _attr(first_element_with_tag(axis, "axPos"), "val") in ("l", "r"))
+# An axis's title or Excel's new one, turned a quarter where the axis is vertical.
+_axis_title_or_new(t::XML.Node, root::XML.Node, axis::XML.Node, pfx) =
+    _title_or_new(t, "axis", pfx; vertical = _is_vertical(root, axis))
 
 _title_with_text(t::XML.Node, text::DrawingText, wb::Workbook, pfx) =
     _title_with_tx(t, _text_from(_on_title_style(text, first_element_with_tag(t, "txPr"), wb),
@@ -546,7 +535,7 @@ function setAxisTitleText(c::Chart, ax::AxisRef, text::DrawingText)
     pfx  = chart_ns_prefixes(root)
     steps, _, el = _axis_path(c, root, ax)
     new = rebuild_path(root, [steps...; (NS_C, "title") => "title"],
-                       t -> _title_with_text(_axis_title_or_new(t, el, pfx), text, _wb(c), pfx);
+                       t -> _title_with_text(_axis_title_or_new(t, root, el, pfx), text, _wb(c), pfx);
                        prefixes = pfx)
     set_chart_root!(c, new)
     return c
@@ -561,7 +550,7 @@ function setAxisTitleText(c::Chart, ax::AxisRef, ref::Union{CellRef,SheetCellRef
     pfx  = chart_ns_prefixes(root)
     steps, _, el = _axis_path(c, root, ax)
     new = rebuild_path(root, [steps...; (NS_C, "title") => "title"],
-                       t -> _title_with_ref(_axis_title_or_new(t, el, pfx), strref, cellrich, _wb(c), pfx);
+                       t -> _title_with_ref(_axis_title_or_new(t, root, el, pfx), strref, cellrich, _wb(c), pfx);
                        prefixes = pfx)
     set_chart_root!(c, new)
     return c
@@ -750,6 +739,8 @@ function _copy_label_flags(lbl::XML.Node, from::XML.Node, pfx)
         lbl = insert_child(lbl, (NS_C, "dLbl"),
                            XML.Element(prefixed_tag(pfx[NS_C], f); val = _attr(src, "val")))
     end
+    pos = first_element_with_tag(from, "dLblPos")        # nor does it take its position from them
+    isnothing(pos) || (lbl = insert_child(lbl, (NS_C, "dLbl"), pos))
     return lbl
 end
 

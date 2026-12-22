@@ -119,12 +119,16 @@ document, so a rebuilt root that is not written back leaves the correct tree in
 memory and the old one on disk — silently, since `writexlsx` serializes what is
 in `xf.data`.
 
+A hidden legend entry stays with its series, whatever the change does to the
+legend's order.
+
 Splices into the existing document so the declaration and any other top-level
 nodes survive.
 """
 function set_chart_root!(c::AbstractChart, newroot::XML.Node)
     doc = get_xml_data(c.package, c.path)
     old = xml_root_element(doc)
+    c isa Chart && (newroot = _keep_legend_entries(old, newroot))
     c.package.data[c.path] = replace_child(doc, old, _with_drawingml_ns(newroot))
     return nothing
 end

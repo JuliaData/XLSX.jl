@@ -251,7 +251,7 @@
                     c = XLSX.Charts.setChartTitleTextProp(c, :fill, col)
                     @test iscoral(txfill(XLSX.Charts.getChartTitleNode(c)))
                     c = XLSX.Charts.setLegendTextProp(c, :fill, col)
-                    @test iscoral(txfill(XLSX.Charts.getChartLegend(c)))
+                    @test iscoral(txfill(XLSX.Charts._legend(c)))
                     c = XLSX.Charts.setAxisTextProp(c, catax, :fill, col)
                     @test iscoral(txfill(XLSX.Charts._axnode(c, catax)))
                     c = XLSX.Charts.setAxisTitleTextProp(c, catax, :fill, col)

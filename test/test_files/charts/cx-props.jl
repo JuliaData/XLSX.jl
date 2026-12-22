@@ -30,7 +30,7 @@
             c = chart("waterfall")
             @test XLSX.Charts.getSeriesLayout(c, 1) == :waterfall
             @test XLSX.Charts.getSeriesSubtotals(c, 1) == [2, 5]
-            @test XLSX.Charts.getLabelPosition(c, 1) == :outEnd
+            @test XLSX.Charts.getDataLabelPosition(c, 1) == :outEnd
             @test XLSX.Charts.getLabelFlag(c, 1, :value) === true
             @test XLSX.Charts.getLabelFlag(c, 1, :seriesName) === false
             @test_throws XLSX.XLSXError XLSX.Charts.getLabelFlag(c, 1, :nonsense)
@@ -43,7 +43,7 @@
             @test XLSX.Charts.getSeriesLayout(c, 1) == :funnel
             @test only(only(XLSX.Charts.getChartDataBlocks(c)).dimensions).formula == "_xlchart.v2.3"
             @test isnothing(XLSX.Charts.getSeriesSubtotals(c, 1))
-            @test isnothing(XLSX.Charts.getLabelPosition(c, 1))
+            @test isnothing(XLSX.Charts.getDataLabelPosition(c, 1))
             @test isnothing(XLSX.Charts.getLabelFlag(c, 1, :value))
         end
 
@@ -53,13 +53,13 @@
             @test XLSX.Charts.getSeriesName(t, 1) == "Value"
             @test !isnothing(XLSX.Charts.getSeriesNameRange(t, 1))
             @test XLSX.Charts.getSeriesParentLabelLayout(t, 1) == :overlapping
-            @test XLSX.Charts.getLabelPosition(t, 1) == :inEnd
+            @test XLSX.Charts.getDataLabelPosition(t, 1) == :inEnd
             @test XLSX.Charts.getLabelFlag(t, 1, :categoryName) === true
 
             s = chart("sunburst")
             @test XLSX.Charts.getSeriesLayout(s, 1) == :sunburst
             @test isnothing(XLSX.Charts.getSeriesParentLabelLayout(s, 1))   # no cx:layoutPr
-            @test XLSX.Charts.getLabelPosition(s, 1) == :ctr
+            @test XLSX.Charts.getDataLabelPosition(s, 1) == :ctr
         end
 
         @testset "histogram" begin
@@ -217,10 +217,10 @@
         xf  = XLSX.openxlsx(joinpath(data_directory, "chartex_colors.xlsx"); mode = "rw")
         box = only(filter(c -> basename(c.path) == "chartEx7.xml", XLSX.Charts.getCharts(xf)))
 
-        # A series carrying formatIdx, which no fixture has.
+        # A series carrying formatIdx, which says its color once another is deleted.
         ser = XLSX.Charts._cx_series_node(box, 2)
-        ser["formatIdx"] = "5"
-        @test nostyle(XLSX.Charts.getSeriesFill(box, 2))
+        ser["formatIdx"] = "0"
+        @test XLSX.Charts.getSeriesFill(box, 2).value.fgcolor.rgb == "156082"
         @test XLSX.Charts.getSeriesFill(box, 1).value.fgcolor.rgb == "156082"   # others still answer
 
         # Without its style part the chart ends its cascade where it did before.
@@ -322,12 +322,12 @@
         l = XLSX.Charts.getSeriesLine(c, 1).value
         @test l.fill.fgcolor.rgb == "C00000"
         @test l.width ≈ 2.25
-        @test l.dash == "dash"
-        @test l.cap == "rnd"
+        @test l.dash == :dash
+        @test l.cap == :rnd
 
         # an Excel UI alias resolves to the DrawingML spelling
         XLSX.Charts.setSeriesLineDash(c, 1, :roundDot)
-        @test XLSX.Charts.getSeriesLine(c, 1).value.dash == "sysDot"
+        @test XLSX.Charts.getSeriesLine(c, 1).value.dash == :sysDot
 
         # one property back to inherit, leaving the rest
         XLSX.Charts.setSeriesLine(c, 1; width=:inherit)
@@ -370,9 +370,9 @@
         XLSX.Charts.setSeriesLineJoin(c, 1, :miter)
         XLSX.Charts.setSeriesLineMiterLimit(c, 1, 8)
         ln = XLSX.Charts.getSeriesLine(c, 1).value
-        @test ln.cap == "rnd"
-        @test ln.compound == "dbl"
-        @test ln.join == "miter"
+        @test ln.cap == :rnd
+        @test ln.compound == :dbl
+        @test ln.join == :miter
         @test ln.miter_limit ≈ 8.0
 
         XLSX.Charts.setSeriesFill(c, 1, :red)                       # a colour name as a Symbol
@@ -418,7 +418,7 @@
         XLSX.Charts.setLabelTextProp(c, 1, :underline, :dbl)
         @test XLSX.Charts.getLabelTextProp(c, 1, :latin).value == "Arial"
         @test XLSX.Charts.getLabelTextProp(c, 1, :fill).value.fgcolor.val == "accent3"
-        @test XLSX.Charts.getLabelTextProp(c, 1, :under).value == "dbl"
+        @test XLSX.Charts.getLabelTextProp(c, 1, :under).value === :dbl
 
         # an existing cx:dataLabels keeps the flags Excel wrote
         w = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall", XLSX.Charts.getCharts(xf)))
@@ -526,7 +526,7 @@
         XLSX.Charts.setLegendPos(cx, :tr; overlay=true)
         @test XLSX.Charts._cx_legend(cx).attributes == XLSX.Charts._cx_legend(cs[4]).attributes
         c = XLSX.Charts.setLegendPos(cs[1], :tr; overlay=true)
-        val(n, t) = XLSX.get_attr(XLSX.first_element_with_tag(XLSX.Charts.getChartLegend(n), t), "val")
+        val(n, t) = XLSX.get_attr(XLSX.first_element_with_tag(XLSX.Charts._legend(n), t), "val")
         @test val(c, "legendPos") == val(cs[3], "legendPos") == "tr"
         @test val(c, "overlay") == val(cs[3], "overlay") == "1"
         SAVE_FILES && save_outfile(xf)
@@ -603,7 +603,7 @@
             @test r[2].props.fill.fgcolor.val == "FF0000" && r[3].props.fill.fgcolor.val == "FF0000"
             @test all(x -> x.props.latin == "Aptos Narrow", r)
             @test all(x -> x.props.size ≈ 14.0, r)
-            @test body.paragraphs[2].props.align == "ctr"                     # pPr copied
+            @test body.paragraphs[2].props.align == :ctr                     # pPr copied
 
             # A plain string with a newline gives two paragraphs too.
             XLSX.Charts.setChartTitleText(h, "One\nTwo")

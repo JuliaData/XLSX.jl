@@ -81,7 +81,7 @@ Neither python-calamine nor fastexcel reads or writes anything in this table.
 | Data validation | ✓ read and write | ✓ read and write |
 | AutoFilter | ✓ filters and sorts the rows, as Excel does | stores the criteria only; Excel applies them |
 | Column widths, row heights, freeze panes | ✓, and [`XLSX.autofitColumns`](@ref) | ✓ |
-| Charts | ✓ read, write and edit, including chartEx charts (experimental) | ✓ write; existing charts are kept |
+| Charts | ✓ read, write and edit, including chartEx charts | ✓ write; existing charts are kept |
 | Images | ✓ read and write, and pictures in cells | ✓ write (needs Pillow); existing images are kept |
 | Text boxes and shapes | ✓ read and write | — (lost on save) |
 | Comments | ✓ notes and threaded comments | ✓ notes (formatting lost on save) |

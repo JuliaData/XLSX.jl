@@ -242,6 +242,12 @@ function get_default_namespace(r::XML.Node)::String
 
     throw(XLSXError("No default namespace found."))
 end
+# The namespace of element `r` itself, from its own prefix and declarations, or "".
+function _own_namespace(r::XML.Node)::String
+    t = XML.tag(r)
+    i = findfirst(':', t)
+    return get(get_namespaces(r), isnothing(i) ? "" : String(SubString(t, 1, prevind(t, i))), "")
+end
 function get_namespaces(r::XML.Node)::Dict{String,String}
     nss = Dict{String,String}()
     atts = XML.attributes(r)
@@ -423,10 +429,10 @@ The `mode` argument controls how the file is opened. The following modes are all
 
     Parts of the file that XLSX.jl doesn't model, such as pivot tables and their caches, slicers, timelines,
     external links, custom XML and VBA projects, are kept as they are, but they are not updated: a pivot table
-    shows its old values until it is refreshed in Excel, and the cells and sheets they refer to are not changed
-    by [`insertRows`](@ref), [`renamesheet!`](@ref) and the like. When saving, the formula calculation chain
-    (`xl/calcChain.xml`) is dropped and the workbook is marked for Excel to recalculate on opening, as Excel
-    rebuilds the chain itself. A file in Strict Open XML is saved in the usual (Transitional) form.
+    shows its old values until it is refreshed in Excel. The one exception is that a pivot table's place on its
+    sheet, and the range it summarizes, follow [`insertRows`](@ref), [`renamesheet!`](@ref) and the like.
+    When saving, the formula calculation chain (`xl/calcChain.xml`) is dropped and the workbook is marked for
+    Excel to recalculate on opening, as Excel rebuilds the chain itself. A file in Strict Open XML is saved in the usual (Transitional) form.
 
     If `source` is an `IO`, its content is replaced in the same way, so it must be writable and seekable
     (e.g. `IOBuffer(bytes; read=true, write=true)`).

@@ -2,12 +2,6 @@
 CurrentModule = XLSX.Charts
 ```
 
-!!! note "Experimental"
-
-    Handling of native Excel charts in XLSX.jl is experimental and a work in 
-    progress. All aspects may be subject to change. Feedback is welcome!
-
-
 # Reading charts
 
 ```julia
@@ -20,16 +14,17 @@ chart part.
 
 ## The chart cache
 
-Every `c:` chart part carries a snapshot of the data it plots, written by Excel
-each time the file is saved. That is what makes a chart render when its source
+Every `c:` chart part carries a snapshot of the data it plots, which Excel writes
+each time it saves the file. That is what makes a chart render when its source
 is unavailable — the sheet has been deleted, or the data lives in a workbook
 that isn't to hand.
 
-The cache is what XLSX.jl reads. It is never recomputed from the worksheet, so
+The cache is what XLSX.jl reads. It doesn't follow changes to the worksheet, so
 two things follow:
 
-- The values reflect the source cells **at the last save by Excel**. If the
-  source has changed since, the cache is stale.
+- The values reflect the source cells **when the cache was last written**. If the
+  source has changed since, the cache is stale until you call
+  [`refreshChartData`](@ref).
 - A file written by a tool that doesn't populate the cache has charts with no
   cached values at all, even though the chart is valid and displays correctly
   once Excel opens and re-saves it. XLSX.jl is such a tool for one case: a
@@ -42,6 +37,22 @@ gives you that range so you can read the live cells instead. See
 
 `cx:` charts carry no cache at all — Excel writes references only — so this
 whole section applies to [`Chart`](@ref) and not to [`ChartEx`](@ref).
+
+### Bringing the cache up to date
+
+[`refreshChartData`](@ref) reads the cells again and writes the cache as Excel would. It
+takes a chart, a sheet or a whole file:
+
+```julia
+julia> f["Data"]["B2"] = 11;
+
+julia> refreshChartData(f)      # the number of charts refreshed
+1
+```
+
+It can't calculate formulas. It uses each formula's saved result, even one that is out of
+date, and a formula with no result, such as one just written by [`XLSX.setFormula`](@ref)
+or cleared by [`XLSX.clearFormulaValues`](@ref), counts as a blank cell.
 
 ## Title and series
 

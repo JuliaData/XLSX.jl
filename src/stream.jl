@@ -187,6 +187,7 @@ Base.eltype(::Type{<:SheetRowStreamIterator}) = SheetRow
     isempty(local_formulas) && return nothing
     lock(wb.formulas_lock) do
         merge!(wb.formulas, local_formulas)
+        _forget_result_ranges!(wb)
     end
     empty!(local_formulas)
     return nothing
@@ -570,6 +571,7 @@ function _finish_cache_fill!(fill::_CacheFill)
     if !isempty(local_formulas)
         lock(wb.formulas_lock) do
             merge!(wb.formulas, local_formulas)
+            _forget_result_ranges!(wb)
         end
     end
 

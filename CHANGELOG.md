@@ -6,6 +6,69 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **Breaking:** chart settings that are one of a fixed list of words, such as a line's `dash` or a font's `under`, read back as a `Symbol`, as they are set. Before, they were a `String`. **Code such as `line.dash == "dash"` now gives `false`, with no error.** The *Migration Guide* lists the fields
+- **Breaking:** the `value_type` of error bars is `:fixed`, `:percent` or `:range`, as `setSeriesErrorBars` takes. Before, it was `:fixedVal`, `:percentage` or `:cust`
+- **Breaking:** `chartType`, `chartSchema`, `chart.title`, `chart.series` and `chart.charttypes`, deprecated in v0.13.0, are removed. Use `getChartType`, `getChartSchema`, `getChartTitle`, `getChartSeries` and `getChartTypes`
+- **Deprecated:** `getLabelPosition`: use `getDataLabelPosition`, which now takes `pareto` too. `getChartLegend`: use `getLegendPos` and the other legend functions
+- Charts are no longer experimental. The manual says which parts of `XLSX.Charts` stay the same between versions
+- **Fix:** a chart on a worksheet can plot cells on another sheet, as in `addSeries(c, "Data!B2:B6")`, and `addChartEx` too. The same goes for categories, names and titles taken from cells. Before, only a defined name or a chart on its own sheet could
+- `setSeriesName`, `getSeriesName`, `getSeriesNameRange` and `getChartSeriesCount` work on every chart. Before, they were only for the kinds `addChartEx` makes. `setSeriesName` also takes a cell, as `setChartTitleText` does
+- **Fix:** `:x` and `:y` find the axes of charts made by openpyxl, which records both as being on the left, and titles given to them are turned the right way. Before, both were errors
+- **Fix:** chart and axis titles can be set in files made by LibreOffice, and in files with no theme, such as Apache POI's. Before, both were errors. Theme colors in a file with no theme are read as those Excel 365 gives it
+- **Changed:** a chart function used on a chart it isn't for, such as `setAxisMax` on a waterfall chart, throws an `XLSXError` that says which charts it is for. Before, it was a `MethodError`. Errors about markers, gap widths and axis units name the kind of chart or axis instead of its XML
+- **Fix:** on 32-bit Julia, `:x`, `:y` and the other axis positions work on charts whose axis ids are past 2³¹, as Excel often writes them. Before, they could be an `InexactError`
+- `setSeriesRange` changes the cells a series of a chart plots, its categories or its bubble sizes, and keeps its name and formatting
+- `refreshChartData` updates a chart's own copy of the cells it plots, for one chart, a sheet or a workbook, so that `getChartData` and programs other than Excel see values changed since. It doesn't calculate formulas
+- `addSeries` and `addChartEx` take categories in several columns, or several rows, as levels
+- `deleteSeries` deletes a series from a chart, as Excel's *Select Data → Remove* does. The others keep their colors, labels and legend entries
+- `setChartAnchor` moves or resizes a chart, as `setChartAnchor(c, "D2:K15")`
+- `setChartSpaceFill` and `setPlotAreaFill` set the fill of a whole chart and of its plot area. `getChartSpaceShapeProps` and `getPlotAreaShapeProps` read them on every chart, not just those `addChart` makes
+- `setDataLabelPosition` sets where a series' data labels go, or one point's, and refuses a position Excel doesn't allow for that kind of chart, which could stop it opening the file. `getDataLabelPosition` takes a series too, and works on every chart
+- **Fix:** formatting a single data label, as with `setLabelTextProp` given a point, keeps it where its series' labels are. Before, Excel moved it to the default position
+- `addSeriesTrendline` adds a trendline to a series of a chart: linear, logarithmic, exponential, power, polynomial or moving average, with its equation and R² if wanted. `deleteSeriesTrendlines` deletes them
+- `setSeriesErrorBars` gives a series error bars, of a fixed length, a percentage, standard deviations, the standard error, or taken from cells. `deleteSeriesErrorBars` deletes them
+- `setAxisLogBase`, and `logBase` in `setAxisScaling`, make a value axis logarithmic, with a base from 2 to 1000
+- `setSeriesExplosion` pulls out the slices of a pie or doughnut chart, or one of them, and `getSeriesExplosion` reads it
+- `getLabelDeleted` says whether the label of a point has been deleted
+- **Changed:** on a logarithmic axis, `setAxisMin`, `setAxisMax` and `setAxisScaling` refuse a bound of 0 or less, as Excel does
+- **Fix:** a chart's `sheet`, `from` and `to` are where it is now. Before, they were where it was when `getCharts` or `addChart` returned it, so after its sheet was renamed `addSeries`, `deleteChart` and others failed until it was fetched again
+- **Fix:** `setLegendEntryDeleted` and `getLegendEntryDeleted` use the right legend entry in charts whose legend Excel lists last to first: clustered bar charts, and stacked column, line and area charts with the legend at a side. Before, setting it hid another series' entry. The same goes for combo charts whose line comes first, and charts a series was deleted from. On pie and doughnut charts, whose legends list points, they take a point
+- **Fix:** a hidden legend entry stays with its series when a series is added, the legend is moved, an axis is reversed or the chart is made a combo chart
+- `addSeries` gives a new series the first color not in use, as Excel does
+- `getSeriesFill` finds the automatic color of a series in a box & whisker chart after another has been deleted
+- **Fix:** `addSeries` with text among a series' values saves it as 0, as Excel does. Before, Excel couldn't open the file
+- **Fix:** a chart made by `addChartEx` from cells along a row plots each of them. Before, Excel drew a single bar
+- `addSeries` saves the values in a chart as Excel does: categories as the text the cells show, values with the cells' number format, and nothing from hidden rows and columns
+- Tests: each chart setting on every kind of chart `addChart` makes, read back after saving
+- `clearFormulaValues` removes the values saved with formulas, for a workbook, a sheet or a range, once a change has put them out of date. The formulas and formats stay. It is only a partial remedy: the cells read as `missing` until Excel recalculates, and it clears only the cells given, not others that depend on them
+- **Changed:** writing to part of an array formula's results, or a data table's, is an error, as in Excel, unless it is the cell with the formula, which removes it all. Before, Excel replaced the value written when it opened the file
+- **Fix:** replacing a formula that spills, or an array formula over several cells, or writing over it, empties its other results. Before, they stayed as ordinary values, and Excel showed `#SPILL!` for a new formula there. Deleting the formula's row or column empties them too
+- **Fix:** a value written over one of a spilling formula's results is kept, and Excel shows `#SPILL!` for the formula. Before, Excel replaced the value when it opened the file
+- **Fix:** sorting refuses rows holding any result of an array formula or a spill, not just the formula itself
+- **Fix:** writing a `RichTextString` of several runs over a formula removes the formula
+- **Fix:** `getImages` and `deleteImage` find pictures placed by one corner and a size, as openpyxl and ExcelJS place them, and `getShapes` and `deleteShape` find such shapes. Before, they were missed
+- **Fix:** the `to` cell of a picture, shape or chart that ends partway across a cell is that cell. Before, it was the cell above and to the left, which could even come before `from`. Those added with XLSX.jl end on a cell's edge, so theirs was right
+- **Fix:** inserting or deleting rows or columns moves the box of a note written by openpyxl running without lxml. Before, the box stayed behind, and Excel couldn't open the file
+- **Fix:** `setFill` works on cells with no fill in a file written by openpyxl. Before, it failed with a `MethodError`
+- **Fix:** a date saved as `45351.0`, as Apache POI saves them, is read as a `Date` if the cell's format shows no time. Before, it was a `DateTime`. This includes a `DateTime` at midnight that XLSX.jl wrote to a cell with such a format
+- **Fix:** merged cells are read, added and removed in a file that doesn't give their number, which is optional, and `removeMergedCells` can remove a merged range that goes past the last cell in use. Before, these were errors
+- Tests: a workbook made by each of openpyxl, XlsxWriter, ExcelJS, Apache POI and LibreOffice, read, edited and saved. The scripts that made them are in `test/data/producers`
+- `resizetable!` changes the cells an Excel Table covers, as *Table Design → Resize Table* does, and `addtablecolumn!` adds a column at its right, with values or a formula
+- `renamecolumn!` renames a column of an Excel Table, and every reference to it in the workbook (`Sales[Amount]`)
+- `setcalculatedcolumn!` gives a column of an Excel Table a formula that fills all its rows, and the rows added later, and `getcalculatedcolumn` reads it
+- `appendtable!` fills a calculated column in the new rows, as Excel does. A source with column names can leave the column out, and a value given for it replaces the formula in that row. Before, every column had to be given, and `missing` left the cell empty
+- `insertRows` fills a table's calculated columns in the rows inserted in it, as Excel does. Before, they were empty
+- **Fix:** `insertRows` and `deleteRows` at a table's first data row leave the formulas that define its calculated columns right for the new first row, as Excel does. Before, a relative reference such as `B2*2` moved, or became `#REF!`, so Excel could fill rows added later with the wrong formula
+- **Fix:** array formulas that define a table's calculated columns follow inserted and deleted rows and columns, and renamed or deleted sheets and tables. Before, they were missed
+- **Fix:** writing to a table's header cell renames the column when the workbook is saved, as Excel does. Before, the table kept the old name, and Excel couldn't open the file
+- **Fix:** `addtable!` over header cells that aren't text, such as years, makes them text. Before, Excel couldn't open the file
+- **Fix:** `setFormula` over a range writes a formula with a reference to a table (`=SUM(Sales[Amount])`) in each cell. Before, it wrote a shared formula, and Excel couldn't open the file
+- **Fix:** `setFormula` takes references to a table's own columns, such as `=[@Qty]*[@Price]`, as they are typed in Excel. Before, they were saved in a form Excel reads as `#REF!`. One outside a table, or to a column the table doesn't have, is an error
+- Tests: renaming columns, writing header cells, calculated columns, resizing tables, adding columns, and formulas in tables, with expected results taken from Excel 365
+- **Fix:** `insertRows`, `insertColumns`, `deleteRows` and `deleteColumns` move the pivot tables on the sheet, and the ranges pivot tables summarize, as Excel does. Before, the cells moved but the pivot table's own record of where it was didn't, with no warning, so refreshing it in Excel worked on the wrong cells. An edit that would split a pivot table or delete any of it, report filters included, is now an error
+- **Fix:** `renamesheet!` updates the pivot tables whose source is on the sheet, and the pivot charts of pivot tables on it
+- **Fix:** `deleteRows` and `deleteColumns` given several separate rows or columns check them all before deleting any. Before, an error for one, such as a table's header row, left the others already deleted
+- Tests: pivot tables with and without report filters, from a range and from a table, in a file made by Excel, with expected results taken from Excel 365
 - `writetable` takes `anchor_cell` when writing several sheets: one cell starts every table there (`XLSX.writetable("report.xlsx", "A" => t1, "B" => t2; anchor_cell="A3")`), or a vector or tuple gives one cell per sheet. This works for `"Sheet" => table` pairs, a vector of `(sheetname, data, columnnames)` tuples, and the keyword form, where `anchor_cell` is now one of the names a sheet can't have. Before, these forms refused the keyword and wrote every table from A1. With `streaming=true`, every anchor must still be A1 (reported for OpenDocumentSpreadsheets.jl, which shares this API: [OpenDocumentSpreadsheets.jl#18](https://github.com/TimG1964/OpenDocumentSpreadsheets.jl/issues/18))
 - Tests: each multi-sheet form, with one anchor for all sheets and with one per sheet; a wrong count, a value that isn't a cell, and a non-A1 anchor with `streaming=true` are errors and write no file
 - A table can be read from a cell range. `readtable`, `readto`, `gettable` and `eachtablerow` take a cell range such as `"A6:C21"` where they take columns, and read only its rows: its first row is the table's first row (its header, with `header=true`), and its last row is the last one read. `stop_in_empty_row`, `keep_empty_rows` and `stop_in_row_function` still apply within it, and a `first_row` that differs from the range's first row is an error. This reads one of several tables on a sheet. `readtable` refused a cell range before, saying it must be a column range

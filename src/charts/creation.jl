@@ -88,12 +88,14 @@ function _add_chart_part!(ws::Worksheet, xml::Union{AbstractString,XML.Node}, st
 
     push!(root, _in_drawing_prefixes(isnothing(anchor) ?
         build_absolute_anchor(content) :
-        build_two_cell_anchor(
-            column_number(anchor.start) - 1, row_number(anchor.start) - 1,   # 0-based inclusive
-            column_number(anchor.stop),      row_number(anchor.stop),        # 0-based exclusive
-            content), root))
+        _chart_anchor(anchor, content), root))
     return path
 end
+
+_chart_anchor(r::CellRange, content::XML.Node) = build_two_cell_anchor(
+    column_number(r.start) - 1, row_number(r.start) - 1,   # 0-based inclusive
+    column_number(r.stop),      row_number(r.stop),        # 0-based exclusive
+    content)
 
 # The anchor is built with Excel's `xdr` and `a`; a drawing part read from a file
 # may bind those namespaces to other prefixes. Rename into the drawing's own, and
@@ -314,31 +316,21 @@ _chart_f(::Union{XLSXFile,Worksheet}, r) = throw(XLSXError(
     "A chart series cannot reference a $(typeof(r)). Use a cell range such as " *
     "`\"B2:B5\"`, or a defined name instead."))
 
-# The cached values for a reference, flattened row by row: across a row, then down
-# (a series is one row or one column, where the order is plain). A single cell gives
-# one value; a NonContiguousRange gives one block per part, in order.
-function _chart_values(x::Union{XLSXFile,Worksheet}, r)
-    d = getdata(x, r)
-    d isa AbstractMatrix && return vec(permutedims(d))
-    d isa AbstractVector && return reduce(vcat, (vec(permutedims(b)) for b in d); init = Any[])
-    return Any[d]
-end
-
 # Resolve `ref` against sheet `sheet` of `xf`, or against the workbook when `sheet`
-# is nothing (a chartsheet). Returns the c:f / cx:f text and the cell values.
+# is nothing (a chartsheet). A reference that names a sheet is to that sheet, whichever
+# sheet the chart is on. Returns the c:f / cx:f text and the cells.
 function _resolve_ref(xf::XLSXFile, sheet::Union{Nothing,String}, ref)
     ref = _unfixed(ref)
-    if !(ref isa AbstractString)
-        x = isnothing(sheet) ? xf : getsheet(xf, sheet)
-        return (_chart_f(x, ref), _chart_values(x, ref))
-    end
-    g(x, r) = (_chart_f(x, r), _chart_values(x, r))
+    g(x, r) = (_chart_f(x, r), _source_cells(xf, x isa Worksheet ? x : nothing, r))
+    ref isa AbstractString || return g(isnothing(sheet) ? xf : getsheet(xf, sheet), ref)
     out = isnothing(sheet) ? ref_chooser(g, xf, ref) : ref_chooser(g, getsheet(xf, sheet), ref)
     out isa Tuple || throw(XLSXError(
         "`$ref` is a defined name holding a constant, not a cell range, so a chart " *
         "series cannot plot it."))
     return out
 end
+
+_sheet_given(r) = r isa Union{SheetCellRef,SheetCellRange,SheetColumnRange,SheetRowRange,NonContiguousRange}
 
 # An absolute reference as getChartSeries reports it (`Data!$B$2:$B$5`, `$B$2`)
 # made one the resolver takes: a sheet-qualified one parsed as a chart part's
@@ -347,7 +339,7 @@ end
 function _unfixed(ref)
     ref isa AbstractString && occursin('$', ref) || return ref
     r = parse_chart_range(ref)
-    r isa Union{SheetCellRef,SheetCellRange,SheetColumnRange,SheetRowRange,NonContiguousRange} && return r
+    _sheet_given(r) && return r
     bare = replace(ref, '$' => "")
     return is_valid_cellname(bare) || is_valid_cellrange(bare) || is_valid_column_range(bare) ||
            is_valid_row_range(bare) ? bare : ref
@@ -380,40 +372,9 @@ function _series_ref(c::AbstractChart, ref)
 end
 
 
-_chart_numeric(v) = v isa Real || v isa Dates.Date || v isa Dates.DateTime || v isa Dates.Time
-
-# (ref tag, cache tag, formatter). Excel decides by content: a numeric series
-# name still gets a numRef.
-function _cache_kind(vals::Vector, xf::XLSXFile)
-    vs = filter(!ismissing, vals)
-    isempty(vs) || all(_chart_numeric, vs) || return ("strRef", "strCache", string)
-    d1904 = isdate1904(xf)
-    fmt(v) = v isa Dates.Date || v isa Dates.DateTime ? string(date_to_excel_value(v, d1904)) :
-             v isa Dates.Time  ? string(time_to_excel_value(v)) :
-             v isa Bool        ? (v ? "1" : "0") :     # a number, as a numCache must hold
-             v isa Integer     ? string(v) : string(convert(Float64, v))
-    return ("numRef", "numCache", fmt)
-end
-
 # A c: element in the part's own prefix, as _el builds an a: one. Chart parts
 # Excel writes use `c`, but the prefix is the part's choice.
 _c_el(pfx, tag, kids...; attrs...) = XML.Element(prefixed_tag(pfx[NS_C], tag), kids...; attrs...)
-
-# <c:numRef><c:f>…</c:f><c:numCache>…</c:numCache></c:numRef>. Missing values are
-# omitted, as Excel does; ptCount still spans the whole range. `str` forces a
-# strRef, for an element such as a title's c:tx that allows no other. `pfx` is
-# the chart part's prefixes.
-function _cache_ref(f::AbstractString, vals::Vector, xf::XLSXFile, pfx; str::Bool = false)
-    reftag, cachetag, fmt = str ? ("strRef", "strCache", string) : _cache_kind(vals, xf)
-    cache = XML.Node[]
-    reftag == "numRef" && push!(cache, _c_el(pfx, "formatCode", XML.Text("General")))
-    push!(cache, _c_el(pfx, "ptCount"; val = string(length(vals))))
-    for (i, v) in enumerate(vals)
-        ismissing(v) && continue
-        push!(cache, _c_el(pfx, "pt", _c_el(pfx, "v", XML.Text(fmt(v))); idx = string(i - 1)))
-    end
-    return _c_el(pfx, reftag, _c_el(pfx, "f", XML.Text(f)), _c_el(pfx, cachetag, cache...))
-end
 
 _throw_unqualified_title(ref::CellRef) = throw(XLSXError(
     "`$ref` names no sheet. A chart on a chartsheet has no cells of its own, so a " *
@@ -429,28 +390,22 @@ function _check_title_ref(xf::XLSXFile, sheet, title)
     return nothing
 end
 
-# The cell a title is bound to: its formula, its value (a one-element vector) and
+# The cell a title is bound to: its formula, its cells (the one cell) and
 # its RichTextString if it holds one (`nothing` otherwise).
 function _title_source(c::AbstractChart, ref::Union{CellRef,SheetCellRef})
     sheet = _data_sheet(c)
     isnothing(sheet) && ref isa CellRef && _throw_unqualified_title(ref)
-    f, vals = _series_ref(c, ref)
+    f, srcs = _series_ref(c, ref)
     ws, cr  = ref isa SheetCellRef ? (getsheet(c.package, ref.sheet), ref.cellref) :
                                      (getsheet(c.package, sheet), ref)
-    return f, vals, getRichTextString(ws, cr)
+    return f, srcs, getRichTextString(ws, cr)
 end
 
 # A c: title bound to `ref`: the c:strRef, always a string cache whatever the cell
 # holds, and the cell's RichTextString.
 function _title_ref(c::Chart, ref::Union{CellRef,SheetCellRef})
-    f, vals, cellrich = _title_source(c, ref)
-    return _cache_ref(f, vals, c.package, chart_ns_prefixes(chart_root(c)); str = true), cellrich
-end
-
-# A data child: <c:val><c:numRef>…</c:numRef></c:val>, and its value count.
-function _data_child(c::Chart, tag::AbstractString, ref, pfx)
-    f, vals = _series_ref(c, ref)
-    return _c_el(pfx, tag, _cache_ref(f, vals, c.package, pfx)), length(vals)
+    f, srcs, cellrich = _title_source(c, ref)
+    return _cache_ref(f, srcs, chart_ns_prefixes(chart_root(c)); kind = :str), cellrich
 end
 
 # What tells the c: kinds apart: the plot group's element and four of its
@@ -554,6 +509,14 @@ end
 
 const _SER_DATA_TAGS = ("idx", "order", "tx", "cat", "val", "xVal", "yVal", "bubbleSize", "extLst")
 
+# Every series of a chart, or of one group, those filtered out included.
+_all_series(root::XML.Node) = XML.Node[s for g in _group_nodes(root) for s in _group_series(g)]
+_group_series(n::XML.Node) = XML.Node[s for k in XML.eachelement(n)
+                                      for s in (localname(k) == "ser" ? (k,) : _group_series(k))]
+
+# The number Excel gives a new series: the lowest not in use.
+_first_unused(used) = (u = Set(used); first(n for n in Iterators.countfrom(0) if !(n in u)))
+
 _accent(i::Integer) = "accent" * string(mod1(i, 6))
 
 
@@ -634,9 +597,9 @@ end
               color=nothing, group=nothing) -> Chart
 
 Add a series to `c`, plotting `values`. Each reference is a range string
-(`"B2:B5"`), a defined name, or a reference object; an unqualified range means
-the chart's own sheet, and a chart on a chartsheet must name one
-(`"Data!B2:B5"`).
+(`"B2:B5"`), a defined name, or a reference object. A range that names no sheet
+is on the chart's own sheet. To plot another sheet's cells, name it
+(`"Data!B2:B5"`), as a chart on a chartsheet always must.
 
 `categories` are the category labels, or the X values (Excel's "Series X
 values", `c:xVal`) on a scatter or bubble chart; a bubble chart requires them,
@@ -664,7 +627,10 @@ Together they choose Excel's line, radar and scatter subtypes; see
 pie and doughnut charts, whose points are colored individually.
 
 The cells' current values are cached in the chart, as Excel does, so the series
-reads back without opening the file in Excel. Series take the theme's accent
+reads back without opening the file in Excel: see [`refreshChartData`](@ref) for
+when they change. As in Excel, text among the values counts as 0, and cells in
+hidden rows and columns are left out. `categories` of several columns are levels,
+the last being the innermost. Series take the theme's accent
 colors in turn; on a pie or doughnut chart each point does instead.
 
 On a combo chart — one with more than one plot group — `group` says which group
@@ -715,23 +681,22 @@ function addSeries(c::Chart, values;
     root = chart_root(c)
     pfx  = chart_ns_prefixes(root)
     g    = target.node
-    sers = [s for (_, s) in _series_nodes(root)]          # idx and order count the whole chart
-    n    = length(sers)
-    idx  = maximum((something(_int_val(s, "idx"),   -1) for s in sers); init = -1) + 1
+    sers = _all_series(root)                              # idx and order count the whole chart
+    idx  = _first_unused(_int_val(s, "idx") for s in sers)
     ord  = maximum((something(_int_val(s, "order"), -1) for s in sers); init = -1) + 1
 
     kids = XML.Node[_c_el(pfx, "idx"; val = string(idx)),
                     _c_el(pfx, "order"; val = string(ord))]
     isnothing(name) || push!(kids, _c_el(pfx, "tx", _c_el(pfx, "v", XML.Text(name))))
     if !isnothing(name_ref)
-        nf, nv = _series_ref(c, name_ref)
+        nf, ncells = _series_ref(c, name_ref)
         # A series name is text: ser/tx allows a strRef, never a numRef, even for a number cell.
-        push!(kids, _c_el(pfx, "tx", _cache_ref(nf, nv, c.package, pfx; str = true)))
+        push!(kids, _c_el(pfx, "tx", _cache_ref(nf, ncells, pfx; kind = :str)))
     end
 
     pat, from = _series_pattern(tmpl...)
     pattern = [_in_prefixes(k, pfx) for k in pat]
-    col     = something(color, _accent(n + 1))
+    col     = something(color, _accent(idx + 1))
     for k in pattern
         t = localname(k)
         t == "dPt" && continue                                    # rebuilt below
@@ -745,14 +710,21 @@ function addSeries(c::Chart, values;
         push!(kids, _varies_by_point(kind) ? k : _with_color(k, col, pfx; from))
     end
 
-    val, npts = _data_child(c, isxy ? "yVal" : "val", values, pfx)
+    visible = _plots_visible_only(root)
+    vsrc    = _series_ref(c, values)
+    byrow   = _runs_by_row(last(vsrc))
+    function data_child(tag, src)
+        node, n = _data_ref(tag, src..., byrow, visible, pfx)
+        return _c_el(pfx, tag, node), n
+    end
+    val, npts = data_child(isxy ? "yVal" : "val", vsrc)
     if !isnothing(categories)
-        cat, ncat = _data_child(c, isxy ? "xVal" : "cat", categories, pfx)
+        cat, ncat = data_child(isxy ? "xVal" : "cat", _series_ref(c, categories))
         push!(kids, cat)
         npts = max(npts, ncat)
     end
     push!(kids, val)
-    isnothing(bubble_sizes) || push!(kids, first(_data_child(c, "bubbleSize", bubble_sizes, pfx)))
+    isnothing(bubble_sizes) || push!(kids, first(data_child("bubbleSize", _series_ref(c, bubble_sizes))))
 
     if _varies_by_point(kind)
         proto = pattern[findfirst(k -> localname(k) == "dPt", pattern)]
@@ -799,20 +771,23 @@ function _cx_series_pattern(kind::Symbol)
     return kind === :pareto ? clean.(sers[1:2]) : [clean(first(sers))]
 end
 
-function _cx_data_node(id::Integer, cat_f, val_f::AbstractString, valtype::AbstractString)
+function _cx_data_node(id::Integer, cat_f, val_f::AbstractString, valtype::AbstractString, byrow::Bool)
     dims = XML.Node[]
-    isnothing(cat_f) || push!(dims, XML.Element("cx:strDim", XML.Element("cx:f", XML.Text(cat_f)); type = "cat"))
-    push!(dims, XML.Element("cx:numDim", XML.Element("cx:f", XML.Text(val_f)); type = valtype))
+    isnothing(cat_f) || push!(dims, XML.Element("cx:strDim", _cx_f("cx:f", cat_f, byrow); type = "cat"))
+    push!(dims, XML.Element("cx:numDim", _cx_f("cx:f", val_f, byrow); type = valtype))
     return XML.Element("cx:data", dims...; id = string(id))
 end
+
+# A cx:f. Excel takes the points to run down a column unless told they run along a row.
+_cx_f(tag, f::AbstractString, byrow::Bool) =
+    byrow ? XML.Element(tag, XML.Text(f); dir = "row") : XML.Element(tag, XML.Text(f))
 
 # cx:tx for a series name: txData with the reference and its cached value, or the
 # value alone for literal text.
 function _cx_name_tx(xf, sheet, name, name_ref)
     if !isnothing(name_ref)
-        f, v = _resolve_ref(xf, sheet, name_ref)
-        length(v) == 1 || throw(XLSXError("`name_ref` must be a single cell; `$name_ref` covers $(length(v))."))
-        txt = ismissing(only(v)) ? "" : string(only(v))
+        f, srcs = _resolve_ref(xf, sheet, name_ref)
+        txt = _single_text(srcs, name_ref)
         return XML.Element("cx:tx", XML.Element("cx:txData",
                    XML.Element("cx:f", XML.Text(f)), XML.Element("cx:v", XML.Text(txt))))
     end
@@ -840,7 +815,7 @@ function _cx_add_series(root::XML.Node, xf::XLSXFile, sheet, kind::Symbol, value
 
     datas = collect(elements_with_tag(first_element_with_tag(root, "chartData"), "data"))
     id    = maximum((something(tryparse(Int64, something(_attr(d, "id"), "")), -1) for d in datas); init = -1) + 1
-    vf    = first(_resolve_ref(xf, sheet, values))
+    vf, vsrcs = _resolve_ref(xf, sheet, values)
     cf    = isnothing(categories) ? nothing : first(_resolve_ref(xf, sheet, categories))
 
     if owners > 0
@@ -866,13 +841,16 @@ function _cx_add_series(root::XML.Node, xf::XLSXFile, sheet, kind::Symbol, value
     tx   = _cx_name_tx(xf, sheet, name, name_ref)
     isnothing(tx) || (main = insert_child(main, (NS_CX, "series"), tx))
     main = insert_child(main, (NS_CX, "series"), XML.Element("cx:dataId"; val = string(id)))
+    fmts = [_cx_attr(s, "formatIdx") for s in sers]         # its color, where they say theirs
+    all(isnothing, fmts) ||
+        (main = with_attribute(main, "formatIdx", string(_first_unused(tryparse(Int, something(f, "")) for f in fmts))))
     new_sers = XML.Node[main]
     kind === :pareto && push!(new_sers, with_attribute(pattern[2], "ownerIdx", string(length(sers))))
 
     # Built with Excel's `cx:` and `a:`, and renamed into the part's own prefixes.
     pfx  = chart_ns_prefixes(root)
     new_sers = [_in_prefixes(s, pfx; from = _CX_TEMPLATE_NS) for s in new_sers]
-    data = _in_prefixes(_cx_data_node(id, cf, vf, rule.valtype), pfx; from = _CX_TEMPLATE_NS)
+    data = _in_prefixes(_cx_data_node(id, cf, vf, rule.valtype, _runs_by_row(vsrcs)), pfx; from = _CX_TEMPLATE_NS)
     root = rebuild_path(root, [(NS_CX, "chartData") => "chartData"],
                cd -> insert_child(cd, (NS_CX, "chartData"), data);
                prefixes = pfx, parent_key = _CX_ROOT_KEY)

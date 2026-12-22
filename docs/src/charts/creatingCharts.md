@@ -2,12 +2,6 @@
 CurrentModule = XLSX.Charts
 ```
 
-!!! note "Experimental"
-
-    Handling of native Excel charts in XLSX.jl is experimental and a work in 
-    progress. All aspects may be subject to change. Feedback is welcome!
-
-
 # Creating charts
 
 ```julia
@@ -121,8 +115,8 @@ julia> addSeries(cs, "Sheet1!B2:B5"; categories = "Sheet1!A2:A5");
 A series' `values`, `categories`, `name_ref` and `bubble_sizes` all take the
 same forms:
 
-- A range string — `"B2:B5"`, or `"Sheet1!B2:B5"` to name the sheet. An
-  unqualified range means the chart's own sheet.
+- A range string — `"B2:B5"`, or `"Sheet1!B2:B5"` to name the sheet, which can be
+  any sheet in the workbook. An unqualified range means the chart's own sheet.
 - A defined name, which resolves through the workbook.
 - A reference object: `XLSX.SheetCellRange`, `XLSX.CellRange` and the rest of
   the range types.
@@ -310,6 +304,38 @@ julia> [getSeriesFill(ec, i).value.fgcolor.val for i in 1:3]
 A chart with more than one group — a combo chart — takes a `group` keyword to
 say which group a series joins; see [Combo charts](#Combo-charts).
 
+## Changing the cells a series plots
+
+[`setSeriesRange`](@ref) points a series at other cells, as when rows have been added
+below the data. The series keeps its name and formatting, and whatever isn't given stays
+as it was:
+
+```julia
+julia> setSeriesRange(ec, 1; values = "Data!B2:B6", categories = "Data!A2:A6");
+```
+
+When the cells stay the same and only their values change, there is nothing to do for
+Excel, which reads them again when it opens the file. For anything that reads the values
+saved in the chart, [`refreshChartData`](@ref) brings them up to date; see
+[Bringing the cache up to date](@ref).
+
+## Deleting a series
+
+[`deleteSeries`](@ref) does what *Select Data → Remove* does in Excel. The series after it
+move up one position, and all keep their colors, labels and legend entries:
+
+```julia
+julia> deleteSeries(ec, 1);
+
+julia> [getSeriesName(ec, i) for i in 1:getChartSeriesCount(ec)]
+2-element Vector{String}:
+ "2025"
+ "2026"
+```
+
+Deleting the last series of one group of a combo chart deletes the group, and any axes only
+it used. To delete the whole chart, see [Deleting a chart](@ref).
+
 ## Combo charts
 
 `:combo` is Excel's "Clustered Column – Line on Secondary Axis": a column group
@@ -368,6 +394,21 @@ a line chart, the line). A series that changes type takes the formatting Excel
 gives a series of its new group, keeping its name, data and data labels. A
 stacked chart's columns become clustered, as in Excel. The chart needs two series
 or more; to start a combo from nothing, use `addChart(ws, :combo; …)`.
+
+## Moving and resizing a chart
+
+[`setChartAnchor`](@ref) takes the cells a chart is to cover, as `anchor` does when it is
+made:
+
+```julia
+julia> setChartAnchor(c, "D20:M40");
+
+julia> c.from, c.to
+("D20", "M40")
+```
+
+A chart made here moves and changes size as rows and columns under it are inserted, deleted
+or resized. One set otherwise in Excel (*Format Chart Area → Properties*) stays that way.
 
 ## Deleting a chart
 

@@ -2,12 +2,6 @@
 CurrentModule = XLSX.Charts
 ```
 
-!!! note "Experimental"
-
-    Handling of native Excel charts in XLSX.jl is experimental and a work in 
-    progress. All aspects may be subject to change. Feedback is welcome!
-
-
 # Limitations
 
 What chart support does not do, and why. Most of these are deliberate stopping
@@ -53,8 +47,7 @@ decides", not "this is off":
 - **Monochromatic colour schemes** (Chart Design → Change Colors →
   Monochromatic). No formula was found that reproduces Excel's shades for
   these exactly, so no answer is given rather than an approximate one.
-- **Region maps and Pareto lines**, and series written with a `formatIdx`
-  attribute, which Excel itself has not been seen to write.
+- **Region maps and Pareto lines.**
 - **`c:` charts.** These do not use the style parts at all: a `c:` series
   written without formatting is drawn from the chart's built-in style number
   (`c:style`), and Excel deletes the two parts when it saves such a chart.
@@ -79,14 +72,14 @@ is written. This is a property of the format, not of the package. Where the
 distinction matters, read the source cells — see
 [Blanks and errors](readingCharts.md#Blanks-and-errors).
 
-## Values are the ones Excel last wrote
+## Cached values don't follow the cells
 
-Nothing is recomputed. A chart's cached values are those of the last save by
-Excel, and a series added by [`addSeries`](@ref) caches the cells as they stand
-at that moment. Changing a cell afterwards does not update any chart that plots
-it; Excel does that when it next opens the file.
+A chart's cached values are those of the last save by Excel, and a series added
+by [`addSeries`](@ref) caches the cells as they stand at that moment. Changing a
+cell afterwards does not update any chart that plots it. Excel does that when it
+next opens the file, and [`refreshChartData`](@ref) does it when you ask.
 
-The same goes for formulas. A cell written by [`XLSX.setFormula`](@ref) has no
+Neither function calculates formulas. A cell written by [`XLSX.setFormula`](@ref) has no
 value until Excel calculates it, so a series plotting it is cached with no
 values, and [`getChartData`](@ref) finds none. Excel recalculates on opening
 and draws the chart from the results, so the chart looks right there. To read
@@ -95,19 +88,14 @@ has saved.
 
 ## Legend entries follow series order
 
-Excel draws a legend entry for each series, in series order, and can hide
-entries but not reorder them. So [`setLegendEntryDeleted`](@ref) hides entries,
+Excel draws a legend entry for each series, in series order (or the reverse, for
+clustered bars, and for stacked columns, lines and areas with the legend at a
+side), and can hide entries but not reorder them. So [`setLegendEntryDeleted`](@ref) hides entries,
 and there is no setter for their order. To show a legend in another order, add
 series that plot zeros, in the order wanted and formatted to match, and hide the
 entries of the series that draw the data;
 [A Likert chart](../examples.md#A-diverging-stacked-bar-chart-for-Likert-scale-survey-data)
 shows how.
-
-## Lines and dashes: symbols in, strings out
-
-Dash, cap, compound and join are set with symbols (`:sysDot`, `:rnd`) and read
-back as strings (`"sysDot"`, `"rnd"`), because a getter reports what the file
-holds. An Excel name you set comes back as its DrawingML equivalent.
 
 ## Markers belong to some chart kinds only
 
@@ -116,6 +104,13 @@ or pie series throws, because the schema gives `c:barSer` no `c:marker` child.
 The same applies to the options [`addSeries`](@ref) takes: `smooth` is for line
 and scatter series, `line` for scatter, and `color` has no meaning on a pie or
 doughnut chart, whose points are colored individually.
+
+## Trendlines and error bars belong to some chart kinds only
+
+As in Excel, [`addSeriesTrendline`](@ref) throws on stacked, pie, doughnut and radar charts,
+and [`setSeriesErrorBars`](@ref) on pie, doughnut and radar charts. Their line can be read but
+not yet changed: a new trendline is dotted in its series' color, and new error bars are thin
+and gray.
 
 ## Resolving text properties
 

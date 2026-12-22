@@ -92,10 +92,13 @@ using ..XLSX:
     first_element_with_tag, get_attr, get_prefixed_attr, has_localname, localname,
     ns_prefixes, chart_ns_prefixes, _with_drawingml_ns, _atts_vector, _rebuilt, prefixed_tag, with_attribute, xml_root_element, truncate_len,
     # workbook, sheets and cells
+    AbstractCell, EmptyCell, CT_EMPTY, CT_ERROR, CT_BOOL, CT_INT, CT_DATE, CT_FLOAT,
+    getcell, getcellrange, _cell_text, _format_code, _FmtSection, _row_attr, _col_attr,
+    is_worksheet_defined_name,
     get_workbook, get_xlsxfile, get_xml_data, get_worksheet_internal_file,
     getsheet, hassheet, getdata, getRichTextString, is_chartsheet, isdate1904, date_to_excel_value, time_to_excel_value,
     # references and defined names
-    abscell, mkabs, quoteit, ref_chooser, row_number, column_number, _parse_cell_marker,
+    abscell, mkabs, quoteit, ref_chooser, row_number, column_number, _anchor_cells,
     get_defined_name_value, is_defined_name_value_a_reference, is_workbook_defined_name,
     get_ext_refs, get_external_workbook_path,
     is_valid_cellname, is_valid_cellrange,
@@ -118,6 +121,7 @@ export
     getChartType, getChartKind, getChartSchema,
     # Creating charts
     addChart, addChartEx, addSeries, makeCombo, deleteChart,
+    setSeriesRange, deleteSeries, refreshChartData, setChartAnchor,
     # Chart level
     getChartSeries, getChartTypes, getChartGroups, getChartAxes, getChartAxis,
     getChartSeriesCount, getChartDataBlocks, getChartAxisIds,
@@ -127,7 +131,7 @@ export
     getChartLegend, getLegendPos, getLegendOverlay, getLegendShapeProps, getLegendTextProps,
     setChartTitleText, setChartTitleTextProp, setChartSpaceTextProp, setLegendTextProp,
     setLegendEntryDeleted, getLegendEntryDeleted, setLegendPos, setLegendOverlay,
-    setPlotAreaLine, getChartDispBlanksAs, setChartDispBlanksAs,
+    setPlotAreaLine, setPlotAreaFill, setChartSpaceFill, getChartDispBlanksAs, setChartDispBlanksAs,
     # Series
     getSeriesName, getSeriesNameRange, getSeriesData, getSeriesHidden,
     getSeriesGroup, getSeriesAxes, getSeriesAxisIds, getSeriesLayout,
@@ -155,21 +159,24 @@ export
     getAxisMajorUnit, getAxisMinorUnit, getAxisLabelAlign, getAxisLabelOffset,
     getAxisMultiLevelLabels, getAxisCrossBetween,
     setAxisTitleText, setAxisTitleTextProp, setAxisTickLabelPos, 
-    setAxisScaling, setAxisMin, setAxisMax, setAxisOrientation, 
+    setAxisScaling, setAxisMin, setAxisMax, setAxisLogBase, setAxisOrientation, 
     setAxisCrosses, setAxisCrossesAt, setAxisNumberFormatCode, setAxisNumberFormatLinked, 
     setAxisMajorTickMark, setAxisMinorTickMark, setAxisGridlines, setAxisTextProp, setAxisLine,
     setAxisMajorUnit, setAxisMinorUnit,
     # Data points, markers and labels
     getDataPointShapeProps, getDataPointMarker, getMarkerFill,
     getDataLabelText, getDataLabelTextProps, getDataLabelShapeProps,
-    getDataLabelPosition, getDataLabelOffset,
+    getDataLabelPosition, setDataLabelPosition, getDataLabelOffset,
     getLabelTextProp, getLabelFlag, getLabelPosition,
     setMarker, setMarkerSymbol, setMarkerSize, setMarkerFill,
     setMarkerLineColor, setMarkerLineWidth,
-    setLabelText, setLabelTextProp, setLabelDeleted, setLabelFlag,
+    setLabelText, setLabelTextProp, setLabelDeleted, getLabelDeleted, setLabelFlag,
     # Trendlines and error bars
     getTrendlineShapeProps, getTrendlineLabelText, getTrendlineLabelTextProps,
     getTrendlineLabelShapeProps, getErrorBarsShapeProps, getErrorBarsCustomRefs,
+    addSeriesTrendline, deleteSeriesTrendlines, setSeriesErrorBars, deleteSeriesErrorBars,
+    # Pulled-out slices
+    getSeriesExplosion, setSeriesExplosion,
     # Types users construct
     SchemeColor,
     # Predicates
@@ -195,6 +202,7 @@ include("types.jl")
 include("drawingml.jl")
 include("discovery.jl")
 include("creation.jl")
+include("chartcache.jl")
 include("chartcombo.jl")
 include("deletion.jl")
 include("chartschema.jl")
@@ -206,5 +214,10 @@ include("chartlegend.jl")
 include("chartcascade.jl")
 include("chartstyle.jl")
 include("chartexprops.jl")
+include("deleteseries.jl")
+include("placement.jl")
+include("labelposition.jl")
+include("trendlines.jl")
+include("wrongtype.jl")        # last: it adds methods to the functions above
 
 end # module Charts

@@ -501,6 +501,41 @@ formula. [`XLSX.setFormula`](@ref) replaces the cell with a value-less formula c
 reads back as `missing`, and Excel computes the result when the file is opened (XLSX.jl
 sets `fullCalcOnLoad` to force recalculation).
 
+## Formulas in a Table
+
+A formula in a Table can refer to its columns as it would in Excel, without naming the
+Table. `@` means the formula's own row:
+
+```julia
+julia> XLSX.setFormula(s, "D2:D4", "=[@revenue]*[@margin]")
+"=Sales[[#This Row],[revenue]]*Sales[[#This Row],[margin]]"
+```
+
+[`XLSX.setFormula`](@ref) returns the formula as Excel stores it, with the Table named and
+`@` written as `[#This Row]`, and [`XLSX.getFormula`](@ref) gives it in the same form. Excel
+shows it as `=[@revenue]*[@margin]`. Outside the Table, name it: `=SUM(Sales[revenue])`.
+
+### Calculated columns
+
+A calculated column has one formula for all its rows, which also fills rows added later.
+[`XLSX.setcalculatedcolumn!`](@ref) makes one of an existing column, replacing what its
+cells held:
+
+```julia
+julia> XLSX.setcalculatedcolumn!(s, "Sales", "profit", "=[@revenue]*[@margin]");
+
+julia> XLSX.getcalculatedcolumn(s, "Sales", "profit")
+"=Sales[[#This Row],[revenue]]*Sales[[#This Row],[margin]]"
+```
+
+An ordinary cell reference, as in `"=B2*2"`, is for the Table's first data row, and moves
+with each row below.
+
+To make one row an exception, write to its cell afterwards, as you might type over it in
+Excel. Giving `nothing` as the formula makes the column an ordinary one, whose cells keep
+the formulas they have. [`XLSX.setFormula`](@ref) on a column's cells doesn't make it a
+calculated column: rows added later are not filled.
+
 ## Modifying Tables
 
 ### Appending rows
@@ -538,7 +573,59 @@ julia> df = DataFrame(margin=[260], revenue=[1200], region=["West"])  # scramble
 
 julia> XLSX.appendtable!(s, "Sales", df)   # matched by name, not position
 ```
+A [calculated column](#Calculated-columns) is filled with its formula. A source with
+column names can leave it out, and one without gives `missing` in its place. Any other
+value replaces the formula in that row.
+
 ![An Excel Table extended by appended rows](../images/tableAppend.png)
+
+### Adding a column
+
+[`XLSX.addtablecolumn!`](@ref) adds a column at the right of a Table, with values, a formula
+for a [calculated column](#Calculated-columns), or neither:
+
+```julia
+julia> XLSX.addtablecolumn!(s, "Sales", "share"; formula="=[@revenue]/SUM([revenue])");
+
+julia> XLSX.addtablecolumn!(s, "Sales", "note"; values=["new", "", "", "", ""]);
+```
+
+There must be one value for each data row, and the cells right of the Table must be empty.
+To put a column inside a Table, insert a sheet column there with
+[`XLSX.insertColumns`](@ref), then rename it.
+
+### Resizing a Table
+
+[`XLSX.resizetable!`](@ref) changes the cells a Table covers, as *Table Design → Resize
+Table* does in Excel:
+
+```julia
+julia> XLSX.resizetable!(s, "Sales", "A1:D12");
+```
+
+The header row must stay in its row, and at least one data row must be left. Cells taken in
+keep their contents, and those in the header row name the new columns. Cells left out keep
+theirs too, but a reference to a column left out (`Sales[margin]`) becomes `#REF!`.
+
+A totals row moves to stay last, if the cells it moves over are empty. Where Excel would
+move other cells out of its way, XLSX.jl gives an error. If the new range ends above
+the totals row, its last row is the last data row, and the totals row goes just below.
+
+### Renaming a column
+
+[`XLSX.renamecolumn!`](@ref) renames a column, by its name or position:
+
+```julia
+julia> XLSX.renamecolumn!(s, "Sales", "revenue" => "income")
+```
+
+Every reference to the column (`Sales[revenue]`) in the workbook's formulas, defined names
+and charts follows, as in Excel.
+
+Writing to the header cell (`s["B1"] = "income"`) renames the column too, but only when
+the workbook is saved. A header must be text and unlike the table's others, so as in Excel
+a number becomes text, an empty header becomes `Column1`, and if another column already
+has the name, that other column is renamed (`income2`).
 
 ### Deleting a Table
 
@@ -603,12 +690,8 @@ The following aspects of Excel Tables are not currently implemented. Files conta
 them can still be read, written and round-tripped — the relevant parts are simply
 preserved as they are, rather than being interpreted:
 
-- **Structured reference parsing.** Formulas that use structured references
-  (`=[@Qty]*[@Price]`) are preserved verbatim but not parsed or rewritten.
-- **Calculated columns.** A Table's `calculatedColumnFormula` definitions are
-  preserved but cannot be created or edited through XLSX.jl.
-- **Resizing and restructuring.** Beyond [`XLSX.appendtable!`](@ref), a Table's range
-  cannot be shrunk, and columns cannot be added or removed.
+- **Evaluating structured references.** Formulas that use them (`=[@Qty]*[@Price]`) can be
+  written, and follow columns as they are renamed or deleted, but are not calculated.
 - **Custom Table styles.** Built-in style names can be applied, and a workbook's
   existing custom styles are preserved, but new custom Table styles cannot be defined.
 - **Slicers and pivot tables.** Not supported.

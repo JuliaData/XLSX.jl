@@ -248,19 +248,32 @@ end
 # spreadsheet namespace, since themes are shared across Excel/Word/PowerPoint.
 const THEME_RELATIONSHIP_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme"
 
+# The colors and fonts for a workbook with no theme part, such as one Apache POI makes:
+# those of the theme Excel 365 gives such a file when it opens it. Used for reading only;
+# nothing is added to the workbook.
+const DEFAULT_THEME = """
+<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Office Theme"><a:themeElements><a:clrScheme name="Office">\
+<a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1>\
+<a:dk2><a:srgbClr val="0E2841"/></a:dk2><a:lt2><a:srgbClr val="E8E8E8"/></a:lt2>\
+<a:accent1><a:srgbClr val="156082"/></a:accent1><a:accent2><a:srgbClr val="E97132"/></a:accent2>\
+<a:accent3><a:srgbClr val="196B24"/></a:accent3><a:accent4><a:srgbClr val="0F9ED5"/></a:accent4>\
+<a:accent5><a:srgbClr val="A02B93"/></a:accent5><a:accent6><a:srgbClr val="4EA72E"/></a:accent6>\
+<a:hlink><a:srgbClr val="467886"/></a:hlink><a:folHlink><a:srgbClr val="96607D"/></a:folHlink></a:clrScheme>\
+<a:fontScheme name="Office"><a:majorFont><a:latin typeface="Aptos Display"/></a:majorFont>\
+<a:minorFont><a:latin typeface="Aptos Narrow"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>"""
+
 function theme_xmlroot(workbook::Workbook)
     if workbook.theme_xroot === nothing
         if has_relationship_by_type(workbook, THEME_RELATIONSHIP_TYPE)
             theme_target = get_relationship_target_by_type("xl", workbook, THEME_RELATIONSHIP_TYPE)
             theme_root = xmlroot(get_xlsxfile(workbook), theme_target)
 
-            if get_default_namespace(xml_root_element(theme_root)) != NS_A
-                throw(XLSXError("Unsupported theme XML namespace $(get_default_namespace(xml_root_element(theme_root)))."))
-            end
+            ns = _own_namespace(xml_root_element(theme_root))
+            ns == NS_A || throw(XLSXError("Unsupported theme XML namespace $ns."))
             localname(xml_root_element(theme_root)) != "theme" && throw(XLSXError("Malformed package. Expected root node named `theme` in `theme1.xml`."))
             workbook.theme_xroot = theme_root
         else
-            throw(XLSXError("Theme not found for this workbook."))
+            workbook.theme_xroot = parse(DEFAULT_THEME, XML.Node)
         end
     end
     return workbook.theme_xroot

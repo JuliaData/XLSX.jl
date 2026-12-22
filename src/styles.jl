@@ -281,6 +281,20 @@ function styles_is_datetime(wb::Workbook, index::Integer)::Bool
     end
 end
 
+# Whether a date format shows no time. Kept, as `styles_is_datetime` is.
+function styles_is_date_only(wb::Workbook, index::Integer)::Bool
+    known = get(wb.buffer_styles_is_date_only, index, nothing)
+    known === nothing || return known
+    lock(wb.styles_lock) do
+        get!(wb.buffer_styles_is_date_only, index) do
+            numFmtId = styles_cell_xf_numFmtId(wb, index)
+            numFmtId <= 81 && return 14 <= numFmtId <= 17
+            code = remove_formatting(lowercase(styles_numFmt_formatCode(wb, numFmtId)))
+            return !occursin(r"[hs]|a/p|am/pm", code) && occursin(r"[dy]", code)
+        end
+    end
+end
+
 styles_is_datetime(wb::Workbook, fmt::CellDataFormat) = styles_is_datetime(wb, Int(fmt.id))
 
 # Fill `buffer_styles_is_datetime` and `buffer_styles_is_float` for every cell
@@ -291,6 +305,7 @@ function _prefill_style_buffers!(wb::Workbook)
         try
             styles_is_datetime(wb, index)
             styles_is_float(wb, index)
+            styles_is_date_only(wb, index)
         catch e
             # A malformed format that no cell may use: leave it to fail, as before,
             # only if a cell reads it.

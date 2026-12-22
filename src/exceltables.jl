@@ -477,6 +477,10 @@ function addtable!(sheet::Worksheet, ref::CellRange;
     has_totals_row && _check_totals_row_empty(sheet, ref, name, columns)
 
     _check_table_overlap(sheet, ref, name)
+    for (i, c) in enumerate(column_number(ref.start):column_number(ref.stop))   # Excel needs them to be text
+        cell = CellRef(row_number(ref.start), c)
+        _is_header_text(sheet, cell, columns[i]) || (sheet[cell] = columns[i])
+    end
     _add_table_part!(sheet, ref, name, columns, style, has_totals_row)
     return table(sheet, name)
 end
@@ -630,12 +634,14 @@ end
 
 # Excel drops ("repairs") a table that overlaps a merged range or another table,
 # so refuse to create one. Nor may a table overlap the sheet's AutoFilter.
-function _check_table_overlap(sheet::Worksheet, ref::CellRange, name::AbstractString)
+# With `resized`, the table called `name` is itself being resized to `ref`.
+function _check_table_overlap(sheet::Worksheet, ref::CellRange, name::AbstractString; resized::Bool=false)
     for m in something(getMergedCells(sheet), CellRange[])
         intersects(ref, m) &&
             throw(XLSXError("Table `$name` (`$ref`) would overlap merged range `$m`, which Excel does not allow. Unmerge the range or place the table elsewhere."))
     end
     for t in tables(sheet)
+        resized && t.name == name && continue
         intersects(ref, t.ref) &&
             throw(XLSXError("Table `$name` (`$ref`) would overlap table `$(t.name)` (`$(t.ref)`), which Excel does not allow."))
     end
@@ -1183,6 +1189,10 @@ or carrying any column the table doesn't have, is an error. Sources without
 column names (matrices, vectors of tuples/vectors) are matched
 **positionally**, so their column order must match the table's.
 
+A calculated column (see [`setcalculatedcolumn!`](@ref)) has its formula written in the
+new rows, as in Excel. `data` with column names may leave such a column out. A value given
+for it replaces the formula in that row, unless it is `missing`.
+
 If the table has a totals row, it moves down to remain the last row of the
 table, and its content is regenerated from the table's own per-column
 totals settings. Functions, custom formulas and labels are all preserved 
@@ -1204,7 +1214,8 @@ function _appendtable!(t::Table, data; check_empty::Bool=true, kw... )
     _require_writable(xf, "append to a table")
 
     ncols = length(t.columns)
-    rows = _normalize_append_rows(data, t, name)
+    calculated = _calculated_columns(t)
+    rows = _normalize_append_rows(data, t, name, .!isnothing.(calculated))
     n = length(rows)
     n == 0 && return t
 
@@ -1232,7 +1243,12 @@ function _appendtable!(t::Table, data; check_empty::Bool=true, kw... )
     first_new = t.has_totals_row ? old_stop : old_stop + 1
     for (ri, row) in enumerate(rows)
         for ci in 1:ncols
-            sheet[CellRef(first_new + ri - 1, col0 + ci - 1)] = row[ci]
+            ref = CellRef(first_new + ri - 1, col0 + ci - 1)
+            if ismissing(row[ci]) && !isnothing(calculated[ci])
+                _fill_calculated!(sheet, ref, calculated[ci], _first_data_row(t))
+            else
+                sheet[ref] = row[ci]
+            end
         end
     end
 
@@ -1271,11 +1287,12 @@ each of length `length(t.columns)`, ordered to match the table's columns.
 
 For `Tables.jl` sources that expose column names (a `DataTable`, `DataFrame`,
 etc.), columns are matched **by name** and reordered into the table's own
-column order; both missing and extra columns are errors. Matrices, vectors of
-tuples and vectors of vectors carry no names, so those are matched
+column order; both missing and extra columns are errors, except that a calculated
+column (`optional`) may be missing, and is then `missing` in every row. Matrices,
+vectors of tuples and vectors of vectors carry no names, so those are matched
 **positionally**.
 """
-function _normalize_append_rows(data, t::Table, name::AbstractString)
+function _normalize_append_rows(data, t::Table, name::AbstractString, optional::AbstractVector{Bool})
     ncols = length(t.columns)
 
     rows = if data isa AbstractMatrix
@@ -1302,7 +1319,7 @@ function _normalize_append_rows(data, t::Table, name::AbstractString)
             src = collect(Symbol.(src_names))
             tbl = Symbol.(t.columns)
 
-            missing_cols = setdiff(tbl, src)
+            missing_cols = setdiff(tbl[.!optional], src)
             isempty(missing_cols) || throw(XLSXError(
                 "Source is missing column(s) $(join(missing_cols, ", ")) required by table `$name`. " *
                 "Table columns are: $(join(t.columns, ", "))."))
@@ -1313,7 +1330,7 @@ function _normalize_append_rows(data, t::Table, name::AbstractString)
                 "Table columns are: $(join(t.columns, ", "))."))
 
             # Match by name, emitting values in the table's column order.
-            [collect(Tables.getcolumn(r, nm) for nm in tbl) for r in Tables.rows(data)]
+            [Any[nm in src ? Tables.getcolumn(r, nm) : missing for nm in tbl] for r in Tables.rows(data)]
         end
     end
 

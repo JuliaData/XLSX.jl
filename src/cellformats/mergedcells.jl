@@ -42,7 +42,7 @@ function getMergedCells(ws::Worksheet)::Union{Vector{CellRange},Nothing}
     end
 
     c = xml_elements(sheetdoc[i][j])
-    if length(c) != parse(Int, sheetdoc[i][j]["count"])
+    if !_count_matches(sheetdoc[i][j], length(c))
         throw(XLSXError("Unexpected number of mergeCells found: $(length(c)). Expected $(sheetdoc[i][j]["count"])."))
     end
 
@@ -254,13 +254,13 @@ function mergeCells(ws::Worksheet, cr::CellRange)
     if isnothing(j) # There are no existing merged cells. Insert a block where the schema puts it.
         root = sheetdoc[i]
         l = insert_index(root, "mergeCells", WORKSHEET_ORDER)
-        _insert_child!(root, l + 1, XML.Element("$(pfx)mergeCells"))
+        _insert_child!(root, l + 1, XML.Element("$(pfx)mergeCells"; count="0"))
         j = l + 1
         count = 0
     else # There are already some existing merged cells
         c = xml_elements(sheetdoc[i][j])
         count = length(c)
-        if count != parse(Int, sheetdoc[i][j]["count"])
+        if !_count_matches(sheetdoc[i][j], count)
             throw(XLSXError("Unexpected number of mergeCells found: $(length(c)). Expected $(sheetdoc[i][j]["count"])."))
         end
         for child in c
@@ -272,7 +272,7 @@ function mergeCells(ws::Worksheet, cr::CellRange)
 
     push!(sheetdoc[i][j], XML.Element("$(pfx)mergeCell", ref=string(cr))) # Add the new merged cell range.
     count += 1
-    sheetdoc[i][j]["count"] = count
+    _set_count!(sheetdoc[i][j], count)
 
     # All cells except the base cell are set to missing.
     let first = true
@@ -358,14 +358,15 @@ function _remove_merged_cells(ws::Worksheet, cr::Union{CellRange,Nothing})::Int
 
     _require_cache(xf, "remove merged cells")
 
-    if !isnothing(cr) && !issubset(cr, get_dimension(ws))
+    # A merged range can go past the last cell with a value or format: not every program
+    # writes the empty cells of one. So check the dimension only if nothing matches.
+    nothing_found() = isnothing(cr) || issubset(cr, get_dimension(ws)) ? 0 :
         throw(XLSXError("Range `$cr` goes outside worksheet dimension."))
-    end
 
     sheetdoc = xmlroot(get_workbook(ws), ws.relationship_id) # find the <mergeCells> block in the worksheet's xml file
     i, j = get_idces(sheetdoc, "worksheet", "mergeCells")
 
-    isnothing(j) && return 0 # There are no merged cells, so nothing to remove.
+    isnothing(j) && return nothing_found() # There are no merged cells, so nothing to remove.
 
     block = sheetdoc[i][j]
     kids = XML.children(block)
@@ -382,18 +383,18 @@ function _remove_merged_cells(ws::Worksheet, cr::Union{CellRange,Nothing})::Int
         end
     end
 
-    if nrefs != parse(Int, block["count"])
+    if !_count_matches(block, nrefs)
         throw(XLSXError("Unexpected number of mergeCells found: $nrefs. Expected $(block["count"])."))
     end
 
-    isempty(drop) && return 0 # Nothing matched: leave the xml untouched.
+    isempty(drop) && return nothing_found() # Nothing matched: leave the xml untouched.
 
     if length(drop) == nrefs
         # An empty <mergeCells count="0"/> is not schema-valid, so drop the whole block.
         _delete_child!(sheetdoc[i], j)
     else
         _delete_child!(block, drop)
-        block["count"] = nrefs - length(drop)
+        _set_count!(block, nrefs - length(drop))
     end
 
     update_worksheets_xml!(xf)

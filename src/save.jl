@@ -129,6 +129,7 @@ end
 # Write every part of `xf` into the zip `xlsx`, except the worksheets numbered in
 # `streamed`, which `streamxlsx` has already written.
 function _write_package!(xlsx::ZipArchives.ZipWriter, xf::XLSXFile; streamed=())
+    _sync_table_headers!(xf)   # renames columns, in the parts written below
     update_workbook_xml!(xf)
     update_app_xml!(xf)
 

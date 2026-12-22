@@ -34,6 +34,31 @@ _axis_desc(ax::ChartAxis) =
     "$(ax.kind) at $(something(ax.pos, "?")), axId $(something(ax.axid, "?"))" *
     (ax.deleted ? " (deleted)" : "")
 
+# The axes in `flat`, one group's, drawn horizontally, or vertically. `c:axPos` says
+# which, unless it doesn't tell a pair apart: openpyxl writes "l" for both. Excel goes by
+# the chart then: the category axis is horizontal except on bar charts, and of two value
+# axes the group's first is.
+function _drawn_axes(root::XML.Node, ids::Vector{Int64}, flat::Vector{ChartAxis}, horiz::Bool)
+    hits = [ax for ax in flat if (ax.pos in (:b, :t)) == horiz && !isnothing(ax.pos)]
+    (length(hits) == 1 || length(flat) != 2) && return hits
+    g    = first(g for g in _group_nodes(root) if issetequal(_group_axids(g), ids))
+    cats = count(ax -> ax.kind !== :valAx, flat)
+    cats <= 1 || return hits
+    first_h = cats == 0 ? flat[1].axid == first(_group_axids(g)) :
+              (flat[1].kind !== :valAx) != (_attr(first_element_with_tag(g, "barDir"), "val") == "bar")
+    return [flat[first_h == horiz ? 1 : 2]]
+end
+
+# Whether axis element `el` is drawn vertically.
+function _is_vertical(root::XML.Node, el::XML.Node)
+    ax  = parse_chart_axis(el)
+    ids = [_group_axids(g) for g in _group_nodes(root)]
+    k   = findfirst(s -> ax.axid in s, ids)
+    (isnothing(k) || ax.kind === :serAx) && return ax.pos in (:l, :r)
+    flat = [a for a in _axis_list(root) if a.axid in ids[k] && a.kind !== :serAx]
+    return any(a -> a.axid == ax.axid, _drawn_axes(root, ids[k], flat, false))
+end
+
 # Resolve a selector to one axis of `root`; see getChartAxis(c, ::Symbol).
 function _resolve_axis(c::Chart, root::XML.Node, sel::Symbol)::ChartAxis
     axes = _axis_list(root)
@@ -57,7 +82,7 @@ function _resolve_axis(c::Chart, root::XML.Node, sel::Symbol)::ChartAxis
 
     # Each distinct set of axes the groups plot against, in document order: the
     # first is the primary pair, the next the secondary.
-    sets = Vector{Int}[]
+    sets = Vector{Int64}[]
     for g in _group_nodes(root)
         ids = _group_axids(g)
         isempty(ids) || any(s -> issetequal(s, ids), sets) || push!(sets, ids)
@@ -73,9 +98,8 @@ function _resolve_axis(c::Chart, root::XML.Node, sel::Symbol)::ChartAxis
         isempty(hits) && throw(XLSXError(
             "Chart `$(c.name)` has no depth axis (`c:serAx`); only 3-D charts have one."))
     else
-        flat  = [ax for ax in mine if ax.kind !== :serAx]
-        horiz = sel in (:x, :x2)
-        hits  = [ax for ax in flat if (ax.pos in (:b, :t)) == horiz && !isnothing(ax.pos)]
+        flat = [ax for ax in mine if ax.kind !== :serAx]
+        hits = _drawn_axes(root, sets[k], flat, sel in (:x, :x2))
     end
     length(hits) == 1 || throw(XLSXError(
         "Chart `$(c.name)` has no single $(sel === :z ? "depth" : (sel in (:x, :x2) ? "horizontal" : "vertical")) " *
@@ -262,12 +286,17 @@ there gridlines?" and the returned value answers "how are they formatted?".
 getAxisGridlines(c::Chart, ax::AxisRef; minor::Bool=false) =
     _optional_spPr(c, _axnode(c, ax), minor ? "minorGridlines" : "majorGridlines")
 
+_is_axis(k::Symbol) = String(k) in AXIS_TAGS
+const _KIND_WORDS = Dict(:catAx => "category", :valAx => "value", :dateAx => "date", :serAx => "series",
+                         :barChart => "column or bar", :bar3DChart => "3-D column or bar", :ofPieChart => "of-pie")
+
 # Checks the kind the axis has now, not when `ax` was read: Excel keeps the axId
 # when a category axis is switched to a date axis.
 function _require_kind(n::XML.Node, kinds::Tuple, what::AbstractString)
     k = Symbol(localname(n))
     k in kinds || throw(XLSXError(
-        "$what is only defined on $(join(kinds, " or ")); this is a $k."))
+        "Only $(join((_KIND_WORDS[x] for x in kinds), " and ")) $(_is_axis(k) ? "axes" : "charts") have " *
+        "$what; this is a $(get(_KIND_WORDS, k, replace(String(k), "Chart" => ""))) $(_is_axis(k) ? "axis" : "chart")."))
 end
 
 """
@@ -362,7 +391,7 @@ getAxisMax(c::Chart, ax::AxisRef)     = _num_val(_axis_scaling(_axnode(c, ax)), 
 """
     getAxisLogBase(c::Chart, ax::ChartAxis) -> Union{Nothing,Float64}
 
-`c:scaling/c:logBase`. `nothing` means a linear axis.
+`c:scaling/c:logBase`. `nothing` means a linear axis. See [`setAxisLogBase`](@ref).
 """
 getAxisLogBase(c::Chart, ax::AxisRef) = _num_val(_axis_scaling(_axnode(c, ax)), "logBase")
 
@@ -404,7 +433,7 @@ Excel chooses automatically. Value and date axes only.
 """
 function getAxisMajorUnit(c::Chart, ax::AxisRef)
     n = _axnode(c, ax)
-    _require_kind(n, (:valAx, :dateAx), "majorUnit")
+    _require_kind(n, (:valAx, :dateAx), "a major unit")
     return _num_val(n, "majorUnit")
 end
 
@@ -415,7 +444,7 @@ Interval between minor ticks (`c:minorUnit`). Value and date axes only.
 """
 function getAxisMinorUnit(c::Chart, ax::AxisRef)
     n = _axnode(c, ax)
-    _require_kind(n, (:valAx, :dateAx), "minorUnit")
+    _require_kind(n, (:valAx, :dateAx), "a minor unit")
     return _num_val(n, "minorUnit")
 end
 
@@ -427,7 +456,7 @@ axes only.
 """
 function getAxisLabelAlign(c::Chart, ax::AxisRef)
     n = _axnode(c, ax)
-    _require_kind(n, (:catAx, :dateAx), "lblAlgn")
+    _require_kind(n, (:catAx, :dateAx), "a label alignment")
     return _sym_val(n, "lblAlgn")
 end
 
@@ -439,7 +468,7 @@ and 1000. Category and date axes only.
 """
 function getAxisLabelOffset(c::Chart, ax::AxisRef)
     n = _axnode(c, ax)
-    _require_kind(n, (:catAx, :dateAx), "lblOffset")
+    _require_kind(n, (:catAx, :dateAx), "a label offset")
     return _int_val(n, "lblOffset")
 end
 
@@ -452,7 +481,7 @@ and this returns `false`. Category and date axes only.
 """
 function getAxisMultiLevelLabels(c::Chart, ax::AxisRef)
     n = _axnode(c, ax)
-    _require_kind(n, (:catAx, :dateAx), "noMultiLvlLbl")
+    _require_kind(n, (:catAx, :dateAx), "multi-level labels")
     v = _bool_val(n, "noMultiLvlLbl")
     return isnothing(v) ? nothing : !v
 end
@@ -465,7 +494,7 @@ end
 """
 function getAxisCrossBetween(c::Chart, ax::AxisRef)
     n = _axnode(c, ax)
-    _require_kind(n, (:valAx,), "crossBetween")
+    _require_kind(n, (:valAx,), "a crossing between categories")
     return _sym_val(n, "crossBetween")
 end
 
@@ -513,7 +542,7 @@ setAxisTickLabelPos(c::Chart, ax::AxisRef, pos::Symbol) =
         _with_val(el, key, pfx, "tickLblPos", _check_sym(pos, _AX_TICK_LBL_POS, "tick label position")))
 
 """
-    setAxisScaling(c, ax; orientation, min, max) -> Chart
+    setAxisScaling(c, ax; orientation, min, max, logBase) -> Chart
 
 Set several `c:scaling` properties in one rebuild. A keyword left unspecified is
 left alone; `:inherit` removes it.
@@ -521,6 +550,8 @@ left alone; `:inherit` removes it.
 - `orientation` — `:minMax`, or `:maxMin` to plot the axis in reverse order.
 - `min`, `max` — fixed bounds, as finite `Real`s in the axis's own units (on a
   date axis, Excel date serial numbers). `:inherit` returns a bound to automatic.
+- `logBase` — a base from 2 to 1000 for a logarithmic scale, on a value axis, or
+  `:inherit` for a linear one. Such an axis can't have a bound of 0 or less.
 
 Throws if the resulting bounds would have `min ≥ max`. Checking once all
 keywords are applied means a range can be moved in one call past its old
@@ -530,23 +561,58 @@ might not allow.
 Throws if the axis has no `c:scaling`; see [`getAxisOrientation`](@ref).
 """
 function setAxisScaling(c::Chart, ax::AxisRef;
-                        orientation = nothing, min = nothing, max = nothing)
-    all(isnothing, (orientation, min, max)) && return c
+                        orientation = nothing, min = nothing, max = nothing, logBase = nothing)
+    all(isnothing, (orientation, min, max, logBase)) && return c
     o  = isnothing(orientation) ? nothing : _check_sym(orientation, _AX_ORIENTATIONS, "axis orientation")
     lo = isnothing(min) ? nothing : _finite(min, "An axis minimum")
     hi = isnothing(max) ? nothing : _finite(max, "An axis maximum")
+    base = isnothing(logBase) ? nothing : _log_base(logBase)
     skey = (NS_C, "scaling")
     return _set_axis(c, ax, (el, key, pfx) -> begin
         sc = _axis_scaling(el)
+        if !isnothing(base)
+            base === :inherit || key[2] == "valAx" || throw(XLSXError(
+                "Only a value axis can be logarithmic, not a category or date axis."))
+            sc = _with_val(sc, skey, pfx, "logBase", base)
+        end
         isnothing(o)  || (sc = _with_val(sc, skey, pfx, "orientation", o))
         isnothing(lo) || (sc = _with_val(sc, skey, pfx, "min", lo))
         isnothing(hi) || (sc = _with_val(sc, skey, pfx, "max", hi))
         a, b = _num_val(sc, "min"), _num_val(sc, "max")
         isnothing(a) || isnothing(b) || a < b || throw(XLSXError(
             "Axis minimum ($a) must be less than its maximum ($b)."))
+        if !isnothing(_num_val(sc, "logBase")) && !all(isnothing, (base, lo, hi))
+            for x in (a, b)
+                isnothing(x) || x > 0 || throw(XLSXError(
+                    "A logarithmic axis can't have a bound of 0 or less; got $x. Set `min` and `max` with " *
+                    "`setAxisScaling`, or give `:inherit` for automatic ones."))
+            end
+        end
         insert_child(el, key, sc)
     end)
 end
+
+function _log_base(v)
+    v === :inherit && return :inherit
+    v isa Real && !(v isa Bool) && 2 <= v <= 1000 ||
+        throw(XLSXError("The base of a logarithmic axis is a number from 2 to 1000, or `:inherit` for a linear axis; got $(repr(v))."))
+    return _xsd_double(Float64(v))
+end
+
+"""
+    setAxisLogBase(c, ax, base) -> Chart
+
+Give a value axis a logarithmic scale of base `base`, from 2 to 1000: Excel's
+"Logarithmic scale". Each gridline is then `base` times the last. `:inherit`
+makes the axis linear again.
+
+Excel can't show 0 or less on such an axis, so it is an error where the axis has
+a fixed minimum or maximum like that. [`setAxisScaling`](@ref) changes both at
+once: `setAxisScaling(c, :y; logBase = 10, min = 1)`.
+
+See [`getAxisLogBase`](@ref).
+"""
+setAxisLogBase(c::Chart, ax::AxisRef, base) = setAxisScaling(c, ax; logBase = base)
 
 """
     setAxisMin(c, ax, value) -> Chart
@@ -746,7 +812,7 @@ puts a tick at zero.
 function setAxisMajorUnit(c::Chart, ax::AxisRef, v)
     s = _positive(v, "A major unit")
     return _set_axis(c, ax, (el, key, pfx) -> begin
-        _require_kind(el, (:valAx, :dateAx), "majorUnit")
+        _require_kind(el, (:valAx, :dateAx), "a major unit")
         _with_val(el, key, pfx, "majorUnit", s)
     end)
 end
@@ -760,7 +826,7 @@ As [`setAxisMajorUnit`](@ref), for the interval between minor ticks
 function setAxisMinorUnit(c::Chart, ax::AxisRef, v)
     s = _positive(v, "A minor unit")
     return _set_axis(c, ax, (el, key, pfx) -> begin
-        _require_kind(el, (:valAx, :dateAx), "minorUnit")
+        _require_kind(el, (:valAx, :dateAx), "a minor unit")
         _with_val(el, key, pfx, "minorUnit", s)
     end)
 end

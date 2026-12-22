@@ -73,7 +73,7 @@ export
     gettransposedtable, readtransposedtable,
     writetable, writetable!, streamxlsx, writerow!, writerows!,
     addDefinedName, deleteDefinedName, deleteAllDefinedNames,
-    setFormula,
+    setFormula, clearFormulaValues,
     # Formats
     setFormat, setFont, setBorder, setFill, setAlignment,
     setUniformFormat, setUniformFont, setUniformBorder, setUniformFill, setUniformAlignment, setUniformStyle,
@@ -94,7 +94,8 @@ export
     getMergedCells, isMergedCell, getMergedBaseCell, mergeCells, removeMergedCells,
     freezePanes, splitFreeze, splitPanes, removePanes, setSheetView,
     # Excel Tables
-    addtable!, deletetable!, settotals!, gettotals, removetotals!, appendtable!, gettablerange
+    addtable!, deletetable!, settotals!, gettotals, removetotals!, appendtable!, renamecolumn!, gettablerange,
+    setcalculatedcolumn!, getcalculatedcolumn, resizetable!, addtablecolumn!
 
 @static if VERSION >= v"1.11"
     eval(Meta.parse("""
@@ -189,9 +190,12 @@ include("writetable.jl")
 include("sheetops.jl")
 include("streamwrite.jl")
 include("rowcoledit.jl")
+include("formularesults.jl")   # uses `RowColEdit`
 include("rowcolformats.jl")
 include("shiftobjects.jl")
 include("shifttables.jl")
+include("shiftpivots.jl")
+include("tablecolumns.jl")
 include("fileArray.jl")
 
 # Charts depends on the core and must load after it; the core never refers to Charts.
@@ -200,14 +204,14 @@ include("textboxes.jl")   # uses the DrawingML layer in Charts
 
 # Names released as `XLSX.x` before the sub-module existed.
 using .Charts: AbstractChart, Chart, ChartEx, ChartRef, ChartSeries,
-    chartSchema, getChartSchema, chartType, getChartType,
+    getChartSchema, getChartType,
     getCharts, getChart, getChartData, getChartRanges
 
 @static if VERSION >= v"1.11"
     eval(Meta.parse("""
     public Charts,
             AbstractChart, Chart, ChartEx, ChartRef, ChartSeries,
-            chartSchema, getChartSchema, chartType, getChartType, 
+            getChartSchema, getChartType,
             getCharts, getChart, getChartData, getChartRanges
     """))
 end

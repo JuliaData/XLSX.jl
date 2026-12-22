@@ -408,12 +408,13 @@ function _check_sortable(ws::Worksheet, area::CellRange)
     for m in something(getMergedCells(ws), CellRange[])
         intersects(m, area) && throw(XLSXError("Cannot sort `$area`: it has merged cells (`$m`)."))
     end
+    for (owner, rng) in get(_result_ranges(get_workbook(ws)), ws.name, Pair{CellRef,CellRange}[])
+        intersects(rng, area) && throw(XLSXError("Cannot sort `$area`: cell $owner has an array formula over `$rng`."))
+    end
     for r in row_number(area.start):row_number(area.stop), c in column_number(area.start):column_number(area.stop)
         cell = getcell(ws, r, c)
         cell isa Cell && cell.formula || continue
         f = get_formula_from_cache(ws, cell.ref)
-        spans = f isa Formula && !isnothing(f.ref) && f.ref != string(cell.ref) && size(_range_of(f.ref)) != (1, 1)
-        spans && throw(XLSXError("Cannot sort `$area`: cell $(cell.ref) has an array formula over `$(f.ref)`."))
         f isa ReferencedFormula && !issubset(_range_of(f.ref), area) &&
             throw(XLSXError("Cannot sort `$area`: the formula in $(cell.ref) is shared with cells outside it (`$(f.ref)`)."))
     end

@@ -43,6 +43,7 @@ getAxisMultiLevelLabels
 setAxisTickLabelPos
 setAxisScaling
 setAxisMin
+setAxisLogBase
 setAxisMax
 setAxisOrientation
 setAxisCrosses
@@ -61,6 +62,8 @@ setAxisMinorUnit
 ## Data points, markers and labels
 
 ```@docs
+getSeriesExplosion
+setSeriesExplosion
 getSeriesDataPoints
 getSeriesDataPoint
 getDataPointShapeProps
@@ -78,11 +81,13 @@ getDataLabelText
 getDataLabelTextProps
 getDataLabelShapeProps
 getDataLabelPosition
+setDataLabelPosition
 getDataLabelOffset
 getLabelTextProp
 setLabelText
 setLabelTextProp
 setLabelDeleted
+getLabelDeleted
 getLabelFlag(::Chart, ::Integer, ::Symbol)
 setLabelFlag(::Chart, ::Integer, ::Symbol, ::Bool)
 ```
@@ -90,6 +95,10 @@ setLabelFlag(::Chart, ::Integer, ::Symbol, ::Bool)
 ## Trendlines and error bars
 
 ```@docs
+addSeriesTrendline
+deleteSeriesTrendlines
+setSeriesErrorBars
+deleteSeriesErrorBars
 getSeriesTrendlines
 getTrendlineShapeProps
 getTrendlineLabelText

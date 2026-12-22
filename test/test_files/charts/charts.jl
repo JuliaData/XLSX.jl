@@ -1337,14 +1337,19 @@
         end
     end
 
-    @testset "v0.12 API still works, deprecated" begin
+    @testset "deprecated and removed names" begin
         c = XLSX.getChart(XLSX.readxlsx(joinpath(data_directory, "chart_basic.xlsx"))["Data"], "chart1")
-        @test (@test_deprecated r"deprecated"i c.title) == XLSX.Charts.getChartTitle(c)
-        @test (@test_deprecated r"deprecated"i c.charttypes) == XLSX.Charts.getChartTypes(c)
-        @test (@test_deprecated r"deprecated"i c.series) == XLSX.Charts.getChartSeries(c)
-        @test (@test_deprecated r"deprecated"i c.series[1].values.data) == [10.0, 20.0, 15.0, 5.0]
-        @test (@test_deprecated XLSX.chartType(c)) === XLSX.Charts.getChartType(c)
-        @test (@test_deprecated XLSX.chartSchema(c)) === XLSX.Charts.getChartSchema(c)
+        @test (@test_deprecated r"getLegendPos" XLSX.Charts.getChartLegend(c)) === XLSX.Charts._legend(c)
+        cx = XLSX.getCharts(XLSX.readxlsx(joinpath(data_directory, "chartex_kinds.xlsx")))[1]
+        @test (@test_deprecated r"getDataLabelPosition" XLSX.Charts.getLabelPosition(cx, 1)) ===
+              XLSX.Charts.getDataLabelPosition(cx, 1) === :outEnd
+        # deprecated in v0.13, and now gone
+        for f in (:title, :charttypes, :series)
+            @test_throws Exception getproperty(c, f)
+        end
+        for n in (:chartType, :chartSchema), m in (XLSX, XLSX.Charts)
+            @test !isdefined(m, n)
+        end
     end
 end
 
@@ -1357,8 +1362,11 @@ end
 @testset "Bool values cached as numbers" begin
     C = XLSX.Charts
     xf = XLSX.newxlsx()
-    kind = C._cache_kind(Any[true, false], xf)
-    @test kind[1] == "numRef" && kind[3](true) == "1"
+    ws = xf[1]
+    ws["A1:A2"] = [true; false;;]
+    c = C.addChart(ws, :column; anchor = "D2:K16")
+    C.addSeries(c, "A1:A2")
+    @test only(C.getChartSeries(c)).values.data == [1, 0]
 end
 
 @testset "a chart in a group of shapes" begin

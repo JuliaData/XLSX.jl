@@ -2,12 +2,6 @@
 CurrentModule = XLSX.Charts
 ```
 
-!!! note "Experimental"
-
-    Handling of native Excel charts in XLSX.jl is experimental and a work in 
-    progress. All aspects may be subject to change. Feedback is welcome!
-
-
 # Formatting charts
 
 ```julia
@@ -72,6 +66,16 @@ julia> setAxisLine(c, :y; color = "000000", width = 1);
 
 ![Two column charts side by side. Left, Excel's default formatting. Right, the first series filled red with a dotted black outline, and a black border round the plot area](../images/chartFormat_fill.png)
 
+[`setPlotAreaFill`](@ref) fills the plot area, and [`setChartSpaceFill`](@ref) the whole
+chart behind it. Both take the colors `setSeriesFill` does, `:none` to let what is
+behind show through, and `:inherit`:
+
+```julia
+julia> setChartSpaceFill(c, "F2F2F2");
+
+julia> setPlotAreaFill(c, :none);
+```
+
 Widths are points, as in Excel's own boxes. Dash, cap and compound take the
 DrawingML name or Excel's name for the same thing, whichever you find easier to
 remember:
@@ -85,10 +89,8 @@ remember:
 `:solid`, `:dash` and `:dashDot`; `:flat`; and `:thickThin` and `:thinThick` are
 spelled the same either way.
 
-Setters take symbols; getters report strings, because that is what the file
-holds. So `dash = :sysDot` reads back as `"sysDot"`, and an Excel name you set
-comes back as its DrawingML equivalent — `dash = :longDash` reads back as
-`"lgDash"`.
+Getters give the DrawingML name, because that is what the file holds. So
+`dash = :sysDot` reads back as `:sysDot`, and `dash = :longDash` as `:lgDash`.
 
 ## Three states, not two
 
@@ -350,7 +352,25 @@ labels have no category name, and a Pareto line has no labels at all.
 Formatting labels with [`setLabelTextProp`](@ref) doesn't make them appear, so
 style them and show them in either order.
 
+[`setDataLabelPosition`](@ref) says where they go, for the whole series or for one
+point. It takes only the positions Excel offers for that kind of chart, since Excel may
+not open a file with any other:
+
+```julia
+julia> setDataLabelPosition(c, 1, :inEnd);             # inside the end of each column
+
+julia> setDataLabelPosition(c, 1, :outEnd; point = 3); # but the third above its column
+```
+
 ## Titles and legends
+
+A title can be read as plain text, or with its formatting:
+
+| | [`getChartTitle`](@ref), [`getAxisTitle`](@ref) | [`getChartTitleText`](@ref), [`getAxisTitleText`](@ref) |
+| --- | --- | --- |
+| gives | plain text, a `String` | text with its formatting, a [`DrawingText`](@ref) |
+| title taken from a cell | the cell's text, as last saved | `nothing` |
+| charts `addChartEx` makes | yes | no |
 
 A title's text and its formatting are separate. [`getChartTitleText`](@ref)
 gives the literal rich text, [`getChartTitleRef`](@ref) the formula when the
@@ -447,9 +467,8 @@ julia> setChartTitleText(cx, rt);
 julia> setAxisTitleText(cx, 1, CellRef("B1"));
 ```
 
-Legends are read through [`getChartLegend`](@ref) and its companions —
-[`getLegendPos`](@ref), [`getLegendOverlay`](@ref),
-[`getLegendShapeProps`](@ref), [`getLegendTextProps`](@ref) — and their text is
+Legends are read through [`getLegendPos`](@ref), [`getLegendOverlay`](@ref),
+[`getLegendShapeProps`](@ref) and [`getLegendTextProps`](@ref), and their text is
 set with [`setLegendTextProp`](@ref).
 
 [`setLegendPos`](@ref) moves the legend to one of Excel's five positions: `:b`
@@ -469,9 +488,12 @@ julia> getLegendPos(c), getLegendOverlay(c)
 
 ![Two column charts. Right, the title CO2 emissions in rich text, with a subscript 2 and emissions in bold red, a value axis titled £m, and the legend at the top right over the plot area](../images/chartFormat_titles.png)
 
-A legend shows an entry for every series, in series order. Entries can be
-hidden, but not reordered. [`setLegendEntryDeleted`](@ref) hides or shows the
-entries of the series at the given positions, in one rebuild:
+A legend shows an entry for every series, in series order, or for every point of
+a pie or doughnut chart. Excel lists the series of some charts last to first, such
+as stacked columns with the legend at the side. Entries can be hidden, but not
+reordered. [`setLegendEntryDeleted`](@ref) hides or shows the
+entries of the series (or points) at the given positions, in one rebuild. A hidden
+entry stays with its series when other series are added or deleted:
 
 ```julia
 julia> setLegendEntryDeleted(c, [1, 3], true);
@@ -560,6 +582,16 @@ checking them together, so a range can be moved past its old bounds in one
 call. [`setAxisMin`](@ref), [`setAxisMax`](@ref) and
 [`setAxisOrientation`](@ref) set one each.
 
+[`setAxisLogBase`](@ref) makes a value axis logarithmic, with a base from 2 to 1000, and
+`:inherit` makes it linear again. A bound of 0 or less can't be shown on one, so change
+both together where there is one:
+
+```julia
+julia> setAxisLogBase(c, :y, 10);
+
+julia> setAxisScaling(c, :y; logBase = 10, min = 1);
+```
+
 [`setAxisNumberFormatCode`](@ref) also unlinks the format from the source cells,
 without which Excel ignores it. A two-section code such as `"0%;0%"` shows
 negative values without a minus sign.
@@ -589,6 +621,41 @@ julia> setAxisCrosses(c, ax, :max);                    # keep the value axis at 
 That pair is the usual fix for a bar chart, which plots its first category at
 the bottom: reversing the categories moves the value axis to the top, and
 crossing at the maximum category moves it back.
+
+## Trendlines and error bars
+
+[`addSeriesTrendline`](@ref) adds a trendline to a series: `:linear`, unless told otherwise,
+`:log`, `:exp`, `:power`, `:poly` or `:movingAvg`. It is dotted, in the series' color, as in
+Excel, which works out the line itself when it opens the file:
+
+```julia
+julia> addSeriesTrendline(c, 1; forward = 2, displayEquation = true, displayRSquared = true);
+
+julia> addSeriesTrendline(c, 1, :movingAvg; period = 3, name = "3-month average");
+```
+
+[`setSeriesErrorBars`](@ref) gives a series error bars of a fixed length, a percentage, a
+number of standard deviations or the standard error, or takes their lengths from cells:
+
+```julia
+julia> setSeriesErrorBars(c, 1; type = :percent, value = 5);
+
+julia> setSeriesErrorBars(c, 1; type = :range, plus = "D2:D7", minus = "E2:E7");
+```
+
+Scatter and bubble charts can have horizontal ones too, with `direction = :x`.
+[`deleteSeriesTrendlines`](@ref) and [`deleteSeriesErrorBars`](@ref) delete them. Excel has no
+trendlines on stacked, pie, doughnut or radar charts, and no error bars on the last three,
+so there they are errors.
+
+## Pulling out slices
+
+[`setSeriesExplosion`](@ref) pulls out the slices of a pie or doughnut chart, by a percentage
+of its radius. Without a point it moves every slice, so set single ones afterwards:
+
+```julia
+julia> setSeriesExplosion(c, 1, 15; point = 2);      # only the second slice
+```
 
 ## Bar spacing
 

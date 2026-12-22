@@ -25,6 +25,11 @@ XLSX.tables
 XLSX.table
 XLSX.addtable!
 XLSX.appendtable!
+XLSX.resizetable!
+XLSX.addtablecolumn!
+XLSX.renamecolumn!
+XLSX.setcalculatedcolumn!
+XLSX.getcalculatedcolumn
 XLSX.deletetable!
 XLSX.settotals!
 XLSX.gettablerange

@@ -482,11 +482,15 @@ end
     getImages(xf::XLSXFile) -> Vector{ImageInfo}
 
 Return a list of all images in the specified worksheet.
+
+Each is a `NamedTuple` with the `sheet`, the `media_name`, and the cells its top-left and
+bottom-right corners are in, `from` and `to`. If the file gives the image's size rather than
+its bottom-right corner, `to` is worked out from the column widths and row heights.
 """
 function getImages(s::Worksheet)::Vector{ImageInfo}
     xf         = get_xlsxfile(s)
     sheet_path = get_relationship_target_by_id("xl", get_workbook(s), s.relationship_id)
-    return _images_for_sheet(xf, sheet_path, s.name)
+    return _images_for_sheet(xf, sheet_path, s)
 end
 
 function getImages(xf::XLSXFile)::Vector{ImageInfo}
@@ -494,15 +498,15 @@ function getImages(xf::XLSXFile)::Vector{ImageInfo}
     return reduce(vcat, [
         _images_for_sheet(xf,
             get_relationship_target_by_id("xl", wb, sheet.relationship_id),
-            sheet.name)
+            sheet)
         for sheet in wb.sheets
     ]; init=ImageInfo[])
 end
 
-function _images_for_sheet(xf::XLSXFile, sheet_path::String, sheet_name::String)::Vector{ImageInfo}
+function _images_for_sheet(xf::XLSXFile, sheet_path::String, ws::Worksheet)::Vector{ImageInfo}
     drawing_path = _drawing_path_for_sheet(xf, sheet_path)
     drawing_path === nothing && return ImageInfo[]
-    return _images_for_drawing(xf, drawing_path, sheet_name)
+    return _images_for_drawing(xf, drawing_path, ws)
 end
 
 function _drawing_path_for_sheet(xf::XLSXFile, sheet_path::String)::Union{Nothing,String}
@@ -519,7 +523,7 @@ function _drawing_path_for_sheet(xf::XLSXFile, sheet_path::String)::Union{Nothin
     return nothing
 end
 
-function _images_for_drawing(xf::XLSXFile, drawing_path::String, sheet_name::String)::Vector{ImageInfo}
+function _images_for_drawing(xf::XLSXFile, drawing_path::String, ws::Worksheet)::Vector{ImageInfo}
     haskey(xf.data, drawing_path) || return ImageInfo[]
     drawing_file = rsplit(drawing_path, "/"; limit=2)[2]
     rels_path    = "xl/drawings/_rels/$drawing_file.rels"
@@ -527,8 +531,8 @@ function _images_for_drawing(xf::XLSXFile, drawing_path::String, sheet_name::Str
 
     rid_to_media = _rid_to_media(xf.data[rels_path])
     return filter(!isnothing, [
-        _parse_anchor(node, rid_to_media, sheet_name)
-        for node in elements_with_tag(xml_root_element(xf.data[drawing_path]), "twoCellAnchor")
+        _parse_anchor(node, rid_to_media, ws)
+        for node in xml_elements(xml_root_element(xf.data[drawing_path])) if _is_cell_anchor(node)
     ])
 end
 
@@ -543,23 +547,73 @@ end
 function _parse_anchor(
     anchor::XML.Node,
     rid_to_media::Dict{String,String},
-    sheet_name::String,
+    ws::Worksheet,
 )::Union{Nothing,ImageInfo}
-    from_ref   = _parse_cell_marker(anchor, "from"; is_to=false)
-    to_ref     = _parse_cell_marker(anchor, "to";   is_to=true)
+    from_ref, to_ref = _anchor_cells(ws, anchor)
     rid        = _find_blip_rid(anchor)
     media_name = rid !== nothing ? get(rid_to_media, rid, nothing) : nothing
     (from_ref === nothing || to_ref === nothing || media_name === nothing) && return nothing
-    return (sheet=sheet_name, media_name=media_name, from=from_ref, to=to_ref)
+    return (sheet=ws.name, media_name=media_name, from=from_ref, to=to_ref)
+end
+
+# Whether `node` is an anchor that places its object by the cells under it: by both
+# corners, or by the top-left one and a size, as openpyxl, ExcelJS and Google Sheets do.
+_is_cell_anchor(node::XML.Node)::Bool = localname(node) in ("twoCellAnchor", "oneCellAnchor")
+
+# The cells at the top-left and bottom-right corners of an anchor's object, each
+# `nothing` if the anchor doesn't give it.
+function _anchor_cells(ws::Worksheet, anchor::XML.Node)
+    from = _parse_cell_marker(anchor, "from"; is_to=false)
+    to = localname(anchor) == "oneCellAnchor" ? _one_cell_anchor_end(ws, anchor) : _parse_cell_marker(anchor, "to"; is_to=true)
+    return from, to
 end
 
 function _parse_cell_marker(anchor::XML.Node, tag::AbstractString; is_to::Bool)::Union{Nothing,String}
     marker = first_element_with_tag(anchor, tag)
+    marker === nothing && return nothing
     col = child_text(marker, "col")
     row = child_text(marker, "row")
     (col === nothing || row === nothing) && return nothing
-    adj = is_to ? 0 : 1
-    return string(CellRef(parse(Int, row) + adj, parse(Int, col) + adj))
+    # The markers count from 0. An object that ends exactly on a cell's edge (offset 0)
+    # ends in the cell before it.
+    index(n, off) = max(1, parse(Int, strip(n)) + (is_to && _marker_offset(marker, off) <= 0 ? 0 : 1))
+    return string(CellRef(index(row, "rowOff"), index(col, "colOff")))
+end
+
+_marker_offset(marker::XML.Node, tag::AbstractString)::Int = something(tryparse(Int, strip(something(child_text(marker, tag), "0"))), 0)
+
+const _EMU_PER_PIXEL = 9525
+
+# The cell at the bottom-right corner of an object anchored by its top-left corner and
+# its size (`<xdr:ext>`), from the widths and heights of the cells it covers.
+function _one_cell_anchor_end(ws::Worksheet, anchor::XML.Node)::Union{Nothing,String}
+    marker, ext = first_element_with_tag(anchor, "from"), first_element_with_tag(anchor, "ext")
+    from = _parse_cell_marker(anchor, "from"; is_to=false)
+    (from === nothing || ext === nothing) && return nothing
+    size(a) = something(tryparse(Int, get_attr(ext, a)), 0)
+    ref = CellRef(from)
+    fmt = _sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("sheetFormatPr",))
+    default(a, d) = isempty(fmt) ? d : something(tryparse(Float64, get(first(fmt), a, "")), d)
+    default_width = default("defaultColWidth", default("baseColWidth", 8.0) + 1.140625)   # as `_default_col_width`
+    default_height = default("defaultRowHeight", DEFAULT_ROW_HEIGHT)
+    function width(c)
+        isColumnHidden(ws, c) && return 0
+        w = _col_attr(ws, c, "width")
+        return _charwidth_to_pixels(isnothing(w) ? default_width : parse(Float64, w)) * _EMU_PER_PIXEL
+    end
+    heights = is_cache_enabled(ws) ? _row_cache!(ws, "read row heights").row_ht : Dict(row_number(r) => r.ht for r in eachrow(ws))
+    height(r) = is_cache_enabled(ws) && isRowHidden(ws, r) ? 0 : something(get(heights, r, nothing), default_height) * 12_700
+    col = _span_end(column_number(ref), _marker_offset(marker, "colOff") + size("cx"), EXCEL_MAX_COLS, width)
+    row = _span_end(row_number(ref), _marker_offset(marker, "rowOff") + size("cy"), EXCEL_MAX_ROWS, height)
+    return string(CellRef(row, col))
+end
+
+# The row or column in which `len` runs out, counting from the start of number `i`.
+function _span_end(i::Int, len::Real, last::Int, size_of::Function)::Int
+    while i < last && (len -= size_of(i)) > 0
+        i += 1
+    end
+    return i
 end
 
 function _find_blip_rid(node::XML.Node)::Union{Nothing,String}
@@ -627,8 +681,8 @@ function _delete_images!(s::Worksheet, pick::Function)::Int
     root = xml_root_element(get_xml_data(xf, drawing_path))
     gone = String[]   # the images' relationship ids
     _filter_elements!(root) do a
-        localname(a) == "twoCellAnchor" || return true
-        img = _parse_anchor(a, rid_to_media, s.name)
+        _is_cell_anchor(a) || return true
+        img = _parse_anchor(a, rid_to_media, s)
         (isnothing(img) || !pick(img)) && return true
         push!(gone, _find_blip_rid(a))
         return false
