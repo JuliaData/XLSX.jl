@@ -64,6 +64,10 @@ end
     return (0xFDD0 <= u <= 0xFDEF) || (u >= 0x1FFFE && (u & 0xFFFE) == 0xFFFE)
 end
 
+# The XML text `s`, a whole part or a piece of one, without the characters XML can't hold.
+# Text reaches the parts from many setters, so it is cleaned here, as it is written.
+_clean_xml(s::String) = strip_illegal_chars(s; strip_discouraged=false)
+
 function strip_illegal_chars(s::String; strip_discouraged::Bool=true)
     # Nearly every string is clean: one pass to confirm it, rather than the
     # many full-string `replace`s below.
@@ -99,8 +103,16 @@ xlsx_encode(::Worksheet, val::Missing) = (CT_EMPTY, UInt64(0))
 xlsx_encode(::Worksheet, val::Bool) = (CT_BOOL, UInt64(val))
 xlsx_encode(::Worksheet, val::Float64) = (CT_FLOAT, reinterpret(UInt64, val))
 xlsx_encode(::Worksheet, val::Int64) = (CT_INT, reinterpret(UInt64, val))
-xlsx_encode(ws::Worksheet, val::Dates.Date) = (CT_DATE, reinterpret(UInt64, date_to_excel_value(val, isdate1904(get_xlsxfile(ws)))))
-xlsx_encode(ws::Worksheet, val::Dates.DateTime) = (CT_DATETIME, reinterpret(UInt64, datetime_to_excel_value(val, isdate1904(get_xlsxfile(ws)))))
+function xlsx_encode(ws::Worksheet, val::Dates.Date)
+    is1904 = isdate1904(get_xlsxfile(ws))
+    _check_date(val, is1904)
+    return (CT_DATE, reinterpret(UInt64, date_to_excel_value(val, is1904)))
+end
+function xlsx_encode(ws::Worksheet, val::Dates.DateTime)
+    is1904 = isdate1904(get_xlsxfile(ws))
+    _check_date(val, is1904)
+    return (CT_DATETIME, reinterpret(UInt64, datetime_to_excel_value(val, is1904)))
+end
 xlsx_encode(::Worksheet, val::Dates.Time) = (CT_TIME, reinterpret(UInt64, time_to_excel_value(val)))
 # `ws[ref] = v` and `ws[r, c] = v`. A vector is written along a row or column; any other
 # value goes in every cell addressed. Each has one entry point, the vector one more
@@ -163,9 +175,17 @@ function setdata!(ws::Worksheet, ref::CellRef, val::CellValue)
     setdata!(ws, cell)
 end
 
+# An integer as a cell holds it.
+_cell_int(v::Int64) = v
+function _cell_int(v::Integer)::Int64
+    typemin(Int64) <= v <= typemax(Int64) || throw(XLSXError(
+        "Can't write $v to a cell: it is too large for an `Int64`. Write it as `float(x)` or `string(x)`."))
+    return Int64(v)
+end
+
 # convert AbstractTypes to concrete
 setdata!(ws::Worksheet, ref::CellRef, val::AbstractString) = setdata!(ws, ref, CellValue(ws, convert(String, val)))
-setdata!(ws::Worksheet, ref::CellRef, val::Integer) = setdata!(ws, ref, convert(Int64, val))
+setdata!(ws::Worksheet, ref::CellRef, val::Integer) = setdata!(ws, ref, _cell_int(val))
 setdata!(ws::Worksheet, ref::CellRef, val::Real) = setdata!(ws, ref, convert(Float64, val))
 
 function setdata!(sheet::Worksheet, ref::CellRange, data::AbstractVector) # vector to row or column range
@@ -239,7 +259,7 @@ end
 # written as text.
 _as_cell_value(::Union{Missing,Nothing}) = missing
 _as_cell_value(v::Union{Bool,String,Dates.Date,Dates.DateTime,Dates.Time}) = v
-_as_cell_value(v::Integer) = Int64(v)
+_as_cell_value(v::Integer) = _cell_int(v)
 _as_cell_value(v::Real) = (f = Float64(v); isfinite(f) ? f : string(v))
 _as_cell_value(v::AbstractString) = String(v)
 _as_cell_value(v::CellImage) = v

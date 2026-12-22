@@ -516,8 +516,8 @@ function process_tv(wb::Workbook, t::AbstractString, v::AbstractString, num_styl
         value = reinterpret(UInt64, parsed::Int64)
     elseif t == "b"
         datatype = CT_BOOL
-        value = v == "1" ? UInt64(1) :
-                v == "0" ? UInt64(0) :
+        value = v in ("1", "true") ? UInt64(1) :
+                v in ("0", "false") ? UInt64(0) :
                 throw(XLSXError("Unknown boolean value: $v"))
 
     elseif t == "str"
@@ -586,15 +586,31 @@ end
 
 time_to_excel_value(x::Dates.Time)::Float64 = Dates.value(x) / NANOSECONDS_PER_DAY
 
+# In the 1900 system Excel counts a 29 February 1900, day 60, which never was. So the days
+# before it, numbered from 1 for 1 January 1900, are a day nearer the later ones than their
+# numbers say. Day 60 itself reads as 28 February, as day 59 does.
+const EXCEL_LEAP_DAY_1900 = 60
+
 # Converts Excel number to Date. See also XLSX.isdate1904.
 function excel_value_to_date(x::Integer, is1904::Bool)::Dates.Date
-    offset = is1904 ? EXCEL_DATE_OFFSET_1904 : EXCEL_DATE_OFFSET_1900
-    return Dates.Date(Dates.rata2datetime(x + offset))
+    is1904 && return Dates.Date(Dates.rata2datetime(x + EXCEL_DATE_OFFSET_1904))
+    x < EXCEL_LEAP_DAY_1900 && (x += 1)
+    return Dates.Date(Dates.rata2datetime(x + EXCEL_DATE_OFFSET_1900))
 end
 
+# The inverse. It is negative for a date before Excel's first, which only a comparison may use.
 function date_to_excel_value(date::Dates.Date, is1904::Bool)::Int64
-    offset = is1904 ? EXCEL_DATE_OFFSET_1904 : EXCEL_DATE_OFFSET_1900
-    return Dates.datetime2rata(date) - offset
+    is1904 && return Dates.datetime2rata(date) - EXCEL_DATE_OFFSET_1904
+    x = Dates.datetime2rata(date) - EXCEL_DATE_OFFSET_1900
+    return x <= EXCEL_LEAP_DAY_1900 ? x - 1 : x
+end
+
+# Refuse a date a cell can't hold: Excel shows one before its first as `####`.
+function _check_date(date::Union{Dates.Date,Dates.DateTime}, is1904::Bool)
+    first_date = is1904 ? Dates.Date(1904, 1, 1) : Dates.Date(1900, 1, 1)
+    date >= first_date || throw(XLSXError(
+        "Can't write $date to a cell: Excel has no dates before $first_date in this workbook. Write it as text, as in `string(date)`."))
+    return nothing
 end
 
 # Converts Excel number to DateTime.

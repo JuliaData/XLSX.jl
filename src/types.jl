@@ -42,6 +42,13 @@ println( cellname(cn) ) # will print out AB1
 struct CellRef
     row_number::Int32
     column_number::Int32
+
+    # The only constructor, so that every `CellRef` is a cell of a sheet.
+    function CellRef(row::Integer, col::Integer)
+        (1 <= row <= EXCEL_MAX_ROWS && 1 <= col <= EXCEL_MAX_COLS) || throw(XLSXError(
+            "Row $row, column $col is not a cell: rows are 1 to $EXCEL_MAX_ROWS and columns 1 to $EXCEL_MAX_COLS."))
+        return new(Int32(row), Int32(col))
+    end
 end
 
 abstract type AbstractCellDataFormat end

@@ -123,22 +123,16 @@ getColumnWidth(ws::Worksheet, row::Integer, col::Integer) = getColumnWidth(ws, C
 function getColumnWidth(ws::Worksheet, cellref::CellRef)::Union{Nothing,Real}
     # May be better if column width were part of ws.cache?
 
-    _require_writable(ws, "get column width")
-
     d = get_dimension(ws)
     if cellref ∉ d
         throw(XLSXError("Cell specified is outside sheet dimension `$d`"))
     end
 
-    sheetdoc = xmlroot(get_workbook(ws), ws.relationship_id)
-    
-    i, j = get_idces(sheetdoc, "worksheet", "cols")
+    blocks = _sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("cols",))
+    isempty(blocks) && return nothing   # there are no column formats
 
-    if isnothing(j) # There are no existing column formats defined.
-        return nothing
-    end
     col = cellref.column_number
-    for c in xml_elements(sheetdoc[i][j])
+    for c in xml_elements(first(blocks))
         if parse(Int, c["min"]) <= col <= parse(Int, get(c, "max", c["min"]))   # a definition may span columns
             if haskey(c, "width")
                 return parse(Float64, c["width"])
@@ -261,7 +255,7 @@ getRowHeight(ws::Worksheet, cr::AbstractString) = process_get_cellname(getRowHei
 getRowHeight(ws::Worksheet, row::Integer, col::Integer) = getRowHeight(ws, CellRef(row, col))
 function getRowHeight(ws::Worksheet, cellref::CellRef)::Union{Nothing,Real}
 
-    _require_writable(ws, "get row height")
+    _require_cache(ws, "get row height")
 
     d = get_dimension(ws)
     if cellref ∉ d

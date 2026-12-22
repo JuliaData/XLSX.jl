@@ -1,7 +1,7 @@
 @testset "merged cells" begin
     @testset "reading merged cells" begin
         XLSX.openxlsx(joinpath(data_directory, "customXml.xlsx")) do f
-            @test_throws XLSX.XLSXError XLSX.getMergedCells(f["Mock-up"]) # File isn't writeable
+            @test length(XLSX.getMergedCells(f["Mock-up"])) == 25   # a file open only for reading
         end
         f = XLSX.openxlsx(joinpath(data_directory, "customXml.xlsx"); mode="rw")
         mc = sort(XLSX.getMergedCells(f["Mock-up"]))

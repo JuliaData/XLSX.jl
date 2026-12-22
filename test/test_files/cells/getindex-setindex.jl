@@ -382,3 +382,62 @@ end
         end
     end
 end
+
+@testset "cells off the sheet are refused" begin
+    ws = XLSX.newxlsx("s")[1]
+    for (r, c) in ((0, 1), (1, 0), (-1, 1), (1_048_577, 1), (1, 16_385), (typemax(Int64), 1))
+        @test_throws XLSX.XLSXError ws[r, c] = 1
+        @test_throws XLSX.XLSXError ws[r, c]
+        @test_throws XLSX.XLSXError XLSX.CellRef(r, c)
+    end
+    for ref in ("XFE1", "ZZZZ1", "A1048577", "A99999999999999999999", "A0")
+        @test_throws XLSX.XLSXError XLSX.CellRef(ref)
+        @test_throws XLSX.XLSXError ws[ref] = 1
+    end
+    ws["XFD1048576"] = 1
+    @test ws[1_048_576, 16_384] == 1
+end
+
+@testset "integers past Int64 are refused" begin
+    ws = XLSX.newxlsx("s")[1]
+    @test_throws XLSX.XLSXError ws["A1"] = big(2)^70
+    @test_throws XLSX.XLSXError ws["A1"] = typemax(UInt64)
+    @test_throws XLSX.XLSXError ws["A1:B1"] = [1 big(2)^70]
+    ws["A1"] = big(typemax(Int64))
+    @test ws["A1"] == typemax(Int64)
+end
+
+@testset "dates before 1 March 1900" begin
+    ws = XLSX.newxlsx("s")[1]
+    for (d, n) in ((Date(1900, 1, 1), 1), (Date(1900, 2, 28), 59), (Date(1900, 3, 1), 61))
+        ws["A1"] = d
+        @test ws["A1"] == d
+        @test XLSX.date_to_excel_value(d, false) == n
+        @test XLSX.excel_value_to_date(n, false) == d
+        ws["A2"] = DateTime(d) + Hour(12)
+        @test ws["A2"] == DateTime(d) + Hour(12)
+        @test XLSX.datetime_to_excel_value(DateTime(d) + Hour(12), false) == n + 0.5
+    end
+    ws["A1"] = Date(1900, 1, 1)
+    @test XLSX.getText(ws, "A1") == "1/1/1900"
+    @test_throws XLSX.XLSXError ws["A1"] = Date(1899, 12, 31)
+    @test_throws XLSX.XLSXError ws["A1"] = DateTime(1899, 12, 31, 23)
+    @test XLSX.date_to_excel_value(Date(1904, 1, 1), true) == 0
+end
+
+@testset "booleans stored as words" begin
+    io = IOBuffer()
+    xf = XLSX.newxlsx("s")
+    xf[1]["A1:B1"] = [true false]
+    XLSX.writexlsx(io, xf)
+    src, out = ZipReader(take!(io)), IOBuffer()
+    ZipWriter(out) do w
+        for n in zip_names(src)
+            zip_newfile(w, n)
+            t = zip_readentry(src, n, String)
+            write(w, replace(t, r"(t=\"b\"[^>]*><v>)1<" => s"\1true<", r"(t=\"b\"[^>]*><v>)0<" => s"\1false<"))
+        end
+    end
+    f = XLSX.readxlsx(seekstart(out))
+    @test f[1]["A1:B1"] == Any[true false]
+end

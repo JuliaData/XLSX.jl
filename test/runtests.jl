@@ -67,15 +67,38 @@ file defines work just as they would if it were included directly.
 =#
 const NAME_WIDTH = 26
 
+# To run some themes only, name them (in lower case), as OpenDocumentSpreadsheets.jl's
+# runner does:
+#     julia --project -e 'using Pkg; Pkg.test(test_args=["cells", "charts"])'
+const THEMES = (
+    "xml", "files", "cells", "tables", "sheets", "formatting", "features", "drawings",
+    "charts", "quality",
+)
+for theme in ARGS
+    theme in THEMES ||
+        error("Unknown test theme `$theme`: use one of $(join(THEMES, ", ")).")
+end
+
+# The themes that failed. They are reported at the end of the run: a top-level testset throws
+# when it ends with failures, which would skip the themes after it.
+const FAILED_THEMES = String[]
+
 function testgroup(theme::AbstractString, files::Vector{Pair{String,String}})
-    @testset "$(rpad(theme, NAME_WIDTH))" verbose=true begin
-        for (label, path) in files
-            @assert textwidth(label) <= NAME_WIDTH - 2 "test label \"$label\" is too long"
-            @testset "$label" begin
-                include(joinpath(files_directory, path))
+    isempty(ARGS) || lowercase(theme) in ARGS || return nothing
+    try
+        @testset "$(rpad(theme, NAME_WIDTH))" verbose=true begin
+            for (label, path) in files
+                @assert textwidth(label) <= NAME_WIDTH - 2 "test label \"$label\" is too long"
+                @testset "$label" begin
+                    include(joinpath(files_directory, path))
+                end
             end
         end
+    catch e
+        e isa Test.TestSetException || rethrow()
+        push!(FAILED_THEMES, theme)
     end
+    return nothing
 end
 
 include(joinpath(files_directory, "helpers.jl"))  # shared helpers first
@@ -171,3 +194,6 @@ testgroup("Quality", [
 
 # leave the temporary directory so it can be removed
 cd(test_run_directory)
+
+isempty(FAILED_THEMES) ||
+    error("Test themes with failures or errors: $(join(FAILED_THEMES, ", ")).")

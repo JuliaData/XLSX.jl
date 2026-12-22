@@ -176,20 +176,45 @@
         end
     end
 
-    @testset "read-only and no-cache files reject formula and merge calls" begin
+    @testset "read-only files reject formula and merge changes" begin
         general = joinpath(data_directory, "general.xlsx")
         
         ro = XLSX.readxlsx(general)
         s = ro[1]
         @test_throws XLSX.XLSXError XLSX.setFormula(s, "A1", "=1+1")
         @test_throws XLSX.XLSXError XLSX.setFormula(s, "A1:A2", "=1+1")
-        @test_throws XLSX.XLSXError XLSX.isMergedCell(s, "A1")
-        @test_throws XLSX.XLSXError XLSX.getMergedBaseCell(s, "A1")
+        @test !XLSX.isMergedCell(s, "A1")
+        @test isnothing(XLSX.getMergedBaseCell(s, "A1"))
         @test_throws XLSX.XLSXError XLSX.mergeCells(s, "A1:B2")
 
         XLSX.openxlsx(general; enable_cache=false) do nc
             s = nc[1]
-            @test_throws XLSX.XLSXError XLSX.getMergedCells(s)
+            @test isnothing(XLSX.getMergedCells(s))
         end
+    end
+end
+
+@testset "widths, heights and merged cells of a read-only file" begin
+    xf = XLSX.newxlsx("s")
+    ws = xf[1]
+    ws["A1:B2"] = [1 2; 3 4]
+    XLSX.setColumnWidth(ws, "A1"; width=20)
+    XLSX.setRowHeight(ws, "A1"; height=30)
+    XLSX.mergeCells(ws, "A2:B2")
+    io = IOBuffer()
+    XLSX.writexlsx(io, xf)
+    r = XLSX.readxlsx(seekstart(io))[1]
+    @test XLSX.getColumnWidth(r, "A1") == XLSX.getColumnWidth(ws, "A1")
+    @test r["A1"] == 1   # reading a width leaves the cells readable
+    @test XLSX.getRowHeight(r, "A1") == XLSX.getRowHeight(ws, "A1")
+    @test XLSX.getMergedCells(r) == [XLSX.CellRange("A2:B2")]
+    @test XLSX.isMergedCell(r, "B2")
+    @test XLSX.getMergedBaseCell(r, "B2") == (baseCell=XLSX.CellRef("A2"), baseValue=3)
+
+    XLSX.openxlsx(seekstart(io); mode="r", enable_cache=false) do nc
+        @test XLSX.getColumnWidth(nc[1], "A1") == XLSX.getColumnWidth(ws, "A1")
+        @test XLSX.getMergedCells(nc[1]) == [XLSX.CellRange("A2:B2")]
+        @test XLSX.getMergedBaseCell(nc[1], "B2").baseValue == 3
+        @test_throws XLSX.XLSXError XLSX.getRowHeight(nc[1], "A1")   # kept in the cache
     end
 end

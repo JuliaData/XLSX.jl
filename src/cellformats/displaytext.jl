@@ -616,6 +616,7 @@ end
 function _render_date(toks::Vector{_FmtToken}, x::Float64, date1904::Bool, for_width::Bool)::String
     # Excel can't show a negative date or time, or one after 9999-12-31
     (x < 0 || x >= (date1904 ? 2957004 : 2958466)) && return "#"^11
+    # Excel shows a second to 3 decimals; any more asked for are zeros.
     nfrac = min(maximum((parse(Int, t.text) for t in toks if t.kind == :fracsec); init=0), 3)
     per = 10^nfrac
     # The time to the millisecond, then to the digits shown, a half rounding down: the
@@ -662,7 +663,7 @@ function _render_date(toks::Vector{_FmtToken}, x::Float64, date1904::Bool, for_w
             print(io, lpad(total, length(s_), '0'))
         elseif k == :fracsec
             n = parse(Int, s_)
-            print(io, '.', lpad(frac, nfrac, '0')[1:n])
+            print(io, '.', rpad(first(lpad(frac, nfrac, '0'), n), n, '0'))
         elseif k == :ampm
             am = h < 12
             text = length(s_) == 5 ? (am ? s_[1:2] : string(s_[4], s_[5])) : (am ? s_[1:1] : s_[3:3])

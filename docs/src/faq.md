@@ -77,6 +77,9 @@ using Dates
 Date(1899, 12, 30) + Day(round(Int, x))    # x is the number read from the cell
 ```
 
+This is right from 1 March 1900. Excel counts a 29 February 1900, which never was, so for
+earlier dates (`x` below 60) add a day.
+
 ### Excel shows `#NAME?` in a cell
 
 Excel doesn't recognise a name in the formula. Either the formula uses a defined name

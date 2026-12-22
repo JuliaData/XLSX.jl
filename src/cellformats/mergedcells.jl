@@ -8,8 +8,6 @@
 Return a vector of the `CellRange` of all merged cells in the specified worksheet.
 Return nothing if the worksheet contains no merged cells.
 
-The Excel file must be opened in write mode to work with merged cells.
-
 # Examples:
 ```julia
 julia> f = XLSX.readxlsx("test.xlsx")
@@ -29,21 +27,13 @@ julia> XLSX.getMergedCells(s)
 """
 function getMergedCells(ws::Worksheet)::Union{Vector{CellRange},Nothing}
     # May be better if merged cells were part of ws.cache?
+    blocks = _sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("mergeCells",))
+    isempty(blocks) && return nothing
+    block = first(blocks)
 
-    _require_writable(ws, "get merged cells")
-
-    _require_cache(ws, "get merged cells")
-
-    sheetdoc = xmlroot(get_workbook(ws), ws.relationship_id)
-    i, j = get_idces(sheetdoc, "worksheet", "mergeCells")
-
-    if isnothing(j) # There are no existing merged cells.
-        return nothing
-    end
-
-    c = xml_elements(sheetdoc[i][j])
-    if !_count_matches(sheetdoc[i][j], length(c))
-        throw(XLSXError("Unexpected number of mergeCells found: $(length(c)). Expected $(sheetdoc[i][j]["count"])."))
+    c = xml_elements(block)
+    if !_count_matches(block, length(c))
+        throw(XLSXError("Unexpected number of mergeCells found: $(length(c)). Expected $(block["count"])."))
     end
 
     mergedCells = Vector{CellRange}()
@@ -72,8 +62,6 @@ the function:
 
     isMergedCell(ws::Worksheet,  row:Int, col::Int; mergedCells::Union{Vector{CellRange}, Nothing, Missing}=missing) -> Bool
 
-The Excel file must be opened in write mode to work with merged cells.
-
 # Examples:
 ```julia
 julia> XLSX.isMergedCell(xf, "Sheet1!A1")
@@ -93,11 +81,6 @@ isMergedCell(xl::XLSXFile, sheetcell::AbstractString; kw...)::Bool = process_get
 isMergedCell(ws::Worksheet, cr::AbstractString; kw...)::Bool = process_get_cellname(isMergedCell, ws, cr; kw...)
 isMergedCell(ws::Worksheet, row::Integer, col::Integer; kw...) = isMergedCell(ws, CellRef(row, col); kw...)
 function isMergedCell(ws::Worksheet, cellref::CellRef; mergedCells::Union{Vector{CellRange},Nothing,Missing}=missing)::Bool
-
-    _require_writable(ws, "get merged cells")
-
-    _require_cache(ws, "get merged cells")
-
     if ismissing(mergedCells) # Get mergedCells if missing
         mergedCells = getMergedCells(ws)
     end
@@ -137,8 +120,6 @@ the function:
 
     getMergedBaseCell(ws::Worksheet, row::Int, col::Int; mergedCells::Union{Vector{CellRange}, Nothing, Missing}=missing) -> Union{Nothing, NamedTuple{CellRef, Any}}
 
-The Excel file must be opened in write mode to work with merged cells.
-
 # Examples:
 ```julia
 julia> XLSX.getMergedBaseCell(xf, "Sheet1!B2")
@@ -157,11 +138,6 @@ getMergedBaseCell(xl::XLSXFile, sheetcell::AbstractString; kw...) = process_get_
 getMergedBaseCell(ws::Worksheet, cr::AbstractString; kw...) = process_get_cellname(getMergedBaseCell, ws, cr; kw...)
 getMergedBaseCell(ws::Worksheet, row::Integer, col::Integer; kw...) = getMergedBaseCell(ws, CellRef(row, col); kw...)
 function getMergedBaseCell(ws::Worksheet, cellref::CellRef; mergedCells::Union{Vector{CellRange},Nothing,Missing}=missing)
-
-    _require_writable(ws, "get merged cells")
-
-    _require_cache(ws, "get merged cells")
-
     if ismissing(mergedCells) # Get mergedCells if missing
         mergedCells = getMergedCells(ws)
     end

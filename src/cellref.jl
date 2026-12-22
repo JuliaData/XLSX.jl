@@ -11,10 +11,12 @@ function CellRef(n::AbstractString)
     col_end = i - 1
     col_end == 0 && throw(XLSXError("$n is not a valid CellRef."))
     
-    # decode column number inline (no SubString, no decode_column_number call)
+    # decode column number inline (no SubString, no decode_column_number call); one past
+    # the last column stops it, so it can't overflow
     col = Int64(0)
     for j in 1:col_end
         col = col * 26 + (codeunit(n, j) - UInt8('A') + 1)
+        col > EXCEL_MAX_COLS && throw(XLSXError("$n is not a valid CellRef: its column is past the last, XFD."))
     end
     
     # parse row number inline (no SubString, no parse() call)
@@ -23,15 +25,14 @@ function CellRef(n::AbstractString)
         c = codeunit(n, i)
         (c < UInt8('0') || c > UInt8('9')) && throw(XLSXError("$n is not a valid CellRef."))
         row = row * 10 + (c - UInt8('0'))
-        row > typemax(Int32) && throw(XLSXError("$n is not a valid CellRef."))   # not wrapped round on 32-bit
+        row > EXCEL_MAX_ROWS && throw(XLSXError("$n is not a valid CellRef: its row is past the last, $EXCEL_MAX_ROWS."))
         i += 1
     end
-    (row == 0 || col > typemax(Int32)) && throw(XLSXError("$n is not a valid CellRef."))
+    row == 0 && throw(XLSXError("$n is not a valid CellRef."))
 
-    return CellRef(Int32(row), Int32(col))
+    return CellRef(row, col)
 end
 
-@inline CellRef(row::Integer, col::Integer) = CellRef(Int32(row), Int32(col))
 @inline CellPosition(ref::CellRef) = CellPosition(row_number(ref), column_number(ref))
 @inline row_number(p::CellPosition) = p.row
 @inline column_number(p::CellPosition) = p.column
@@ -147,12 +148,15 @@ function is_valid_column_name(n::AbstractString) :: Bool
 
     return true
 end
+# The row number in the digits `s`. One too long for an `Int` is past any row, not an error.
+_parse_row(s::AbstractString)::Int = something(tryparse(Int, s), typemax(Int))
+
 function is_valid_row_name(n::AbstractString) :: Bool
     if !occursin(RGX_ROW_NAME, n)
         return false
     end
 
-    row_number = parse(Int, n)
+    row_number = _parse_row(n)
     if row_number < 1 || row_number > EXCEL_MAX_ROWS
         return false
     end
@@ -169,7 +173,7 @@ const RGX_CELLNAME_RIGHT = r"[0-9]+$"
     for (i, c) in enumerate(n)
         if isdigit(c) # this block is safe since n is encoded as ASCII
             column_name = SubString(n, 1, i-1)
-            row = parse(Int, SubString(n, i, length(n)))
+            row = _parse_row(SubString(n, i, length(n)))
             return column_name, row
         end
     end
@@ -445,7 +449,7 @@ function is_valid_column_range(r::AbstractString) :: Bool
 end
 function is_valid_row_range(r::AbstractString) :: Bool
     if occursin(RGX_SINGLE_ROW, r)
-        row_number = parse(Int, r)
+        row_number = _parse_row(r)
         if row_number <= 0 || row_number > EXCEL_MAX_ROWS
             throw(XLSXError("Row number should be in the range from 1 to $EXCEL_MAX_ROWS."))
         end

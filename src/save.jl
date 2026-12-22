@@ -26,23 +26,28 @@ Returns the filepath of the written file if a filename is supplied, or `nothing`
 
 """
 function savexlsx(f::XLSXFile)
+    f.source == "blank.xlsx" &&
+        throw(XLSXError("Can't save to a blank `XLSXFile` instance. Use `writexlsx` instead to specify a file name."))
+    return _save_to_source!(f)
+end
+
+# Save `f` over its source, for `savexlsx` and for `openxlsx` with a `do` block.
+function _save_to_source!(f::XLSXFile)
     if f.source isa IO
         # Made in full before the source is emptied, so that a failure leaves it as it was.
         buf = IOBuffer()
         writexlsx(buf, f)
         write(_reset_io_for_save!(f.source), take!(buf))
         return nothing
-    elseif isa(f.source, AbstractString)
-        if f.source == "blank.xlsx"
-            throw(XLSXError("Can't save to a blank `XLSXFile` instance. Use `writexlsx` instead to specify a file name."))
-        elseif f.template_type != NotATemplate
-            if isa(f.source, AbstractString)
-                ext = f.template_type == XLTMTemplate ? ".xlsm" : ".xlsx"
-                f.source = splitext(f.source)[1] * ext
-            end
-        end
     end
+    f.source = _workbook_path(f)
     return writexlsx(f.source, f; overwrite=true)
+end
+
+# The path to save `f` to: its source, but with a workbook's extension for a template's.
+function _workbook_path(f::XLSXFile)
+    f.template_type == NotATemplate && return f.source
+    return splitext(f.source)[1] * (f.template_type == XLTMTemplate ? ".xlsm" : ".xlsx")
 end
 
 # Empty an `IO` source so that saving replaces its content, as saving replaces a file.
@@ -139,7 +144,7 @@ function _write_package!(xlsx::ZipArchives.ZipWriter, xf::XLSXFile; streamed=())
     for f in keys(xf.files)
         if !occursin(r"^xl/worksheets/[^/]+\.xml$|^xl/sharedStrings\.xml$", f)
             ZipArchives.zip_newfile(xlsx, f; compress=true)
-            xml_str = XML.write(xf.data[f]; pretty=false)
+            xml_str = _clean_xml(XML.write(xf.data[f]; pretty=false))
             write(xlsx, xml_str)
         end
     end
@@ -213,7 +218,7 @@ function write_sst_xml(io::IO, wb::Workbook)
         if raw === nothing
             write_plain_si(buff, sst.unformatted[i], pfx_c)
         else
-            print(buff, raw)
+            print(buff, _clean_xml(String(raw)))
         end
         if position(buff) >= 1 << 20   # write the chunk, and fill its buffer again
             bytes = take!(buff)
@@ -229,7 +234,7 @@ end
 
 # A formula as `<f>` holds it, without the leading `=` it has in Excel's formula bar
 # (and which `setFormula` is usually given): Excel never writes one there.
-_formula_text(f::AbstractString) = startswith(f, '=') ? f[nextind(f, 1):end] : f
+_formula_text(f::AbstractString) = _clean_xml(String(startswith(f, '=') ? f[nextind(f, 1):end] : f))
 
 function add_node_formula!(io, ref::CellRef, ws::Worksheet, pfx)
     return add_node_formula!(io, get_formula_from_cache(ws, ref), pfx)
@@ -329,7 +334,7 @@ function _sheet_xml_frame(sheet::Worksheet, dimension::Union{Nothing,CellRange})
     end
 
     pfx = _prefix_colon(sheet)
-    empty_doc = XML.write(doc; pretty=false)
+    empty_doc = _clean_xml(XML.write(doc; pretty=false))
 
     idx = findfirst("<$(pfx)sheetData/>", empty_doc)
     idx === nothing && throw(XLSXError("<$(pfx)sheetData/> placeholder not found when reconstructing worksheet '$(sheet.name)'"))

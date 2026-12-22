@@ -188,7 +188,8 @@ end
     end
     @testset "sheet names are unique ignoring case" begin
         f = XLSX.newxlsx("Sheet1")
-        @test XLSX.addsheet!(f, "SHEET1").name == "SHEET1 1"
+        @test_throws XLSX.XLSXError XLSX.addsheet!(f, "SHEET1")
+        XLSX.addsheet!(f, "other")
         @test_throws XLSX.XLSXError XLSX.renamesheet!(f[2], "sheet1")
         XLSX.renamesheet!(f[1], "SHEET1")                    # a new case of its own name
         @test XLSX.sheetnames(f)[1] == "SHEET1"
@@ -242,4 +243,37 @@ end
         w = zip_readentry(ZipReader(take!(io)), "xl/workbook.xml", String)
         @test occursin("fullCalcOnLoad=\"1\"", w)
     end
+end
+
+@testset "a failed save leaves an IO source as it was" begin
+    io = IOBuffer()
+    XLSX.writexlsx(io, XLSX.newxlsx("s"))
+    before = read(seekstart(io))
+    # without its part, the styles can't be written
+    @test_throws Exception XLSX.openxlsx(seekstart(io); mode="rw") do xf
+        delete!(xf.data, "xl/styles.xml")
+    end
+    @test read(seekstart(io)) == before
+end
+
+@testset "no part holds characters XML can't" begin
+    xf = XLSX.newxlsx("s")
+    ws = xf[1]
+    ws["A1:C1"] = [1 2 3]
+    XLSX.addComment(ws, "A1", "note\x01")
+    XLSX.setFormula(ws, "D1", "=\"for\x02mula\"")
+    ws["E1"] = XLSX.RichTextString(XLSX.RichTextRun("ri\x03ch", [:bold => true]), XLSX.RichTextRun("text", [:italic => true]))
+    XLSX.addDefinedName(ws, "nm", "na\x04me")
+    XLSX.setFormat(ws, "B1"; format="0\"\x05\"")
+    io = IOBuffer()
+    XLSX.writexlsx(io, xf)
+    r = ZipReader(take!(io))
+    for n in zip_names(r)
+        endswith(n, r"\.(xml|rels|vml)") || continue
+        @test !occursin(r"[\x01-\x08\x0b\x0c\x0e-\x1f]", zip_readentry(r, n, String))
+    end
+    XLSX.writexlsx(seekstart(io), xf)
+    back = XLSX.openxlsx(seekstart(io); mode="r", enable_cache=true)
+    @test XLSX.getFormula(back[1], "D1") == "=\"formula\""
+    @test back[1]["E1"] == "richtext"
 end

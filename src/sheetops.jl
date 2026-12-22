@@ -26,8 +26,7 @@ function renamesheet!(ws::Worksheet, name::AbstractString)
     
     _require_writable(xf, "rename a sheet")
     # Excel compares sheet names case-insensitively; renaming a sheet to a new case of its own name is fine.
-    any(s -> s !== ws && _same_sheetname(s.name, name), get_workbook(xf).sheets) &&
-        throw(XLSXError("Sheetname $name is already in use."))
+    _check_new_sheetname((s.name for s in get_workbook(xf).sheets if s !== ws), name)
     isempty(name) && throw(XLSXError("A sheet name cannot be empty."))
     check_valid_sheetname(name)
 
@@ -70,7 +69,8 @@ const SHEET_TEMPLATE_XML_DATA = read(joinpath(@__DIR__, "data", "sheet_template.
     addsheet!(xf::XLSXFile, [name::AbstractString=""]) --> ::Worksheet
 
 Create a new worksheet named `name`.
-If `name` is not provided, a unique name is created.
+If `name` is not provided, a unique name is created. A name the workbook already has is
+an error.
 
 See also [`renamesheet!`](@ref), [`copysheet!`](@ref), [`deletesheet!`](@ref), [`movesheet!`](@ref)
 
@@ -350,7 +350,8 @@ const MIME_CHARTEX    = "application/vnd.ms-office.chartex+xml"
 # Whether two sheet names are the same to Excel, which ignores case.
 _same_sheetname(a::AbstractString, b::AbstractString) = uppercase(a) == uppercase(b)
 
-# A sheet name Excel accepts: at most 31 characters, none of : \ / ? * [ ].
+# A sheet name Excel accepts: at most 31 characters, none of : \ / ? * [ ], no apostrophe
+# at either end, and not `History`, which Excel keeps for itself.
 function check_valid_sheetname(n::AbstractString)
     max_length = 31
     if length(n) > max_length
@@ -359,6 +360,22 @@ function check_valid_sheetname(n::AbstractString)
     if occursin(r"[:\\/\?\*\[\]]+", n)
         throw(XLSXError("Sheetname cannot contain characters: ':', '\\', '/', '?', '*', '[' or ']'."))
     end
+    if startswith(n, '\'') || endswith(n, '\'')
+        throw(XLSXError("Sheetname `$n` cannot start or end with an apostrophe."))
+    end
+    if any(c -> _is_illegal_xml_char(c, false), n)
+        throw(XLSXError("Sheetname $(repr(n)) contains a control character, which an Excel file cannot hold."))
+    end
+    _same_sheetname(n, "History") &&
+        throw(XLSXError("Excel reserves the sheetname `History`: use another."))
+    return nothing
+end
+
+# Refuse a name another of the workbook's sheets has.
+function _check_new_sheetname(names, name::AbstractString)
+    any(n -> _same_sheetname(n, name), names) &&
+        throw(XLSXError("Sheetname $name is already in use."))
+    return nothing
 end
 
 # The next GUID from the file's seeded `rng` (see `uuid_rng`) not already in `used`.
@@ -396,14 +413,14 @@ function _register_sheet!(wb::Workbook, xdoc::XML.Node, name::AbstractString;
     xf = get_xlsxfile(wb)
     _require_writable(xf, "add a sheet")
 
-    name = String(name)   # accept any AbstractString, e.g. a SubString (#498)
-    new_name = name
+    new_name = String(name)   # accept any AbstractString, e.g. a SubString (#498)
     existing = sheetnames(wb)
     i = 1
-    while new_name == "" || any(n -> _same_sheetname(n, new_name), existing)
-        new_name = (name == "" ? default_name : name * " ") * string(i)
+    while new_name == "" || (name == "" && any(n -> _same_sheetname(n, new_name), existing))
+        new_name = default_name * string(i)
         i += 1
     end
+    _check_new_sheetname(existing, new_name)
     check_valid_sheetname(new_name)
 
     sheetId = maximum((ws.sheetId for ws in wb.sheets); init = 0) + 1

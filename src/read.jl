@@ -528,14 +528,7 @@ function openxlsx(f::F, source::Union{AbstractString,IO};
     result = f(xf)
 
     if _write
-        if xf.template_type != NotATemplate
-            if isa(xf.source, AbstractString)
-                ext = xf.template_type == XLTMTemplate ? ".xlsm" : ".xlsx"
-                xf.source = splitext(xf.source)[1] * ext
-            end
-        end
-        xf.source isa IO && _reset_io_for_save!(xf.source)
-        writexlsx(xf.source, xf, overwrite=true)
+        _save_to_source!(xf)
     end
     return result
 end

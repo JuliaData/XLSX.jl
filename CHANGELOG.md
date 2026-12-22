@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **Fix:** `openxlsx` with a `do` block, given an `IO` to change, leaves it as it was if saving fails. Before, it was emptied first, and what it held was lost
+- **Changed:** a cell off the sheet, such as `ws[0, 1]`, row 1048577 or `CellRef("XFE1")`, is an error. Before, writing one was accepted, and saving could then make a file Excel can't open, or never finish
+- **Changed:** `addsheet!`, `copysheet!` and `streamxlsx`, given the name of a sheet already in the workbook, throw an `XLSXError`, as `renamesheet!` does. Before, they quietly added a number to the name. A sheet given no name still gets one that isn't in use
+- **Changed:** sheet names Excel refuses are errors: one that starts or ends with an apostrophe, that holds a control character, or `History`
+- **Fix:** dates from 1900-01-01 to 1900-02-28 are written and read as Excel numbers them. Before, they were a day out: 1900-01-01 showed in Excel as 2 January. **Changed:** a date before 1900-01-01, or before 1904-01-01 in a workbook using the 1904 date system, is an error, as Excel can't show one. Before, it was written as a negative number
+- **Fix:** control characters, which XML can't hold, are left out of comments, formulas, defined names, properties, number formats, rich text and chart titles, as they are from other cell text. Before, Excel couldn't open the file
+- `getColumnWidth`, `getRowHeight`, `getMergedCells`, `isMergedCell` and `getMergedBaseCell` work on a file open only for reading. Before, they were errors
+- **Fix:** `getText` works on number formats with more than 3 decimals of a second, such as `ss.0000`. Before, it was a `BoundsError`
+- **Fix:** a true or false cell saved as `true` or `false`, rather than `1` or `0`, is read. Before, it was an error
+- **Fix:** writing an integer too large for an `Int64` is an `XLSXError` that says so. Before, it was an `InexactError`
 - **Breaking:** chart settings that are one of a fixed list of words, such as a line's `dash` or a font's `under`, read back as a `Symbol`, as they are set. Before, they were a `String`. **Code such as `line.dash == "dash"` now gives `false`, with no error.** The *Migration Guide* lists the fields
 - **Breaking:** the `value_type` of error bars is `:fixed`, `:percent` or `:range`, as `setSeriesErrorBars` takes. Before, it was `:fixedVal`, `:percentage` or `:cust`
 - **Breaking:** `chartType`, `chartSchema`, `chart.title`, `chart.series` and `chart.charttypes`, deprecated in v0.13.0, are removed. Use `getChartType`, `getChartSchema`, `getChartTitle`, `getChartSeries` and `getChartTypes`

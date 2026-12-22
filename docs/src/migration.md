@@ -54,6 +54,31 @@ Deprecated, and still working:
 | `getLabelPosition` | `getDataLabelPosition` |
 | `getChartLegend` | `getLegendPos`, `getLegendOverlay`, `getLegendShapeProps`, `getLegendTextProps` |
 
+## Other changes since v0.13.5
+
+### A sheet name already in use is an error
+
+`addsheet!`, `copysheet!` and `streamxlsx` used to add a number to a name the workbook
+already had, so a second `addsheet!(xf, "Data")` made `Data 1`. They now throw an
+`XLSXError`. Leave the name out to have one made, or check `sheetnames(xf)` first.
+
+Names Excel refuses are errors too: one that starts or ends with an apostrophe, one that
+holds a control character, and `History`.
+
+### Cells off the sheet are errors
+
+A row outside 1 to 1,048,576 or a column outside 1 to 16,384 (`XFD`) is an `XLSXError`,
+in `CellRef` as in `ws[row, column]`.
+
+### Dates before March 1900
+
+Excel numbers the days from 1900-01-01 to 1900-02-28 differently from later ones, because
+it counts a 29 February 1900. XLSX.jl now does the same. A file it saved earlier with such
+dates reads a day later than the date written, as it already did in Excel.
+
+A date before 1900-01-01 (or 1904-01-01, in a workbook using the 1904 date system) is an
+`XLSXError`. Write it as text, with `string(date)`.
+
 ## Behaviour changes in v0.13 patch releases
 
 The v0.13.x patch releases fixed many edge cases. A few of the fixes change

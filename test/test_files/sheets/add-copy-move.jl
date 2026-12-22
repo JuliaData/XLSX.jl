@@ -1172,7 +1172,7 @@ end
         @test XLSX.getFont(xf["Data"], "A1").font["b"] === nothing
         XLSX.deletesheet!(xf, "NOTES")
         @test XLSX.sheetnames(xf) == ["Data"]
-        @test XLSX.addsheet!(xf, "DATA").name == "DATA 1"     # a name in use, in any case, is made unique
+        @test_throws XLSX.XLSXError XLSX.addsheet!(xf, "DATA")     # a name in use, in any case
 
         p = "testfiles_sheetname_case.xlsx"
         xf2 = XLSX.newxlsx("Data")
@@ -1246,4 +1246,22 @@ end
     c1 = XLSX.copysheet!(xf[1]); c2 = XLSX.copysheet!(xf[1])
     @test length(c1.name) <= 31 && length(c2.name) <= 31 && c1.name != c2.name
     @test endswith(c1.name, " (copy)") && endswith(c2.name, " (copy) 2")
+end
+
+@testset "sheet names Excel refuses, and names in use" begin
+    xf = XLSX.newxlsx("s")
+    ws = xf[1]
+    for name in ("'x", "x'", "History", "history", "a\x01b", "a/b", "x"^32)
+        @test_throws XLSX.XLSXError XLSX.addsheet!(xf, name)
+        @test_throws XLSX.XLSXError XLSX.copysheet!(ws, name)
+        @test_throws XLSX.XLSXError XLSX.renamesheet!(ws, name)
+    end
+    @test XLSX.addsheet!(xf, "it's").name == "it's"
+    for name in ("s", "S")
+        @test_throws XLSX.XLSXError XLSX.addsheet!(xf, name)
+        @test_throws XLSX.XLSXError XLSX.copysheet!(ws, name)
+    end
+    @test XLSX.sheetnames(xf) == ["s", "it's"]
+    @test XLSX.addsheet!(xf).name == "Sheet1"   # a name made here still gets a free number
+    @test XLSX.addsheet!(xf).name == "Sheet2"
 end

@@ -1503,10 +1503,10 @@ end
 
     end
 
-    @testset "read-only files reject style getters" begin
+    @testset "read-only and no-cache files, and style functions" begin
         XLSX.openxlsx(joinpath(data_directory, "customXml.xlsx"); mode="r", enable_cache=true) do f
-            @test_throws XLSX.XLSXError XLSX.getRowHeight(f, "Mock-up!B2") # File not writable
-            @test_throws XLSX.XLSXError XLSX.getColumnWidth(f, "Mock-up!B2") # File not writable
+            @test XLSX.getRowHeight(f, "Mock-up!B2") isa Union{Nothing,Real}
+            @test XLSX.getColumnWidth(f, "Mock-up!B2") isa Union{Nothing,Real}
         end
         XLSX.openxlsx(joinpath(data_directory, "customXml.xlsx"); mode="r", enable_cache=false) do f
             @test_throws XLSX.XLSXError XLSX.getRowHeight(f, "Mock-up!B2")

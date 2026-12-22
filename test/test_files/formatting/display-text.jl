@@ -125,3 +125,8 @@ end
     @test XLSX._display_text(1.5, "_(0.0?_)") == " 1.5  "
     @test XLSX._display_text(1.5, "_(0.0?_)"; for_width=true) == "(1.50)"
 end
+
+@testset "seconds to more than 3 decimals" begin
+    @test XLSX._display_text(0.5 + 1.25 / 86400, "ss.0000") == "01.2500"
+    @test XLSX._display_text(0.5 + 1.25 / 86400, "h:mm:ss.000000") == "12:00:01.250000"
+end
