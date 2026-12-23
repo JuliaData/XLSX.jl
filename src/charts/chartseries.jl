@@ -13,7 +13,9 @@ see [`ChartSeries`](@ref)."
 counts, without the cached values. `get_external_refs=true` replaces an external
 workbook index such as `[1]` in each reference with the workbook's path.
 """
-function getChartSeries(c::Chart; read_cached_values::Bool=true, get_external_refs::Bool=false)
+function getChartSeries(
+    c::Chart; read_cached_values::Bool=true, get_external_refs::Bool=false
+)
     out = ChartSeries[]
     for (g, ser) in _series_nodes(chart_root(c))
         s = parse_chart_series(ser, Symbol(localname(g)); read_cached_values)
@@ -53,8 +55,9 @@ was written, which in DrawingML means inherit from the chart style — not "no
 formatting". Contrast an explicit `<a:noFill/>`, which `hasFill` reports as
 deliberately off.
 """
-getSeriesShapeProps(c::Chart, i::Integer) =
-    parse_drawing_shape_props(_wb(c), _series(c, i).raw)
+function getSeriesShapeProps(c::Chart, i::Integer)
+    return parse_drawing_shape_props(_wb(c), _series(c, i).raw)
+end
 
 """
     getSeriesLabelTextProps(c::Chart, i::Integer) -> Union{Nothing,DrawingText}
@@ -62,8 +65,9 @@ getSeriesShapeProps(c::Chart, i::Integer) =
 Text body for the data labels of series `i` (`c:ser/c:dLbls/c:txPr`). Per-point
 overrides in `c:dLbls/c:dLbl` are not consulted; this is the series-level default.
 """
-getSeriesLabelTextProps(c::Chart, i::Integer) =
-    parse_drawing_text(_wb(c), first_element_with_tag(_series(c, i).raw, "dLbls"))
+function getSeriesLabelTextProps(c::Chart, i::Integer)
+    return parse_drawing_text(_wb(c), first_element_with_tag(_series(c, i).raw, "dLbls"))
+end
 
 # Shared by `getSeriesMarker` and `getDataPointMarker`. `parent` is a `c:ser` or
 # `c:dPt` — anything that may carry a `c:marker` child.
@@ -71,12 +75,22 @@ getSeriesLabelTextProps(c::Chart, i::Integer) =
 # Note `c:marker` is ambiguous by tag: as a child of `c:lineChart` or
 # `c:scatterChart` it is a boolean show-markers flag, not this element. Only
 # call this with a series or data point.
-function _parse_marker(wb::Workbook, parent::Union{Nothing,XML.Node},
-                       sidx::Integer, pidx::Union{Nothing,Integer})   # c:idx is parsed as Int64
+function _parse_marker(
+    wb::Workbook,
+    parent::Union{Nothing,XML.Node},
+    sidx::Integer,
+    pidx::Union{Nothing,Integer},
+)   # c:idx is parsed as Int64
     m = first_element_with_tag(parent, "marker")
     isnothing(m) && return nothing
-    return ChartMarker(sidx, pidx, _sym_val(m, "symbol"), _int_val(m, "size"),
-                       parse_drawing_shape_props(wb, m), m)
+    return ChartMarker(
+        sidx,
+        pidx,
+        _sym_val(m, "symbol"),
+        _int_val(m, "size"),
+        parse_drawing_shape_props(wb, m),
+        m,
+    )
 end
 
 """
@@ -140,8 +154,9 @@ inheritance parent for the series-level `c:dLbls`; Excel commonly writes a group
 `c:dLbls` carrying only the `show*` flags and no `txPr`, in which case this is
 `nothing`.
 """
-getGroupLabelTextProps(c::Chart, g::ChartGroup) =
-    parse_drawing_text(_wb(c), first_element_with_tag(_node(c, g), "dLbls"))
+function getGroupLabelTextProps(c::Chart, g::ChartGroup)
+    return parse_drawing_text(_wb(c), first_element_with_tag(_node(c, g), "dLbls"))
+end
 
 """
     getSeriesAxes(c::Chart, i::Integer) -> Vector{ChartAxis}
@@ -165,8 +180,12 @@ function getSeriesDataPoints(c::Chart, i::Integer)::Vector{ChartDataPoint}
     for el in elements_with_tag(ser, "dPt")
         n = _int_val(el, "idx")
         isnothing(n) && continue          # a dPt with no idx applies to nothing
-        push!(out, ChartDataPoint(sidx, n, _bool_val(el, "invertIfNegative"),
-                                  _bool_val(el, "bubble3D"), el))
+        push!(
+            out,
+            ChartDataPoint(
+                sidx, n, _bool_val(el, "invertIfNegative"), _bool_val(el, "bubble3D"), el
+            ),
+        )
     end
     return out
 end
@@ -191,7 +210,9 @@ Fill and line overriding the series' own, for one data point (`c:dPt/c:spPr`).
 `nothing` means the point writes no `c:spPr`, so the series' formatting applies;
 [`getSeriesFill`](@ref) resolves that cascade.
 """
-getDataPointShapeProps(c::Chart, d::ChartDataPoint) = parse_drawing_shape_props(_wb(c), _node(c, d))
+function getDataPointShapeProps(c::Chart, d::ChartDataPoint)
+    return parse_drawing_shape_props(_wb(c), _node(c, d))
+end
 
 """
     getDataPointMarker(c::Chart, d::ChartDataPoint) -> Union{Nothing,ChartMarker}
@@ -200,8 +221,9 @@ Marker override for a single data point (`c:dPt/c:marker`). `nothing` means the
 point does not override the series marker — the series-level
 [`getSeriesMarker`](@ref) applies.
 """
-getDataPointMarker(c::Chart, d::ChartDataPoint) =
-    _parse_marker(_wb(c), _node(c, d), d.series_idx, d.idx)
+function getDataPointMarker(c::Chart, d::ChartDataPoint)
+    return _parse_marker(_wb(c), _node(c, d), d.series_idx, d.idx)
+end
 
 # --- trendlines -----------------------------------------------------------
 
@@ -214,12 +236,22 @@ linear fit and a moving average, say — so this returns a vector. Usually empty
 function getSeriesTrendlines(c::Chart, i::Integer)::Vector{ChartTrendline}
     _, ser = _series_pick(c, chart_root(c), i)
     sidx = _ser_idx(ser)
-    return [ChartTrendline(sidx, k, _sym_val(el, "trendlineType"), child_text(el, "name"),
-                           _int_val(el, "order"), _int_val(el, "period"),
-                           _num_val(el, "forward"), _num_val(el, "backward"),
-                           _num_val(el, "intercept"), _bool_val(el, "dispRSqr"),
-                           _bool_val(el, "dispEq"), el)
-            for (k, el) in enumerate(elements_with_tag(ser, "trendline"))]
+    return [
+        ChartTrendline(
+            sidx,
+            k,
+            _sym_val(el, "trendlineType"),
+            child_text(el, "name"),
+            _int_val(el, "order"),
+            _int_val(el, "period"),
+            _num_val(el, "forward"),
+            _num_val(el, "backward"),
+            _num_val(el, "intercept"),
+            _bool_val(el, "dispRSqr"),
+            _bool_val(el, "dispEq"),
+            el,
+        ) for (k, el) in enumerate(elements_with_tag(ser, "trendline"))
+    ]
 end
 
 """
@@ -228,7 +260,9 @@ end
 Line properties of the trendline itself (`c:trendline/c:spPr`). Trendlines are
 lines, so the fill is normally absent; the dash pattern lives in `line.dash`.
 """
-getTrendlineShapeProps(c::Chart, t::ChartTrendline) = parse_drawing_shape_props(_wb(c), _node(c, t))
+function getTrendlineShapeProps(c::Chart, t::ChartTrendline)
+    return parse_drawing_shape_props(_wb(c), _node(c, t))
+end
 
 """
     getTrendlineLabelText(c::Chart, t::ChartTrendline) -> Union{Nothing,DrawingText}
@@ -238,27 +272,36 @@ Literal text of the trendline's on-chart label (`c:trendlineLbl/c:tx/c:rich`).
 typed-over text — or that there is no label at all. Contrast
 [`getTrendlineLabelTextProps`](@ref), which is the label's `c:txPr` formatting.
 """
-getTrendlineLabelText(c::Chart, t::ChartTrendline) =
-    parse_drawing_text(_wb(c), first_element_with_tag(_trendline_lbl(_node(c, t)), "tx"); tag="rich")
+function getTrendlineLabelText(c::Chart, t::ChartTrendline)
+    return parse_drawing_text(
+        _wb(c), first_element_with_tag(_trendline_lbl(_node(c, t)), "tx"); tag="rich"
+    )
+end
 
 """
     getTrendlineLabelTextProps(c::Chart, t::ChartTrendline) -> Union{Nothing,DrawingText}
 
 Formatting of the trendline label (`c:trendlineLbl/c:txPr`).
 """
-getTrendlineLabelTextProps(c::Chart, t::ChartTrendline)  = parse_drawing_text(_wb(c), _trendline_lbl(_node(c, t)))
+function getTrendlineLabelTextProps(c::Chart, t::ChartTrendline)
+    return parse_drawing_text(_wb(c), _trendline_lbl(_node(c, t)))
+end
 
 """
     getTrendlineLabelShapeProps(c::Chart, t::ChartTrendline) -> Union{Nothing,DrawingShapeProps}
 
 Fill and border of the trendline label's box (`c:trendlineLbl/c:spPr`).
 """
-getTrendlineLabelShapeProps(c::Chart, t::ChartTrendline) = parse_drawing_shape_props(_wb(c), _trendline_lbl(_node(c, t)))
+function getTrendlineLabelShapeProps(c::Chart, t::ChartTrendline)
+    return parse_drawing_shape_props(_wb(c), _trendline_lbl(_node(c, t)))
+end
 
 _trendline_lbl(n::XML.Node) = first_element_with_tag(n, "trendlineLbl")
 
 # The words `setSeriesErrorBars` takes for the kinds of error bar, and the file's.
-const _ERROR_TYPES = (fixed = "fixedVal", percent = "percentage", stdDev = "stdDev", stdErr = "stdErr", range = "cust")
+const _ERROR_TYPES = (
+    fixed="fixedVal", percent="percentage", stdDev="stdDev", stdErr="stdErr", range="cust"
+)
 
 function _error_type(e::XML.Node)
     v = _sym_val(e, "errValType")
@@ -277,10 +320,18 @@ for each of the `x` and `y` directions.
 function getSeriesErrorBars(c::Chart, i::Integer)::Vector{ChartErrorBars}
     _, ser = _series_pick(c, chart_root(c), i)
     sidx = _ser_idx(ser)
-    return [ChartErrorBars(sidx, k, _sym_val(el, "errDir"), _sym_val(el, "errBarType"),
-                           _error_type(el), _num_val(el, "val"),
-                           _bool_val(el, "noEndCap"), el)
-            for (k, el) in enumerate(elements_with_tag(ser, "errBars"))]
+    return [
+        ChartErrorBars(
+            sidx,
+            k,
+            _sym_val(el, "errDir"),
+            _sym_val(el, "errBarType"),
+            _error_type(el),
+            _num_val(el, "val"),
+            _bool_val(el, "noEndCap"),
+            el,
+        ) for (k, el) in enumerate(elements_with_tag(ser, "errBars"))
+    ]
 end
 
 """
@@ -288,7 +339,9 @@ end
 
 Line properties of the error bars (`c:errBars/c:spPr`).
 """
-getErrorBarsShapeProps(c::Chart, e::ChartErrorBars) = parse_drawing_shape_props(_wb(c), _node(c, e))
+function getErrorBarsShapeProps(c::Chart, e::ChartErrorBars)
+    return parse_drawing_shape_props(_wb(c), _node(c, e))
+end
 
 """
     getErrorBarsCustomRefs(c::Chart, e::ChartErrorBars) -> NamedTuple
@@ -308,7 +361,7 @@ skipping them.
 function getErrorBarsCustomRefs(c::Chart, e::ChartErrorBars)
     n = _node(c, e)
     f(tag) = parse_chart_ref(first_element_with_tag(n, tag); read_cached_values=true)
-    return (plus = f("plus"), minus = f("minus"))
+    return (plus=f("plus"), minus=f("minus"))
 end
 
 # --- line and stock chart extras ------------------------------------------
@@ -329,7 +382,7 @@ Line properties of the group's drop lines (`c:dropLines`), which run from each
 data point down to the category axis. `nothing` means the group has no drop
 lines. Line, area and stock charts.
 """
-getGroupDropLines(c::Chart, g::ChartGroup)   = _optional_spPr(c, _node(c, g), "dropLines")
+getGroupDropLines(c::Chart, g::ChartGroup) = _optional_spPr(c, _node(c, g), "dropLines")
 
 """
     getGroupHiLowLines(c::Chart, g::ChartGroup) -> Union{Nothing,DrawingShapeProps}
@@ -337,7 +390,7 @@ getGroupDropLines(c::Chart, g::ChartGroup)   = _optional_spPr(c, _node(c, g), "d
 Line properties of the group's high-low lines (`c:hiLowLines`), which span
 between the highest and lowest series at each category. Line and stock charts.
 """
-getGroupHiLowLines(c::Chart, g::ChartGroup)  = _optional_spPr(c, _node(c, g), "hiLowLines")
+getGroupHiLowLines(c::Chart, g::ChartGroup) = _optional_spPr(c, _node(c, g), "hiLowLines")
 
 """
     getGroupSeriesLines(c::Chart, g::ChartGroup) -> Union{Nothing,DrawingShapeProps}
@@ -371,8 +424,9 @@ was written with no formatting, or not written at all — Excel writes an empty
 `<c:upBars/>` for default white bars. The two cases differ only in the XML; 
 both draw Excel's default bars.
 """
-getUpBarShapeProps(c::Chart, b::ChartUpDownBars) =
-    parse_drawing_shape_props(_wb(c), first_element_with_tag(_node(c, b), "upBars"))
+function getUpBarShapeProps(c::Chart, b::ChartUpDownBars)
+    return parse_drawing_shape_props(_wb(c), first_element_with_tag(_node(c, b), "upBars"))
+end
 
 """
     getDownBarShapeProps(c::Chart, b::ChartUpDownBars) -> Union{Nothing,DrawingShapeProps}
@@ -380,12 +434,17 @@ getUpBarShapeProps(c::Chart, b::ChartUpDownBars) =
 Fill and border of the down bars (`c:downBars/c:spPr`), as
 [`getUpBarShapeProps`](@ref) is for the up bars.
 """
-getDownBarShapeProps(c::Chart, b::ChartUpDownBars) =
-    parse_drawing_shape_props(_wb(c), first_element_with_tag(_node(c, b), "downBars"))
+function getDownBarShapeProps(c::Chart, b::ChartUpDownBars)
+    return parse_drawing_shape_props(
+        _wb(c), first_element_with_tag(_node(c, b), "downBars")
+    )
+end
 
-_set_series_shape(c::Chart, i::Integer, f) = _edit_chart!(c) do root, pfx
-    steps, _ = _series_path(c, root, i)
-    [steps...; (NS_A, "spPr") => "spPr"], sp -> f(sp, pfx)
+function _set_series_shape(c::Chart, i::Integer, f)
+    _edit_chart!(c) do root, pfx
+        steps, _ = _series_path(c, root, i)
+        return [steps...; (NS_A, "spPr") => "spPr"], sp -> f(sp, pfx)
+    end
 end
 
 """
@@ -416,12 +475,18 @@ Returns `c`. A `Chart` reads its part on every call, so `c` and any other handle
 to the same chart see the change. Values read from it earlier, such as a
 `ChartSeries` or a `ChartDataPoint`, describe the part as it was then.
 """
-setSeriesFill(c::Chart, i::Integer, color::Union{AbstractString,Colors.Colorant,SchemeColor}) =
-    _set_series_shape(c, i, (sp, pfx) -> _sp_with_fill(sp, (NS_A, "spPr"), color, pfx))
+function setSeriesFill(
+    c::Chart, i::Integer, color::Union{AbstractString,Colors.Colorant,SchemeColor}
+)
+    return _set_series_shape(
+        c, i, (sp, pfx) -> _sp_with_fill(sp, (NS_A, "spPr"), color, pfx)
+    )
+end
 
 function setSeriesFill(c::Chart, i::Integer, what::Symbol)
-    (what === :none || what === :inherit) &&
-        return _set_series_shape(c, i, (sp, pfx) -> _sp_with_fill(sp, (NS_A, "spPr"), what, pfx))
+    (what === :none || what === :inherit) && return _set_series_shape(
+        c, i, (sp, pfx) -> _sp_with_fill(sp, (NS_A, "spPr"), what, pfx)
+    )
     return setSeriesFill(c, i, String(what))
 end
 
@@ -434,8 +499,11 @@ part once. `f` takes the `a:ln` element and returns its replacement.
 The part is rebuilt only after `f` returns, so a throw part-way through a
 composed transform leaves the file untouched.
 """
-_set_series_line(c::Chart, i::Integer, f) =
-    _set_series_shape(c, i, (sp, pfx) -> _sp_with_line(sp, (NS_A, "spPr"), ln -> f(ln, pfx), pfx))
+function _set_series_line(c::Chart, i::Integer, f)
+    return _set_series_shape(
+        c, i, (sp, pfx) -> _sp_with_line(sp, (NS_A, "spPr"), ln -> f(ln, pfx), pfx)
+    )
+end
 
 """
     setSeriesLineColor(c, i, color) -> Chart
@@ -447,8 +515,9 @@ Note `:none` here leaves the `a:ln` in place with no fill — the line exists an
 draws nothing, which is what Excel writes and is distinct from
 `setSeriesLine(c, i, :inherit)`, which removes the outline entirely.
 """
-setSeriesLineColor(c::Chart, i::Integer, color) =
-    _set_series_line(c, i, (ln, pfx) -> _ln_with_color(ln, color, pfx))
+function setSeriesLineColor(c::Chart, i::Integer, color)
+    return _set_series_line(c, i, (ln, pfx) -> _ln_with_color(ln, color, pfx))
+end
 
 """
     setSeriesLineWidth(c, i, points) -> Chart
@@ -463,8 +532,9 @@ written.
 One of the single-property line setters; [`setSeriesLine`](@ref) sets several at
 once in a single rebuild.
 """
-setSeriesLineWidth(c::Chart, i::Integer, points) =
-    _set_series_line(c, i, (ln, _) -> _ln_with_width(ln, points))
+function setSeriesLineWidth(c::Chart, i::Integer, points)
+    return _set_series_line(c, i, (ln, _) -> _ln_with_width(ln, points))
+end
 
 """
     setSeriesLineDash(c, i, dash) -> Chart
@@ -479,8 +549,9 @@ Excel's "Round Dot" is `:sysDot` and "Square Dot" is `:sysDash`; `:dot` and
 
 One of the single-property line setters; see [`setSeriesLine`](@ref).
 """
-setSeriesLineDash(c::Chart, i::Integer, dash) =
-    _set_series_line(c, i, (ln, pfx) -> _ln_with_dash(ln, dash, pfx))
+function setSeriesLineDash(c::Chart, i::Integer, dash)
+    return _set_series_line(c, i, (ln, pfx) -> _ln_with_dash(ln, dash, pfx))
+end
 
 """
     setSeriesLineCap(c, i, cap) -> Chart
@@ -491,8 +562,9 @@ removes the setting.
 
 One of the single-property line setters; see [`setSeriesLine`](@ref).
 """
-setSeriesLineCap(c::Chart, i::Integer, cap) =
-    _set_series_line(c, i, (ln, _) -> _ln_with_cap(ln, cap))
+function setSeriesLineCap(c::Chart, i::Integer, cap)
+    return _set_series_line(c, i, (ln, _) -> _ln_with_cap(ln, cap))
+end
 
 """
     setSeriesLineCompound(c, i, cmpd) -> Chart
@@ -504,8 +576,9 @@ removes the setting.
 
 One of the single-property line setters; see [`setSeriesLine`](@ref).
 """
-setSeriesLineCompound(c::Chart, i::Integer, cmpd) =
-    _set_series_line(c, i, (ln, _) -> _ln_with_compound(ln, cmpd))
+function setSeriesLineCompound(c::Chart, i::Integer, cmpd)
+    return _set_series_line(c, i, (ln, _) -> _ln_with_compound(ln, cmpd))
+end
 
 """
     setSeriesLineJoin(c, i, join) -> Chart
@@ -519,8 +592,9 @@ A miter join takes a limit as well, set separately with
 
 One of the single-property line setters; see [`setSeriesLine`](@ref).
 """
-setSeriesLineJoin(c::Chart, i::Integer, join) =
-    _set_series_line(c, i, (ln, pfx) -> _ln_with_join(ln, join, pfx))
+function setSeriesLineJoin(c::Chart, i::Integer, join)
+    return _set_series_line(c, i, (ln, pfx) -> _ln_with_join(ln, join, pfx))
+end
 
 """
     setSeriesLineMiterLimit(c, i, limit) -> Chart
@@ -534,8 +608,9 @@ have a miter join ([`setSeriesLineJoin`](@ref)); otherwise this throws.
 
 One of the single-property line setters; see [`setSeriesLine`](@ref).
 """
-setSeriesLineMiterLimit(c::Chart, i::Integer, limit) =
-    _set_series_line(c, i, (ln, _) -> _ln_with_miter_limit(ln, limit))
+function setSeriesLineMiterLimit(c::Chart, i::Integer, limit)
+    return _set_series_line(c, i, (ln, _) -> _ln_with_miter_limit(ln, limit))
+end
 
 """
     setSeriesLine(c, i; color, width, dash, cap, compound, join, miterLimit) -> Chart
@@ -571,20 +646,30 @@ call works, since the join is applied first.
 The symbol form acts on the whole outline: `:none` writes an `a:ln` whose fill is
 `<a:noFill/>`, and `:inherit` removes the `a:ln` so the chart style supplies it.
 """
-function setSeriesLine(c::Chart, i::Integer;
-                       color = nothing, width = nothing, dash = nothing,
-                       cap = nothing, compound = nothing,
-                       join = nothing, miterLimit = nothing)
+function setSeriesLine(
+    c::Chart,
+    i::Integer;
+    color=nothing,
+    width=nothing,
+    dash=nothing,
+    cap=nothing,
+    compound=nothing,
+    join=nothing,
+    miterLimit=nothing,
+)
     all(isnothing, (color, width, dash, cap, compound, join, miterLimit)) && return c
 
-    return _set_series_line(c, i, (ln, pfx) ->
-        _ln_with(ln, pfx; color, width, dash, cap, compound, join, miterLimit))
+    return _set_series_line(
+        c,
+        i,
+        (ln, pfx) -> _ln_with(ln, pfx; color, width, dash, cap, compound, join, miterLimit),
+    )
 end
 
 function setSeriesLine(c::Chart, i::Integer, what::Symbol)
     what === :inherit && return _set_series_shape(c, i, (sp, _) -> remove_child(sp, "ln"))
-    what === :none    && return setSeriesLineColor(c, i, :none)
-    throw(XLSXError("`$what` is not a line instruction; use `:none` or `:inherit`."))
+    what === :none && return setSeriesLineColor(c, i, :none)
+    return throw(XLSXError("`$what` is not a line instruction; use `:none` or `:inherit`."))
 end
 
 """
@@ -596,8 +681,10 @@ style decides. `:auto` is DrawingML's own "let Excel choose".
 """
 function _marker_with_symbol(mk::XML.Node, symbol, pfx::Dict{String,String})
     symbol === :inherit && return remove_child(mk, "symbol")
-    node = XML.Element(prefixed_tag(pfx[NS_C], "symbol");
-                       val = String(_check(symbol, MARKER_SYMBOLS, "marker symbol")))
+    node = XML.Element(
+        prefixed_tag(pfx[NS_C], "symbol");
+        val=String(_check(symbol, MARKER_SYMBOLS, "marker symbol")),
+    )
     return insert_child(mk, (NS_C, "marker"), node)
 end
 
@@ -611,10 +698,14 @@ function _marker_with_size(mk::XML.Node, size, pfx::Dict{String,String})
     size === :inherit && return remove_child(mk, "size")
     # Checked before rounding, so that NaN or a huge size gets this error, not an InexactError.
     n = 1.5 <= size < 72.5 ? round(Int64, size) : 0
-    2 <= n <= 72 || throw(XLSXError(
-        "A marker size of $size is outside the range DrawingML allows (2 to 72)."))
-    return insert_child(mk, (NS_C, "marker"),
-                        XML.Element(prefixed_tag(pfx[NS_C], "size"); val = string(n)))
+    2 <= n <= 72 || throw(
+        XLSXError(
+            "A marker size of $size is outside the range DrawingML allows (2 to 72)."
+        ),
+    )
+    return insert_child(
+        mk, (NS_C, "marker"), XML.Element(prefixed_tag(pfx[NS_C], "size"); val=string(n))
+    )
 end
 
 """
@@ -629,24 +720,41 @@ order among the series' other `c:dPt` elements.
 """
 function _set_marker(c::Chart, i::Integer, point::Union{Nothing,Integer}, f)
     root = chart_root(c)
-    pfx  = chart_ns_prefixes(root)
+    pfx = chart_ns_prefixes(root)
     steps, ser_key = _series_path(c, root, i)
-    isnothing(point) && !("marker" in CHILD_ORDER[ser_key]) && throw(XLSXError(
-        "Series $i of chart `$(c.name)` can't have markers: only line, scatter and radar series do."))
-    marker_in(parent, key, g = f) = rebuild_path(parent, [(NS_C, "marker") => "marker"],
-                                                 mk -> g(mk, pfx); prefixes = pfx, parent_key = key)
+    isnothing(point) &&
+        !("marker" in CHILD_ORDER[ser_key]) &&
+        throw(
+            XLSXError(
+                "Series $i of chart `$(c.name)` can't have markers: only line, scatter and radar series do.",
+            ),
+        )
+    marker_in(parent, key, g=f) = rebuild_path(
+        parent,
+        [(NS_C, "marker") => "marker"],
+        mk -> g(mk, pfx);
+        prefixes=pfx,
+        parent_key=key,
+    )
     # A point given a marker of its own for the first time starts from the series'
     # marker size, as Excel writes it; otherwise Excel draws it at its default size,
     # however large the series' markers are. A size given in `f` still wins.
     function point_marker(ser, dp)
         sz = _marker_size_val(ser)
-        (isnothing(sz) || !isnothing(first_element_with_tag(dp, "marker"))) && return marker_in(dp, (NS_C, "dPt"))
+        (isnothing(sz) || !isnothing(first_element_with_tag(dp, "marker"))) &&
+            return marker_in(dp, (NS_C, "dPt"))
         return marker_in(dp, (NS_C, "dPt"), (mk, p) -> f(_marker_with_size(mk, sz, p), p))
     end
-    new = rebuild_path(root, steps,
-              ser -> isnothing(point) ? marker_in(ser, ser_key) :
-                     _with_dpt(ser, ser_key, point, pfx, dp -> point_marker(ser, dp));
-              prefixes = pfx)
+    new = rebuild_path(
+        root,
+        steps,
+        ser -> if isnothing(point)
+            marker_in(ser, ser_key)
+        else
+            _with_dpt(ser, ser_key, point, pfx, dp -> point_marker(ser, dp))
+        end;
+        prefixes=pfx,
+    )
     set_chart_root!(c, new)
     return c
 end
@@ -667,8 +775,11 @@ a Symbol or String.
 `:none` draws no marker and `:auto` lets Excel choose; both are settings.
 `:inherit` removes the element so the chart style decides.
 """
-setMarkerSymbol(c::Chart, i::Integer, symbol; point::Union{Nothing,Integer} = nothing) =
-    _set_marker(c, i, point, (mk, pfx) -> _marker_with_symbol(mk, symbol, pfx))
+function setMarkerSymbol(
+    c::Chart, i::Integer, symbol; point::Union{Nothing,Integer}=nothing
+)
+    return _set_marker(c, i, point, (mk, pfx) -> _marker_with_symbol(mk, symbol, pfx))
+end
 
 """
     setMarkerSize(c, i, size; point = nothing) -> Chart
@@ -682,15 +793,21 @@ than written.
 One of the single-property marker setters; [`setMarker`](@ref) sets several at
 once in a single rebuild.
 """
-setMarkerSize(c::Chart, i::Integer, size; point::Union{Nothing,Integer} = nothing) =
-    _set_marker(c, i, point, (mk, pfx) -> _marker_with_size(mk, size, pfx))
+function setMarkerSize(c::Chart, i::Integer, size; point::Union{Nothing,Integer}=nothing)
+    return _set_marker(c, i, point, (mk, pfx) -> _marker_with_size(mk, size, pfx))
+end
 
-_marker_with_fill(mk, color, pfx) =
-    insert_child(mk, (NS_C, "marker"),
-                 _sp_with_fill(_marker_sp(mk, pfx), (NS_A, "spPr"), color, pfx))
+function _marker_with_fill(mk, color, pfx)
+    return insert_child(
+        mk, (NS_C, "marker"), _sp_with_fill(_marker_sp(mk, pfx), (NS_A, "spPr"), color, pfx)
+    )
+end
 
-_marker_sp(mk, pfx) = something(first_element_with_tag(mk, "spPr"),
-                                XML.Element(prefixed_tag(pfx[NS_C], "spPr")))
+function _marker_sp(mk, pfx)
+    return something(
+        first_element_with_tag(mk, "spPr"), XML.Element(prefixed_tag(pfx[NS_C], "spPr"))
+    )
+end
 
 """
     setMarkerFill(c, i, color; point = nothing) -> Chart
@@ -700,17 +817,20 @@ given, counting from 1. $(_DOC_COLOR_ARG)
  
 One of the single-property marker setters; see [`setMarker`](@ref).
 """
-setMarkerFill(c::Chart, i::Integer, color; point::Union{Nothing,Integer} = nothing) =
-    _set_marker(c, i, point, (mk, pfx) -> _marker_with_fill(mk, color, pfx))
+function setMarkerFill(c::Chart, i::Integer, color; point::Union{Nothing,Integer}=nothing)
+    return _set_marker(c, i, point, (mk, pfx) -> _marker_with_fill(mk, color, pfx))
+end
 
 """
     _marker_with_line(mk, f, pfx) -> XML.Node
 
 Apply `f` to the `a:ln` of a `c:marker`'s `c:spPr`, creating both if absent.
 """
-_marker_with_line(mk::XML.Node, f, pfx::Dict{String,String}) =
-    insert_child(mk, (NS_C, "marker"),
-                 _sp_with_line(_marker_sp(mk, pfx), (NS_A, "spPr"), f, pfx))
+function _marker_with_line(mk::XML.Node, f, pfx::Dict{String,String})
+    return insert_child(
+        mk, (NS_C, "marker"), _sp_with_line(_marker_sp(mk, pfx), (NS_A, "spPr"), f, pfx)
+    )
+end
 
 """
     setMarkerLineColor(c, i, color; point = nothing) -> Chart
@@ -723,9 +843,16 @@ drawing nothing, which is not the same as removing it.
  
 One of the single-property marker setters; see [`setMarker`](@ref).
 """
-setMarkerLineColor(c::Chart, i::Integer, color; point::Union{Nothing,Integer} = nothing) =
-    _set_marker(c, i, point, (mk, pfx) ->
-        _marker_with_line(mk, ln -> _ln_with_color(ln, color, pfx), pfx))
+function setMarkerLineColor(
+    c::Chart, i::Integer, color; point::Union{Nothing,Integer}=nothing
+)
+    return _set_marker(
+        c,
+        i,
+        point,
+        (mk, pfx) -> _marker_with_line(mk, ln -> _ln_with_color(ln, color, pfx), pfx),
+    )
+end
 
 """
     setMarkerLineWidth(c, i, width; point = nothing) -> Chart
@@ -739,9 +866,16 @@ written.
  
 One of the single-property marker setters; see [`setMarker`](@ref).
 """
-setMarkerLineWidth(c::Chart, i::Integer, width; point::Union{Nothing,Integer} = nothing) =
-    _set_marker(c, i, point, (mk, pfx) ->
-        _marker_with_line(mk, ln -> _ln_with_width(ln, width), pfx))
+function setMarkerLineWidth(
+    c::Chart, i::Integer, width; point::Union{Nothing,Integer}=nothing
+)
+    return _set_marker(
+        c,
+        i,
+        point,
+        (mk, pfx) -> _marker_with_line(mk, ln -> _ln_with_width(ln, width), pfx),
+    )
+end
 
 """
     setMarker(c, i; point, symbol, size, fill, lineColor, lineWidth) -> Chart
@@ -765,43 +899,59 @@ Nothing is written if every property keyword is `nothing`.
  
     setMarker(c, 1; symbol = :circle, size = 7, fill = "FF0000", lineColor = :none)
 """
-function setMarker(c::Chart, i::Integer;
-                   point::Union{Nothing,Integer} = nothing,
-                   symbol = nothing, size = nothing, fill = nothing,
-                   lineColor = nothing, lineWidth = nothing)
+function setMarker(
+    c::Chart,
+    i::Integer;
+    point::Union{Nothing,Integer}=nothing,
+    symbol=nothing,
+    size=nothing,
+    fill=nothing,
+    lineColor=nothing,
+    lineWidth=nothing,
+)
     all(isnothing, (symbol, size, fill, lineColor, lineWidth)) && return c
-    return _set_marker(c, i, point, function (mk, pfx)
-        isnothing(symbol) || (mk = _marker_with_symbol(mk, symbol, pfx))
-        isnothing(size)   || (mk = _marker_with_size(mk, size, pfx))
-        isnothing(fill)   || (mk = _marker_with_fill(mk, fill, pfx))
-        if !isnothing(lineColor) || !isnothing(lineWidth)
-            mk = _marker_with_line(mk, function (ln)
-                isnothing(lineColor) || (ln = _ln_with_color(ln, lineColor, pfx))
-                isnothing(lineWidth) || (ln = _ln_with_width(ln, lineWidth))
-                return ln
-            end, pfx)
-        end
-        return mk
-    end)
+    return _set_marker(
+        c,
+        i,
+        point,
+        function (mk, pfx)
+            isnothing(symbol) || (mk = _marker_with_symbol(mk, symbol, pfx))
+            isnothing(size) || (mk = _marker_with_size(mk, size, pfx))
+            isnothing(fill) || (mk = _marker_with_fill(mk, fill, pfx))
+            if !isnothing(lineColor) || !isnothing(lineWidth)
+                mk = _marker_with_line(
+                    mk,
+                    function (ln)
+                        isnothing(lineColor) || (ln = _ln_with_color(ln, lineColor, pfx))
+                        isnothing(lineWidth) || (ln = _ln_with_width(ln, lineWidth))
+                        return ln
+                    end,
+                    pfx,
+                )
+            end
+            return mk
+        end,
+    )
 end
 
 # ── Group setters ─────────────────────────────────────────────────────────────
 
 function _group_path(c::Chart, root::XML.Node, g::ChartGroup)
-    el  = _group_node(c, root, g)      # the one group it names, or an error
+    el = _group_node(c, root, g)      # the one group it names, or an error
     tag = String(g.kind)
     key = (NS_C, tag)
-    steps = [(NS_C, "chart")    => "chart",
-             (NS_C, "plotArea") => "plotArea",
-             key                => (tag, n -> n === el)]
+    steps = [
+        (NS_C, "chart") => "chart",
+        (NS_C, "plotArea") => "plotArea",
+        key => (tag, n -> n === el),
+    ]
     return steps, key, el
 end
 
 _set_group(c::Chart, g::ChartGroup, f) = _edit_chart!(c) do root, pfx
     steps, key, _ = _group_path(c, root, g)
-    steps, el -> f(el, key, pfx)
+    return steps, el -> f(el, key, pfx)
 end
-
 
 """
     getGroupGapWidth(c::Chart, g::ChartGroup) -> Union{Nothing,Int}
@@ -825,10 +975,14 @@ from [`getChartGroups`](@ref); bar and bar-of-pie groups only.
 """
 function setGroupGapWidth(c::Chart, g::ChartGroup, pct)
     v = _check_pct(pct, 0, 500, "A gap width")
-    return _set_group(c, g, (el, key, pfx) -> begin
-        _require_kind(el, (:barChart, :bar3DChart, :ofPieChart), "a gap width")
-        _with_val(el, key, pfx, "gapWidth", v)
-    end)
+    return _set_group(
+        c,
+        g,
+        (el, key, pfx) -> begin
+            _require_kind(el, (:barChart, :bar3DChart, :ofPieChart), "a gap width")
+            _with_val(el, key, pfx, "gapWidth", v)
+        end,
+    )
 end
 
 """
@@ -854,9 +1008,11 @@ series to sit on the one before it.
 """
 function setGroupOverlap(c::Chart, g::ChartGroup, pct)
     v = _check_pct(pct, -100, 100, "An overlap")
-    return _set_group(c, g, (el, key, pfx) -> begin
-        _require_kind(el, (:barChart,), "an overlap")
-        _with_val(el, key, pfx, "overlap", v)
-    end)
+    return _set_group(
+        c, g, (el, key, pfx) -> begin
+            _require_kind(el, (:barChart,), "an overlap")
+            _with_val(el, key, pfx, "overlap", v)
+        end
+    )
 end
 

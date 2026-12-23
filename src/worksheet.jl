@@ -38,7 +38,7 @@ const WORKSHEET_ORDER = String[
     "controls",
     "webPublishItems",
     "tableParts",
-    "extLst"
+    "extLst",
 ]
 
 Base.size(ws::Worksheet) = size(get_dimension(ws))
@@ -66,14 +66,18 @@ end
 
 function Worksheet(xf::XLSXFile, sheet_element::XML.Node)
     wb = get_workbook(xf)
-    localname(sheet_element) != "sheet" &&
-        throw(XLSXError("Malformed workbook: an entry in `<sheets>` is `$(localname(sheet_element))`, not `sheet`."))
+    localname(sheet_element) != "sheet" && throw(
+        XLSXError(
+            "Malformed workbook: an entry in `<sheets>` is `$(localname(sheet_element))`, not `sheet`.",
+        ),
+    )
     a = XML.attributes(sheet_element)
     sheetId = parse(Int, a["sheetId"])
     name = a["name"]
     relationship_id = get_prefixed_attr(a, "id")   # `r:id`, under any prefix (#507)
-    isnothing(relationship_id) &&
-        throw(XLSXError("Malformed workbook: sheet `$name` has no relationship id (`r:id`)."))
+    isnothing(relationship_id) && throw(
+        XLSXError("Malformed workbook: sheet `$name` has no relationship id (`r:id`).")
+    )
     state = get(a, "state", "visible")
     visibility = state in ("hidden", "veryHidden") ? Symbol(state) : :visible
 
@@ -98,7 +102,9 @@ function Base.axes(ws::Worksheet, d)
 end
 
 # 18.3.1.35 - dimension (Worksheet Dimensions). This is optional, and not required.
-function read_worksheet_dimension(xf::XLSXFile, relationship_id, name)::Union{Nothing,CellRange}
+function read_worksheet_dimension(
+    xf::XLSXFile, relationship_id, name
+)::Union{Nothing,CellRange}
     wb = get_workbook(xf)
     local result::Union{Nothing,CellRange} = nothing
     target_file = get_relationship_target_by_id("xl", wb, relationship_id)
@@ -181,9 +187,14 @@ end
 # only the elements wanted are parsed. The trees are the sheet's own only when
 # the sheet is already parsed (open for writing): edit them only then.
 function _sheet_top_elements(xf::XLSXFile, sheet_path::String, names)::Vector{XML.Node}
-    doc = haskey(xf.data, sheet_path) ? xf.data[sheet_path] : open_internal_file_stream(xf, sheet_path)
-    doc isa XML.Node &&
-        return XML.Node[n for n in XML.eachelement(xml_root_element(doc)) if localname(n) in names]
+    doc = if haskey(xf.data, sheet_path)
+        xf.data[sheet_path]
+    else
+        open_internal_file_stream(xf, sheet_path)
+    end
+    doc isa XML.Node && return XML.Node[
+        n for n in XML.eachelement(xml_root_element(doc)) if localname(n) in names
+    ]
 
     out = XML.Node[]
     lz = doc isa XML.LazyNode ? doc : parse(doc, XML.LazyNode)
@@ -192,8 +203,10 @@ function _sheet_top_elements(xf::XLSXFile, sheet_path::String, names)::Vector{XM
     while XML.next!(c) !== nothing
         XML.depth(c) <= 1 && break
         XML.nodetype(c) == XML.Element || continue
-        localname(c) in names &&
-            push!(out, xml_root_element(parse(String(XML.sourcetext(XML.LazyNode(c))), XML.Node)))
+        localname(c) in names && push!(
+            out,
+            xml_root_element(parse(String(XML.sourcetext(XML.LazyNode(c))), XML.Node)),
+        )
         XML.skip_element!(c)
     end
     return out
@@ -209,11 +222,11 @@ function get_dimension end
 # Returns the recorded dimension, or derives it from worksheet rows if absent.
 # Display can pass allow_load=false to keep an unread sheet lazy. Empty sheets
 # use an A1:A1 fallback without persisting it as their dimension.
-function get_dimension(ws::Worksheet; allow_load::Bool = true)::Union{Nothing,CellRange}
+function get_dimension(ws::Worksheet; allow_load::Bool=true)::Union{Nothing,CellRange}
     !isnothing(ws.dimension) && return ws.dimension
     fallback = CellRange(CellRef(1, 1), CellRef(1, 1))
     if (!allow_load && (isnothing(ws.cache) || !ws.cache.is_full)) ||
-       is_chartsheet(get_workbook(ws), ws.name)
+        is_chartsheet(get_workbook(ws), ws.name)
         return fallback
     end
 
@@ -242,12 +255,14 @@ function _set_dimension_from_cache!(ws::Worksheet)
         end
     end
     col_max == 0 && return nothing
-    set_dimension!(ws, CellRange(CellRef(row_min, col_min), CellRef(row_max, col_max)))
+    return set_dimension!(
+        ws, CellRange(CellRef(row_min, col_min), CellRef(row_max, col_max))
+    )
 end
 
 function set_dimension!(ws::Worksheet, rng::CellRange)
     ws.dimension = rng
-    nothing
+    return nothing
 end
 
 function get_worksheet_table_rids(xf::XLSXFile, ws::Worksheet)::Vector{String}
@@ -269,10 +284,14 @@ function get_worksheet_table_rids(xf::XLSXFile, ws::Worksheet)::Vector{String}
         XML.next!(c)  # land on <worksheet> root, depth 1
         while XML.next!(c) !== nothing
             XML.depth(c) <= 1 && break
-            if XML.depth(c) == 2 && XML.nodetype(c) == XML.Element && localname(c) == "tableParts"
+            if XML.depth(c) == 2 &&
+                XML.nodetype(c) == XML.Element &&
+                localname(c) == "tableParts"
                 while XML.next!(c) !== nothing
                     XML.depth(c) <= 2 && break
-                    if XML.depth(c) == 3 && XML.nodetype(c) == XML.Element && localname(c) == "tablePart"
+                    if XML.depth(c) == 3 &&
+                        XML.nodetype(c) == XML.Element &&
+                        localname(c) == "tablePart"
                         rid = get_prefixed_attr(XML.attributes(c), "id")
                         isnothing(rid) || push!(r_ids, rid)
                     end
@@ -327,15 +346,15 @@ end
 # whole columns or rows, or a non-contiguous range. `nothing` for anything else. The
 # defined names are looked up first, by the callers.
 function _parse_sheet_ref(ws::Worksheet, ref::AbstractString)
-    is_valid_cellname(ref)            && return CellRef(ref)
-    is_valid_sheet_cellname(ref)      && return SheetCellRef(ref)
-    is_valid_cellrange(ref)           && return CellRange(ref)
-    is_valid_column_range(ref)        && return ColumnRange(ref)
-    is_valid_row_range(ref)           && return RowRange(ref)
+    is_valid_cellname(ref) && return CellRef(ref)
+    is_valid_sheet_cellname(ref) && return SheetCellRef(ref)
+    is_valid_cellrange(ref) && return CellRange(ref)
+    is_valid_column_range(ref) && return ColumnRange(ref)
+    is_valid_row_range(ref) && return RowRange(ref)
     is_valid_non_contiguous_range(ref) && return NonContiguousRange(ws, ref)
-    is_valid_sheet_cellrange(ref)     && return SheetCellRange(ref)
-    is_valid_sheet_column_range(ref)  && return SheetColumnRange(ref)
-    is_valid_sheet_row_range(ref)     && return SheetRowRange(ref)
+    is_valid_sheet_cellrange(ref) && return SheetCellRange(ref)
+    is_valid_sheet_column_range(ref) && return SheetColumnRange(ref)
+    is_valid_sheet_row_range(ref) && return SheetRowRange(ref)
     return nothing
 end
 
@@ -395,14 +414,40 @@ function getdata(ws::Worksheet, ref::AbstractString)
 end
 getdata(ws::Worksheet, single::CellRef) = getdata(ws, getcell(ws, single))
 getdata(ws::Worksheet, row::Integer, col::Integer) = getdata(ws, CellRef(row, col))
-getdata(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, col::Union{Vector{Int},StepRange{<:Integer}}) = _getdata_each(ws, row, col)
-getdata(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, col::Union{Integer,UnitRange{<:Integer}}) = _getdata_each(ws, row, col)
-getdata(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, col::Union{Vector{Int},StepRange{<:Integer}}) = _getdata_each(ws, row, col)
-getdata(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, col::Union{Integer,UnitRange{<:Integer}}) = getdata(ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))))
+function getdata(
+    ws::Worksheet,
+    row::Union{Integer,UnitRange{<:Integer}},
+    col::Union{Vector{Int},StepRange{<:Integer}},
+)
+    return _getdata_each(ws, row, col)
+end
+function getdata(
+    ws::Worksheet,
+    row::Union{Vector{Int},StepRange{<:Integer}},
+    col::Union{Integer,UnitRange{<:Integer}},
+)
+    return _getdata_each(ws, row, col)
+end
+function getdata(
+    ws::Worksheet,
+    row::Union{Vector{Int},StepRange{<:Integer}},
+    col::Union{Vector{Int},StepRange{<:Integer}},
+)
+    return _getdata_each(ws, row, col)
+end
+function getdata(
+    ws::Worksheet,
+    row::Union{Integer,UnitRange{<:Integer}},
+    col::Union{Integer,UnitRange{<:Integer}},
+)
+    return getdata(
+        ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col)))
+    )
+end
 function getdata(ws::Worksheet)
     found = _read_unknown_dimension(ws, nothing, nothing)
     isnothing(found) || return _data_from_cells(ws, found...)
-    getdata(ws, get_dimension(ws))
+    return getdata(ws, get_dimension(ws))
 end
 getdata(ws::Worksheet, ::Colon, ::Colon) = getdata(ws)
 getdata(ws::Worksheet, ::Colon) = getdata(ws)
@@ -410,13 +455,25 @@ function getdata(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colo
     found = _read_unknown_dimension(ws, first(row):last(row), nothing)
     isnothing(found) || return _data_from_cells(ws, found...)
     dim = get_dimension(ws)
-    getdata(ws, CellRange(CellRef(first(row), dim.start.column_number), CellRef(last(row), dim.stop.column_number)))
+    return getdata(
+        ws,
+        CellRange(
+            CellRef(first(row), dim.start.column_number),
+            CellRef(last(row), dim.stop.column_number),
+        ),
+    )
 end
 function getdata(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}})
     found = _read_unknown_dimension(ws, nothing, first(col):last(col))
     isnothing(found) || return _data_from_cells(ws, found...)
     dim = get_dimension(ws)
-    getdata(ws, CellRange(CellRef(dim.start.row_number, first(col)), CellRef(dim.stop.row_number, last(col))))
+    return getdata(
+        ws,
+        CellRange(
+            CellRef(dim.start.row_number, first(col)),
+            CellRef(dim.stop.row_number, last(col)),
+        ),
+    )
 end
 
 # Data matrix for `rng` from the cells returned by `_read_unknown_dimension` or `_read_cells`.
@@ -434,9 +491,13 @@ end
 # The cells at `rows` × `cols` of an uncached worksheet, read in one pass over the
 # file and keyed by `(row, column)`; `nothing` when the cache is enabled, so callers
 # look cells up one at a time as before.
-function _uncached_cells(ws::Worksheet, rows, cols)::Union{Nothing,Dict{Tuple{Int,Int},Cell}}
+function _uncached_cells(
+    ws::Worksheet, rows, cols
+)::Union{Nothing,Dict{Tuple{Int,Int},Cell}}
     is_cache_enabled(ws) && return nothing
-    cells, _ = _read_cells(ws, _sorted_selection(rows), _sorted_selection(cols); track_bounds = false)
+    cells, _ = _read_cells(
+        ws, _sorted_selection(rows), _sorted_selection(cols); track_bounds=false
+    )
     found = Dict{Tuple{Int,Int},Cell}()
     for cell in cells   # a duplicated row: the first one, as `getcell` reads it
         get!(found, (row_number(cell), column_number(cell)), cell)
@@ -449,8 +510,9 @@ _sorted_selection(sel::Integer) = sel:sel
 _sorted_selection(sel::AbstractUnitRange{<:Integer}) = sel
 _sorted_selection(sel::AbstractVector{<:Integer}) = sort(unique(sel))
 
-@inline _cell_at(found::Dict{Tuple{Int,Int},Cell}, row::Integer, col::Integer)::AbstractCell =
-    get(() -> EmptyCell(CellRef(row, col)), found, (row, col))
+@inline _cell_at(
+    found::Dict{Tuple{Int,Int},Cell}, row::Integer, col::Integer
+)::AbstractCell = get(() -> EmptyCell(CellRef(row, col)), found, (row, col))
 
 # `getdata` / `getcell` element by element over non-contiguous rows or columns. Uncached,
 # the cells come from a single pass instead of one pass over the file per element.
@@ -493,15 +555,15 @@ function getdata(ws::Worksheet, rng::CellRange)::Array{Any,2}
     result = Array{Any,2}(undef, size(rng))
     fill!(result, missing)
 
-    top    = row_number(rng.start)
+    top = row_number(rng.start)
     bottom = row_number(rng.stop)
-    left   = column_number(rng.start)
-    right  = column_number(rng.stop)
-    width  = right - left + 1
+    left = column_number(rng.start)
+    right = column_number(rng.stop)
+    width = right - left + 1
 
     if !isnothing(ws.cache) && is_cache_enabled(ws) && ws.cache.is_full
         cells = ws.cache.cells
-        rows  = ensure_sorted!(ws.cache).rows_in_cache   # sorted Vector{Int} of populated row numbers
+        rows = ensure_sorted!(ws.cache).rows_in_cache   # sorted Vector{Int} of populated row numbers
 
         # Binary-search the populated-row range instead of hash-probing every
         # integer in top:bottom — cheap for dense sheets (same row count, just
@@ -541,7 +603,9 @@ function getdata(ws::Worksheet, rng::CellRange)::Array{Any,2}
 
     # Uncached: decode only the cells in the range, stopping after its last row.
     if !is_cache_enabled(ws)
-        return _data_from_cells(ws, rng, first(_read_cells(ws, top:bottom, left:right; track_bounds = false)))
+        return _data_from_cells(
+            ws, rng, first(_read_cells(ws, top:bottom, left:right; track_bounds=false))
+        )
     end
 
     # Cache enabled but not yet full: iterate the rows, which fills it.
@@ -572,7 +636,7 @@ function getdata(ws::Worksheet, rng::RowRange)::Array{Any,2}
     found = _read_unknown_dimension(ws, rng.start:rng.stop, nothing)
     isnothing(found) || return _data_from_cells(ws, found...)
     dim = get_dimension(ws)
-    start = CellRef(rng.start, dim.start.column_number,)
+    start = CellRef(rng.start, dim.start.column_number)
     stop = CellRef(rng.stop, dim.stop.column_number)
     return getdata(ws, CellRange(start, stop))
 end
@@ -614,26 +678,48 @@ function getdata(t::Table)
     return _table_data_matrix(_resolve(t))
 end
 # Needed for definedName references
-getdata(ws::Worksheet, s::SheetCellRef) = do_sheet_names_match(ws, s) && getdata(ws, s.cellref)
-getdata(ws::Worksheet, s::SheetCellRange) = do_sheet_names_match(ws, s) && getdata(ws, s.rng)
-getdata(ws::Worksheet, s::SheetColumnRange) = do_sheet_names_match(ws, s) && getdata(ws, s.colrng)
-getdata(ws::Worksheet, s::SheetRowRange) = do_sheet_names_match(ws, s) && getdata(ws, s.rowrng)
-
+function getdata(ws::Worksheet, s::SheetCellRef)
+    return do_sheet_names_match(ws, s) && getdata(ws, s.cellref)
+end
+function getdata(ws::Worksheet, s::SheetCellRange)
+    return do_sheet_names_match(ws, s) && getdata(ws, s.rng)
+end
+function getdata(ws::Worksheet, s::SheetColumnRange)
+    return do_sheet_names_match(ws, s) && getdata(ws, s.colrng)
+end
+function getdata(ws::Worksheet, s::SheetRowRange)
+    return do_sheet_names_match(ws, s) && getdata(ws, s.rowrng)
+end
 
 Base.getindex(ws::Worksheet, r) = getdata(ws, r)
 Base.getindex(ws::Worksheet, r, c) = getdata(ws, r, c)
 Base.getindex(ws::Worksheet, ::Colon) = getdata(ws)
 
 function Base.show(io::IO, ws::Worksheet)
-    hidden_string = ws.visibility === :visible ? "" : ws.visibility === :hidden ? "(hidden)" : "(very hidden)"
+    hidden_string = if ws.visibility === :visible
+        ""
+    elseif ws.visibility === :hidden
+        "(hidden)"
+    else
+        "(very hidden)"
+    end
     if is_chartsheet(get_workbook(ws), ws.name)
         @printf(io, "Chartsheet: [\"%s\"] %s", ws.name, hidden_string)
-        return
+        return nothing
     end
-    rg = get_dimension(ws; allow_load = false)
+    rg = get_dimension(ws; allow_load=false)
     if rg !== nothing
         nrow, ncol = size(rg)
-        @printf(io, "%d×%d %s: [\"%s\"](%s) %s", nrow, ncol, typeof(ws), ws.name, rg, hidden_string)
+        @printf(
+            io,
+            "%d×%d %s: [\"%s\"](%s) %s",
+            nrow,
+            ncol,
+            typeof(ws),
+            ws.name,
+            rg,
+            hidden_string
+        )
     else
         @printf(io, "%s: [\"%s\"] %s", typeof(ws), ws.name, hidden_string)
     end
@@ -698,45 +784,91 @@ function getcell(ws::Worksheet, single::CellRef)::AbstractCell
                 return getcell(sheetrow, column_number(single))
             end
         end
-    
+
     else
         r, c = row_number(single), column_number(single)
-        cells, _ = _read_cells(ws, r:r, c:c; track_bounds = false)
+        cells, _ = _read_cells(ws, r:r, c:c; track_bounds=false)
         isempty(cells) || return first(cells)
     end
-        return EmptyCell(single)
+    return EmptyCell(single)
 end
 
-getcell(ws::Worksheet, s::SheetCellRef) = do_sheet_names_match(ws, s) && getcell(ws, s.cellref)
-getcell(ws::Worksheet, s::SheetCellRange) = do_sheet_names_match(ws, s) && getcellrange(ws, s.rng)
-getcell(ws::Worksheet, s::SheetColumnRange) = do_sheet_names_match(ws, s) && getcellrange(ws, s.colrng)
-getcell(ws::Worksheet, s::SheetRowRange) = do_sheet_names_match(ws, s) && getcellrange(ws, s.rowrng)
+function getcell(ws::Worksheet, s::SheetCellRef)
+    return do_sheet_names_match(ws, s) && getcell(ws, s.cellref)
+end
+function getcell(ws::Worksheet, s::SheetCellRange)
+    return do_sheet_names_match(ws, s) && getcellrange(ws, s.rng)
+end
+function getcell(ws::Worksheet, s::SheetColumnRange)
+    return do_sheet_names_match(ws, s) && getcellrange(ws, s.colrng)
+end
+function getcell(ws::Worksheet, s::SheetRowRange)
+    return do_sheet_names_match(ws, s) && getcellrange(ws, s.rowrng)
+end
 getcell(ws::Worksheet, s::CellRange) = getcellrange(ws, s)
 getcell(ws::Worksheet, s::ColumnRange) = getcellrange(ws, s)
 getcell(ws::Worksheet, s::RowRange) = getcellrange(ws, s)
 getcell(ws::Worksheet, s::NonContiguousRange) = getcellrange(ws, s)
 
 getcell(ws::Worksheet, row::Integer, col::Integer) = getcell(ws, CellRef(row, col))
-getcell(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, col::Union{Vector{Int},StepRange{<:Integer}}) = getcellrange(ws, row, col)
-getcell(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, col::Union{Integer,UnitRange{<:Integer}}) = getcellrange(ws, row, col)
-getcell(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, col::Union{Vector{Int},StepRange{<:Integer}}) = getcellrange(ws, row, col)
-getcell(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, col::Union{Integer,UnitRange{<:Integer}}) = getcellrange(ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))))
+function getcell(
+    ws::Worksheet,
+    row::Union{Integer,UnitRange{<:Integer}},
+    col::Union{Vector{Int},StepRange{<:Integer}},
+)
+    return getcellrange(ws, row, col)
+end
+function getcell(
+    ws::Worksheet,
+    row::Union{Vector{Int},StepRange{<:Integer}},
+    col::Union{Integer,UnitRange{<:Integer}},
+)
+    return getcellrange(ws, row, col)
+end
+function getcell(
+    ws::Worksheet,
+    row::Union{Vector{Int},StepRange{<:Integer}},
+    col::Union{Vector{Int},StepRange{<:Integer}},
+)
+    return getcellrange(ws, row, col)
+end
+function getcell(
+    ws::Worksheet,
+    row::Union{Integer,UnitRange{<:Integer}},
+    col::Union{Integer,UnitRange{<:Integer}},
+)
+    return getcellrange(
+        ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col)))
+    )
+end
 function getcell(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon)
     found = _read_unknown_dimension(ws, first(row):last(row), nothing)
     isnothing(found) || return _cellrange_from_cells(found...)
     dim = get_dimension(ws)
-    getcellrange(ws, CellRange(CellRef(first(row), dim.start.column_number), CellRef(last(row), dim.stop.column_number)))
+    return getcellrange(
+        ws,
+        CellRange(
+            CellRef(first(row), dim.start.column_number),
+            CellRef(last(row), dim.stop.column_number),
+        ),
+    )
 end
 function getcell(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}})
     found = _read_unknown_dimension(ws, nothing, first(col):last(col))
     isnothing(found) || return _cellrange_from_cells(found...)
     dim = get_dimension(ws)
-    getcellrange(ws, CellRange(CellRef(dim.start.row_number, first(col)), CellRef(dim.stop.row_number, last(col))))
+    return getcellrange(
+        ws,
+        CellRange(
+            CellRef(dim.start.row_number, first(col)),
+            CellRef(dim.stop.row_number, last(col)),
+        ),
+    )
 end
 function getcell(ws::Worksheet, ::Colon)
     found = _read_unknown_dimension(ws, nothing, nothing)
     isnothing(found) || return _cellrange_from_cells(found...)
-    getcellrange(ws, get_dimension(ws))
+    return getcellrange(ws, get_dimension(ws))
 end
 
 function getcell(ws::Worksheet, ref::AbstractString)
@@ -813,7 +945,7 @@ function getcellrange(ws::Worksheet, rng::CellRange)::Array{AbstractCell,2}
         end
     else
         # no cache to fill - decode only the cells in the range
-        cells, _ = _read_cells(ws, top:bottom, left:right; track_bounds = false)
+        cells, _ = _read_cells(ws, top:bottom, left:right; track_bounds=false)
         for cell in cells
             cell.ref ∈ rng || continue
             (r, c) = relative_cell_position(cell, rng)
@@ -824,16 +956,52 @@ function getcellrange(ws::Worksheet, rng::CellRange)::Array{AbstractCell,2}
     return result
 end
 
-getcellrange(ws::Worksheet, s::SheetCellRange) = do_sheet_names_match(ws, s) && getcellrange(ws, s.rng)
-getcellrange(ws::Worksheet, s::SheetColumnRange) = do_sheet_names_match(ws, s) && getcellrange(ws, s.colrng)
-getcellrange(ws::Worksheet, s::SheetRowRange) = do_sheet_names_match(ws, s) && getcellrange(ws, s.rowrng)
+function getcellrange(ws::Worksheet, s::SheetCellRange)
+    return do_sheet_names_match(ws, s) && getcellrange(ws, s.rng)
+end
+function getcellrange(ws::Worksheet, s::SheetColumnRange)
+    return do_sheet_names_match(ws, s) && getcellrange(ws, s.colrng)
+end
+function getcellrange(ws::Worksheet, s::SheetRowRange)
+    return do_sheet_names_match(ws, s) && getcellrange(ws, s.rowrng)
+end
 
-getcellrange(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, col::Union{Vector{Int},StepRange{<:Integer}}) = _getcell_each(ws, row, col)
-getcellrange(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, col::Union{Integer,UnitRange{<:Integer}}) = _getcell_each(ws, row, col)
-getcellrange(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, col::Union{Vector{Int},StepRange{<:Integer}}) = _getcell_each(ws, row, col)
-getcellrange(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, col::Union{Integer,UnitRange{<:Integer}}) = getcell(ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))))
-getcellrange(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon) = getcell(ws, row, :)
-getcellrange(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}) = getcell(ws, :, col)
+function getcellrange(
+    ws::Worksheet,
+    row::Union{Integer,UnitRange{<:Integer}},
+    col::Union{Vector{Int},StepRange{<:Integer}},
+)
+    return _getcell_each(ws, row, col)
+end
+function getcellrange(
+    ws::Worksheet,
+    row::Union{Vector{Int},StepRange{<:Integer}},
+    col::Union{Integer,UnitRange{<:Integer}},
+)
+    return _getcell_each(ws, row, col)
+end
+function getcellrange(
+    ws::Worksheet,
+    row::Union{Vector{Int},StepRange{<:Integer}},
+    col::Union{Vector{Int},StepRange{<:Integer}},
+)
+    return _getcell_each(ws, row, col)
+end
+function getcellrange(
+    ws::Worksheet,
+    row::Union{Integer,UnitRange{<:Integer}},
+    col::Union{Integer,UnitRange{<:Integer}},
+)
+    return getcell(
+        ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col)))
+    )
+end
+function getcellrange(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon)
+    return getcell(ws, row, :)
+end
+function getcellrange(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}})
+    return getcell(ws, :, col)
+end
 getcellrange(ws::Worksheet, ::Colon) = getcell(ws, :)
 
 function getcellrange(ws::Worksheet, rng::ColumnRange)::Array{AbstractCell,2}
@@ -848,7 +1016,7 @@ function getcellrange(ws::Worksheet, rng::RowRange)::Array{AbstractCell,2}
     found = _read_unknown_dimension(ws, rng.start:rng.stop, nothing)
     isnothing(found) || return _cellrange_from_cells(found...)
     dim = get_dimension(ws)
-    start = CellRef(rng.start, dim.start.column_number,)
+    start = CellRef(rng.start, dim.start.column_number)
     stop = CellRef(rng.stop, dim.stop.column_number)
     return getcellrange(ws, CellRange(start, stop))
 end
@@ -906,8 +1074,8 @@ function partition(ws::Worksheet, rng::CellRange, key::Function; compress::Bool=
     r0, c0 = rng.start.row_number, rng.start.column_number
 
     seen = []                       # insertion order
-    cells  = Vector{CellRef}[]
-    index  = Dict{Any,Int}()
+    cells = Vector{CellRef}[]
+    index = Dict{Any,Int}()
 
     for i in axes(data, 1), j in axes(data, 2)
         k = key(data[i, j])
@@ -921,15 +1089,18 @@ function partition(ws::Worksheet, rng::CellRange, key::Function; compress::Bool=
         push!(cells[idx], CellRef(r0 + i - 1, c0 + j - 1))
     end
 
-    ranges = [NonContiguousRange(ws.name,
-                compress ? _compress(cs) : NCArea[c for c in cs]) for cs in cells]
+    ranges = [
+        NonContiguousRange(ws.name, compress ? _compress(cs) : NCArea[c for c in cs]) for
+        cs in cells
+    ]
 
     return Pair.(identity.(seen), ranges)    # identity.() narrows Vector{Any}
 end
 
 # Forwards to either the `key::Function` or `breaks::AbstractVector` method.
-partition(ws::Worksheet, rng::AbstractString, by; kwargs...) =
-    partition(ws, CellRange(rng), by; kwargs...)
+function partition(ws::Worksheet, rng::AbstractString, by; kwargs...)
+    return partition(ws, CellRange(rng), by; kwargs...)
+end
 
 """
     partition(sheet, rng, breaks::AbstractVector{<:Real}; [labels], [gte], [compress]) -> Vector{Pair}
@@ -974,20 +1145,30 @@ break at its default:
 julia> XLSX.partition(sheet, "B2:B101", [10, 50]; gte=[false, true])
 ```
 """
-function partition(ws::Worksheet, rng::CellRange, breaks::AbstractVector{<:Real};
-                   labels=nothing, gte::Union{Bool,AbstractVector{Bool}}=true,
-                   compress::Bool=true)
+function partition(
+    ws::Worksheet,
+    rng::CellRange,
+    breaks::AbstractVector{<:Real};
+    labels=nothing,
+    gte::Union{Bool,AbstractVector{Bool}}=true,
+    compress::Bool=true,
+)
     issorted(breaks) || throw(XLSXError("`breaks` must be sorted ascending."))
 
-    labs = isnothing(labels) ? collect(1:length(breaks)+1) : collect(labels)
-    length(labs) == length(breaks) + 1 ||
-        throw(XLSXError("Need $(length(breaks)+1) labels for $(length(breaks)) breaks, got $(length(labs))."))
-    allunique(labs) ||
-        throw(XLSXError("`labels` must be unique."))
+    labs = isnothing(labels) ? collect(1:(length(breaks) + 1)) : collect(labels)
+    length(labs) == length(breaks) + 1 || throw(
+        XLSXError(
+            "Need $(length(breaks)+1) labels for $(length(breaks)) breaks, got $(length(labs)).",
+        ),
+    )
+    allunique(labs) || throw(XLSXError("`labels` must be unique."))
 
     g = gte isa Bool ? fill(gte, length(breaks)) : collect(gte)
-    length(g) == length(breaks) ||
-        throw(XLSXError("`gte` must be a Bool or have one entry per break ($(length(breaks))), got $(length(g))."))
+    length(g) == length(breaks) || throw(
+        XLSXError(
+            "`gte` must be a Bool or have one entry per break ($(length(breaks))), got $(length(g)).",
+        ),
+    )
 
     function k(v)
         (v isa Real && !(v isa Bool) && isfinite(v)) || return nothing   # as documented: finite numbers only

@@ -33,12 +33,17 @@ function getMergedCells(ws::Worksheet)::Union{Vector{CellRange},Nothing}
 
     c = xml_elements(block)
     if !_count_matches(block, length(c))
-        throw(XLSXError("Unexpected number of mergeCells found: $(length(c)). Expected $(block["count"])."))
+        throw(
+            XLSXError(
+                "Unexpected number of mergeCells found: $(length(c)). Expected $(block["count"]).",
+            ),
+        )
     end
 
     mergedCells = Vector{CellRange}()
     for cell in c
-        !haskey(cell, "ref") && throw(XLSXError("No `ref` attribute found in `mergeCell` element."))
+        !haskey(cell, "ref") &&
+            throw(XLSXError("No `ref` attribute found in `mergeCell` element."))
         push!(mergedCells, CellRange(cell["ref"]))
     end
 
@@ -77,10 +82,18 @@ julia> XLSX.isMergedCell(sh, XLSX.CellRef("A1"), mc)
 ```
 """
 function isMergedCell end
-isMergedCell(xl::XLSXFile, sheetcell::AbstractString; kw...)::Bool = process_get_sheetcell(isMergedCell, xl, sheetcell; kw...)
-isMergedCell(ws::Worksheet, cr::AbstractString; kw...)::Bool = process_get_cellname(isMergedCell, ws, cr; kw...)
-isMergedCell(ws::Worksheet, row::Integer, col::Integer; kw...) = isMergedCell(ws, CellRef(row, col); kw...)
-function isMergedCell(ws::Worksheet, cellref::CellRef; mergedCells::Union{Vector{CellRange},Nothing,Missing}=missing)::Bool
+isMergedCell(xl::XLSXFile, sheetcell::AbstractString; kw...)::Bool =
+    process_get_sheetcell(isMergedCell, xl, sheetcell; kw...)
+isMergedCell(ws::Worksheet, cr::AbstractString; kw...)::Bool =
+    process_get_cellname(isMergedCell, ws, cr; kw...)
+function isMergedCell(ws::Worksheet, row::Integer, col::Integer; kw...)
+    return isMergedCell(ws, CellRef(row, col); kw...)
+end
+function isMergedCell(
+    ws::Worksheet,
+    cellref::CellRef;
+    mergedCells::Union{Vector{CellRange},Nothing,Missing}=missing,
+)::Bool
     if ismissing(mergedCells) # Get mergedCells if missing
         mergedCells = getMergedCells(ws)
     end
@@ -134,10 +147,20 @@ julia> XLSX.getMergedBaseCell(sh, 2, 2)
 ```
 """
 function getMergedBaseCell end
-getMergedBaseCell(xl::XLSXFile, sheetcell::AbstractString; kw...) = process_get_sheetcell(getMergedBaseCell, xl, sheetcell; kw...)
-getMergedBaseCell(ws::Worksheet, cr::AbstractString; kw...) = process_get_cellname(getMergedBaseCell, ws, cr; kw...)
-getMergedBaseCell(ws::Worksheet, row::Integer, col::Integer; kw...) = getMergedBaseCell(ws, CellRef(row, col); kw...)
-function getMergedBaseCell(ws::Worksheet, cellref::CellRef; mergedCells::Union{Vector{CellRange},Nothing,Missing}=missing)
+function getMergedBaseCell(xl::XLSXFile, sheetcell::AbstractString; kw...)
+    return process_get_sheetcell(getMergedBaseCell, xl, sheetcell; kw...)
+end
+function getMergedBaseCell(ws::Worksheet, cr::AbstractString; kw...)
+    return process_get_cellname(getMergedBaseCell, ws, cr; kw...)
+end
+function getMergedBaseCell(ws::Worksheet, row::Integer, col::Integer; kw...)
+    return getMergedBaseCell(ws, CellRef(row, col); kw...)
+end
+function getMergedBaseCell(
+    ws::Worksheet,
+    cellref::CellRef;
+    mergedCells::Union{Vector{CellRange},Nothing,Missing}=missing,
+)
     if ismissing(mergedCells) # Get mergedCells if missing
         mergedCells = getMergedCells(ws)
     end
@@ -190,25 +213,41 @@ function mergeCells end
 # The address methods mergeCells and deleteMergedCells share.
 for f in (:mergeCells, :deleteMergedCells)
     @eval begin
-        $f(ws::Worksheet, rng::SheetCellRange) = do_sheet_names_match(ws, rng) && $f(ws, rng.rng)
-        $f(ws::Worksheet, rng::SheetColumnRange) = do_sheet_names_match(ws, rng) && $f(ws, rng.colrng)
-        $f(ws::Worksheet, rng::SheetRowRange) = do_sheet_names_match(ws, rng) && $f(ws, rng.rowrng)
+        $f(ws::Worksheet, rng::SheetCellRange) =
+            do_sheet_names_match(ws, rng) && $f(ws, rng.rng)
+        $f(ws::Worksheet, rng::SheetColumnRange) =
+            do_sheet_names_match(ws, rng) && $f(ws, rng.colrng)
+        $f(ws::Worksheet, rng::SheetRowRange) =
+            do_sheet_names_match(ws, rng) && $f(ws, rng.rowrng)
         $f(ws::Worksheet, colrng::ColumnRange)::Int = process_columnranges($f, ws, colrng)
         $f(ws::Worksheet, rowrng::RowRange)::Int = process_rowranges($f, ws, rowrng)
-        $f(ws::Worksheet, ncrng::NonContiguousRange; kw...)::Int = process_ncranges($f, ws, ncrng; kw...)
-        $f(xl::XLSXFile, sheetcell::AbstractString)::Int = process_sheetcell($f, xl, sheetcell)
-        $f(ws::Worksheet, ref_or_rng::AbstractString)::Int = process_ranges($f, ws, ref_or_rng)
-        $f(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon) = process_colon($f, ws, row, nothing)
-        $f(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}) = process_colon($f, ws, nothing, col)
+        $f(ws::Worksheet, ncrng::NonContiguousRange; kw...)::Int =
+            process_ncranges($f, ws, ncrng; kw...)
+        $f(xl::XLSXFile, sheetcell::AbstractString)::Int =
+            process_sheetcell($f, xl, sheetcell)
+        $f(ws::Worksheet, ref_or_rng::AbstractString)::Int =
+            process_ranges($f, ws, ref_or_rng)
+        $f(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon) =
+            process_colon($f, ws, row, nothing)
+        $f(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}) =
+            process_colon($f, ws, nothing, col)
         $f(ws::Worksheet, ::Colon, ::Colon) = process_colon($f, ws, nothing, nothing)
         $f(ws::Worksheet, ::Colon) = process_colon($f, ws, nothing, nothing)
-        $f(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, col::Union{Integer,UnitRange{<:Integer}}) = $f(ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))))
+        $f(
+            ws::Worksheet,
+            row::Union{Integer,UnitRange{<:Integer}},
+            col::Union{Integer,UnitRange{<:Integer}},
+        ) = $f(
+            ws,
+            CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))),
+        )
     end
 end
 function mergeCells(ws::Worksheet, cr::CellRange)
     # May be better if merged cells were part of ws.cache?
 
-    !issubset(cr, get_dimension(ws)) && throw(XLSXError("Range `$cr` goes outside worksheet dimension."))
+    !issubset(cr, get_dimension(ws)) &&
+        throw(XLSXError("Range `$cr` goes outside worksheet dimension."))
 
     length(cr) == 1 && throw(XLSXError("Cannot merge a single cell: `$cr`"))
 
@@ -218,7 +257,11 @@ function mergeCells(ws::Worksheet, cr::CellRange)
 
     for t in tables(ws) # Excel drops a table that overlaps a merged range
         if intersects(cr, t.ref)
-            throw(XLSXError("Merged range (`$cr`) cannot overlap table `$(t.name)` (`$(t.ref)`)."))
+            throw(
+                XLSXError(
+                    "Merged range (`$cr`) cannot overlap table `$(t.name)` (`$(t.ref)`)."
+                ),
+            )
         end
     end
 
@@ -237,16 +280,26 @@ function mergeCells(ws::Worksheet, cr::CellRange)
         c = xml_elements(sheetdoc[i][j])
         count = length(c)
         if !_count_matches(sheetdoc[i][j], count)
-            throw(XLSXError("Unexpected number of mergeCells found: $(length(c)). Expected $(sheetdoc[i][j]["count"])."))
+            throw(
+                XLSXError(
+                    "Unexpected number of mergeCells found: $(length(c)). Expected $(sheetdoc[i][j]["count"]).",
+                ),
+            )
         end
         for child in c
             if intersects(cr, CellRange(child["ref"]))
-                throw(XLSXError("Merged range (`$cr`) cannot overlap with existing merged range (`" * child["ref"] * "`)."))
+                throw(
+                    XLSXError(
+                        "Merged range (`$cr`) cannot overlap with existing merged range (`" *
+                        child["ref"] *
+                        "`).",
+                    ),
+                )
             end
         end
     end
 
-    push!(sheetdoc[i][j], XML.Element("$(pfx)mergeCell", ref=string(cr))) # Add the new merged cell range.
+    push!(sheetdoc[i][j], XML.Element("$(pfx)mergeCell"; ref=string(cr))) # Add the new merged cell range.
     count += 1
     _set_count!(sheetdoc[i][j], count)
 
@@ -320,14 +373,14 @@ function deleteMergedCells end
 
 # Unlike `mergeCells`, a single cell is meaningful here: it identifies the merged
 # range that contains it, so `process_ranges` can hand us a bare `CellRef`.
-deleteMergedCells(ws::Worksheet, cellref::CellRef)::Int = deleteMergedCells(ws, CellRange(cellref, cellref))
+deleteMergedCells(ws::Worksheet, cellref::CellRef)::Int =
+    deleteMergedCells(ws, CellRange(cellref, cellref))
 
 deleteMergedCells(ws::Worksheet)::Int = _remove_merged_cells(ws, nothing)
 deleteMergedCells(ws::Worksheet, cr::CellRange)::Int = _remove_merged_cells(ws, cr)
 
 # `cr === nothing` means "every merged range in the worksheet".
 function _remove_merged_cells(ws::Worksheet, cr::Union{CellRange,Nothing})::Int
-
     xf = get_xlsxfile(ws)
 
     _require_writable(xf, "remove merged cells")
@@ -336,8 +389,12 @@ function _remove_merged_cells(ws::Worksheet, cr::Union{CellRange,Nothing})::Int
 
     # A merged range can go past the last cell with a value or format: not every program
     # writes the empty cells of one. So check the dimension only if nothing matches.
-    nothing_found() = isnothing(cr) || issubset(cr, get_dimension(ws)) ? 0 :
-        throw(XLSXError("Range `$cr` goes outside worksheet dimension."))
+    nothing_found() =
+        if isnothing(cr) || issubset(cr, get_dimension(ws))
+            0
+        else
+            throw(XLSXError("Range `$cr` goes outside worksheet dimension."))
+        end
 
     sheetdoc = xmlroot(get_workbook(ws), ws.relationship_id) # find the <mergeCells> block in the worksheet's xml file
     i, j = get_idces(sheetdoc, "worksheet", "mergeCells")
@@ -353,14 +410,19 @@ function _remove_merged_cells(ws::Worksheet, cr::Union{CellRange,Nothing})::Int
     for (k, child) in enumerate(kids)
         XML.nodetype(child) == XML.Element || continue
         nrefs += 1
-        !haskey(child, "ref") && throw(XLSXError("No `ref` attribute found in `mergeCell` element."))
+        !haskey(child, "ref") &&
+            throw(XLSXError("No `ref` attribute found in `mergeCell` element."))
         if isnothing(cr) || issubset(cr, CellRange(child["ref"]))
             push!(drop, k)
         end
     end
 
     if !_count_matches(block, nrefs)
-        throw(XLSXError("Unexpected number of mergeCells found: $nrefs. Expected $(block["count"])."))
+        throw(
+            XLSXError(
+                "Unexpected number of mergeCells found: $nrefs. Expected $(block["count"])."
+            ),
+        )
     end
 
     isempty(drop) && return nothing_found() # Nothing matched: leave the xml untouched.

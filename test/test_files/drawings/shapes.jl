@@ -1,10 +1,17 @@
 @testset "text boxes and shapes" begin
-    drawing(xf, ws=xf[1]) = XLSX.xml_root_element(XLSX.get_xml_data(xf, XLSX._drawing_path_for_sheet(xf, XLSX._sheet_path(ws))))
+    drawing(xf, ws=xf[1]) = XLSX.xml_root_element(
+        XLSX.get_xml_data(xf, XLSX._drawing_path_for_sheet(xf, XLSX._sheet_path(ws)))
+    )
     # Each object's XML, without Excel's random creation ids, its language or the
     # positions it works out from the cells' sizes (which differ between Excel's
     # blank workbook and XLSX.jl's).
-    norm(s) = replace(replace(s, r">\s+<" => "><"), r"><a:extLst>.*?</a:extLst></xdr:cNvPr>" => "/>", "en-GB" => "en-US",
-                      r"<a:off [^>]*/><a:ext [^>]*/>" => "XFRM", "<xdr:rowOff>25400</xdr:rowOff>" => "<xdr:rowOff>0</xdr:rowOff>")
+    norm(s) = replace(
+        replace(s, r">\s+<" => "><"),
+        r"><a:extLst>.*?</a:extLst></xdr:cNvPr>" => "/>",
+        "en-GB" => "en-US",
+        r"<a:off [^>]*/><a:ext [^>]*/>" => "XFRM",
+        "<xdr:rowOff>25400</xdr:rowOff>" => "<xdr:rowOff>0</xdr:rowOff>",
+    )
     objects(xf) = [norm(XML.write(a; indentsize=0)) for a in XLSX.xml_elements(drawing(xf))]
     excel(name) = XLSX.openxlsx(joinpath(data_directory, name); mode="rw")
     function roundtrip(xf)
@@ -12,8 +19,10 @@
         XLSX.writexlsx(io, xf)
         return XLSX.readxlsx(IOBuffer(take!(io)))
     end
-    rich() = XLSX.RichTextString(XLSX.RichTextRun("Bold title", Pair{Symbol,Any}[:bold => true, :size => 14]),
-                                 XLSX.RichTextRun("\nSecond line", Pair{Symbol,Any}[:color => "FF0000"]))
+    rich() = XLSX.RichTextString(
+        XLSX.RichTextRun("Bold title", Pair{Symbol,Any}[:bold => true, :size => 14]),
+        XLSX.RichTextRun("\nSecond line", Pair{Symbol,Any}[:color => "FF0000"]),
+    )
 
     @testset "as Excel writes them" begin
         xf = XLSX.newxlsx()
@@ -22,8 +31,17 @@
         @test objects(xf) == objects(excel("textbox_excel.xlsx"))
 
         xf = XLSX.newxlsx()
-        XLSX.addTextBox(xf[1], "B2:D5", rich(); fill="FFFFCC", line="0000FF", lineWidth=2, lineDash=:dash,
-                        horizontal=:center, vertical=:middle)
+        XLSX.addTextBox(
+            xf[1],
+            "B2:D5",
+            rich();
+            fill="FFFFCC",
+            line="0000FF",
+            lineWidth=2,
+            lineDash=:dash,
+            horizontal=:center,
+            vertical=:middle,
+        )
         @test XLSX.addShape(xf[1], "G2:H5", :rect).name == "Rectangle 2"           # numbered as Excel numbers them
         @test XLSX.addShape(xf[1], "G8:H11", :ellipse; text="Oval").name == "Oval 3"
         @test objects(xf) == objects(excel("shapes_excel.xlsx"))
@@ -33,9 +51,16 @@
     @testset "reading them" begin
         ex = XLSX.readxlsx(joinpath(data_directory, "shapes_excel.xlsx"))           # read-only
         @test XLSX.getShapes(ex[1]) == [
-            (name="TextBox 1", kind=:textbox, from="B2", to="D5", text="Bold title\nSecond line"),
+            (
+                name="TextBox 1",
+                kind=:textbox,
+                from="B2",
+                to="D5",
+                text="Bold title\nSecond line",
+            ),
             (name="Rectangle 2", kind=:rect, from="G2", to="H5", text=""),
-            (name="Oval 3", kind=:ellipse, from="G8", to="H12", text="Oval")]       # 2 points into row 12
+            (name="Oval 3", kind=:ellipse, from="G8", to="H12", text="Oval"),
+        ]       # 2 points into row 12
         @test isempty(XLSX.getImages(ex[1]))                                        # shapes aren't images
         @test isempty(XLSX.getShapes(XLSX.newxlsx()[1]))
     end
@@ -46,16 +71,39 @@
         info = XLSX.addTextBox(s, "B2", "Small"; size=(128, 40))                   # snapped to cells, as an image is
         @test (info.from, info.to) == ("B2", "C3")
         @test XLSX.addTextBox(s, XLSX.CellRef("B6"), "Default size").to == "D9"
-        XLSX.addTextBox(s, XLSX.CellRange("F2:H4"), "x"; fill=:none, line=:none, name="Plain")
-        XLSX.addShape(s, "J2:K4", :rightArrow; fill=:accent2, line=XLSX.SchemeColor(:accent2; lumMod=75),
-                      font=(color="white", bold=true, name="Arial", under="single", strike=true, vertAlign="superscript"), text="Go",
-                      horizontal=:right, vertical=:bottom)
+        XLSX.addTextBox(
+            s, XLSX.CellRange("F2:H4"), "x"; fill=:none, line=:none, name="Plain"
+        )
+        XLSX.addShape(
+            s,
+            "J2:K4",
+            :rightArrow;
+            fill=:accent2,
+            line=XLSX.SchemeColor(:accent2; lumMod=75),
+            font=(
+                color="white",
+                bold=true,
+                name="Arial",
+                under="single",
+                strike=true,
+                vertAlign="superscript",
+            ),
+            text="Go",
+            horizontal=:right,
+            vertical=:bottom,
+        )
         x = XML.write(drawing(xf))
-        @test occursin("<a:noFill/>", x) && occursin("<a:ln><a:noFill/></a:ln>", replace(x, r">\s+<" => "><"))
+        @test occursin("<a:noFill/>", x) &&
+            occursin("<a:ln><a:noFill/></a:ln>", replace(x, r">\s+<" => "><"))
         @test occursin("name=\"Plain\"", x) && occursin("prst=\"rightArrow\"", x)
         @test occursin("<a:schemeClr val=\"accent2\"", x)
-        @test occursin(r"<a:rPr lang=\"en-US\" sz=\"1100\" b=\"1\" u=\"sng\" strike=\"sngStrike\" baseline=\"30000\"", x)
-        @test occursin("typeface=\"Arial\"", x) && occursin("algn=\"r\"", x) && occursin("anchor=\"b\"", x)
+        @test occursin(
+            r"<a:rPr lang=\"en-US\" sz=\"1100\" b=\"1\" u=\"sng\" strike=\"sngStrike\" baseline=\"30000\"",
+            x,
+        )
+        @test occursin("typeface=\"Arial\"", x) &&
+            occursin("algn=\"r\"", x) &&
+            occursin("anchor=\"b\"", x)
         @test [sh.kind for sh in XLSX.getShapes(s)] == [:textbox, :textbox, :textbox, :rightArrow]
 
         XLSX.addTextBox(s, "B12:E14", "One\r\nTwo\n\nFour")                         # an empty paragraph keeps its place
@@ -114,7 +162,9 @@
         @test_throws XLSX.XLSXError XLSX.addTextBox(s, "B2", "x"; size=(0, 10))
         @test_throws XLSX.XLSXError XLSX.addTextBox(s, "B2", "x"; colour="red")
         @test_throws XLSX.XLSXError XLSX.addTextBox(s, "B2", "x"; fill="notacolour")
-        @test_throws XLSX.XLSXError XLSX.addTextBox(s, "B2", "x"; line="red", lineDash=:wavy)
+        @test_throws XLSX.XLSXError XLSX.addTextBox(
+            s, "B2", "x"; line="red", lineDash=:wavy
+        )
         @test_throws XLSX.XLSXError XLSX.addTextBox(s, "B2", "x"; lineWidth=-1)
         @test_throws XLSX.XLSXError XLSX.addTextBox(s, "B2", "x"; horizontal=:middle)
         @test_throws XLSX.XLSXError XLSX.addTextBox(s, "B2", "x"; vertical=:center)

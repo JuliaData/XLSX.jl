@@ -141,14 +141,34 @@ The file must be open for writing (`mode="rw"`).
 """
 function ungroupRows end
 
-for f in (:setColumnHidden, :setRowHidden, :groupColumns, :groupRows, :ungroupColumns, :ungroupRows)
-    @eval $f(xf::XLSXFile, ref::AbstractString; kw...) = $f(_rowcol_sheet(xf, ref)...; kw...)
+for f in (
+    :setColumnHidden,
+    :setRowHidden,
+    :groupColumns,
+    :groupRows,
+    :ungroupColumns,
+    :ungroupRows,
+)
+    @eval $f(xf::XLSXFile, ref::AbstractString; kw...) =
+        $f(_rowcol_sheet(xf, ref)...; kw...)
 end
 
-setColumnHidden(ws::Worksheet, cols; hidden::Bool=true) = (_set_col_attr!(ws, _col_spans(ws, cols), "hidden", hidden ? "1" : nothing); nothing)
-setRowHidden(ws::Worksheet, rows; hidden::Bool=true) = (_set_row_attr!(ws, _row_spans(ws, rows), "hidden", hidden ? "1" : nothing); nothing)
-groupColumns(ws::Worksheet, cols; collapsed::Bool=false) = _outline!(ws, _col_spans(ws, cols), :col, +1, collapsed)
-groupRows(ws::Worksheet, rows; collapsed::Bool=false) = _outline!(ws, _row_spans(ws, rows), :row, +1, collapsed)
+function setColumnHidden(ws::Worksheet, cols; hidden::Bool=true)
+    return (
+        _set_col_attr!(ws, _col_spans(ws, cols), "hidden", hidden ? "1" : nothing); nothing
+    )
+end
+function setRowHidden(ws::Worksheet, rows; hidden::Bool=true)
+    return (
+        _set_row_attr!(ws, _row_spans(ws, rows), "hidden", hidden ? "1" : nothing); nothing
+    )
+end
+function groupColumns(ws::Worksheet, cols; collapsed::Bool=false)
+    return _outline!(ws, _col_spans(ws, cols), :col, +1, collapsed)
+end
+function groupRows(ws::Worksheet, rows; collapsed::Bool=false)
+    return _outline!(ws, _row_spans(ws, rows), :row, +1, collapsed)
+end
 ungroupColumns(ws::Worksheet, cols) = _outline!(ws, _col_spans(ws, cols), :col, -1, false)
 ungroupRows(ws::Worksheet, rows) = _outline!(ws, _row_spans(ws, rows), :row, -1, false)
 
@@ -203,10 +223,16 @@ for f in (:isColumnHidden, :isRowHidden, :getColumnOutlineLevel, :getRowOutlineL
     @eval $f(xf::XLSXFile, ref::AbstractString) = $f(_rowcol_sheet(xf, ref)...)
 end
 
-isColumnHidden(ws::Worksheet, col) = _col_attr(ws, _single(_col_spans(ws, col), "column"), "hidden") in ("1", "true")
-isRowHidden(ws::Worksheet, row) = _row_attr(ws, _single(_row_spans(ws, row), "row"), "hidden") in ("1", "true")
-getColumnOutlineLevel(ws::Worksheet, col)::Int = _level(_col_attr(ws, _single(_col_spans(ws, col), "column"), "outlineLevel"))
-getRowOutlineLevel(ws::Worksheet, row)::Int = _level(_row_attr(ws, _single(_row_spans(ws, row), "row"), "outlineLevel"))
+function isColumnHidden(ws::Worksheet, col)
+    return _col_attr(ws, _single(_col_spans(ws, col), "column"), "hidden") in ("1", "true")
+end
+function isRowHidden(ws::Worksheet, row)
+    return _row_attr(ws, _single(_row_spans(ws, row), "row"), "hidden") in ("1", "true")
+end
+getColumnOutlineLevel(ws::Worksheet, col)::Int =
+    _level(_col_attr(ws, _single(_col_spans(ws, col), "column"), "outlineLevel"))
+getRowOutlineLevel(ws::Worksheet, row)::Int =
+    _level(_row_attr(ws, _single(_row_spans(ws, row), "row"), "outlineLevel"))
 
 # ===========================================================================
 # Which rows and columns
@@ -214,7 +240,11 @@ getRowOutlineLevel(ws::Worksheet, row)::Int = _level(_row_attr(ws, _single(_row_
 
 # The worksheet and the reference in `"Sheet1!B:D"`.
 function _rowcol_sheet(xf::XLSXFile, ref::AbstractString)
-    occursin('!', ref) || throw(XLSXError("Give the sheet as well as the reference, e.g. `\"Sheet1!B:D\"`. Found `$ref`."))
+    occursin('!', ref) || throw(
+        XLSXError(
+            "Give the sheet as well as the reference, e.g. `\"Sheet1!B:D\"`. Found `$ref`.",
+        ),
+    )
     sheet, r = rsplit(ref, '!'; limit=2)
     sheet = replace(strip(sheet, '\''), "''" => "'")
     hassheet(xf, sheet) || throw(XLSXError("No sheet named `$sheet` in the workbook."))
@@ -237,8 +267,11 @@ end
 function _check_spans(spans::Vector{UnitRange{Int}}, maxn::Int, what::String)
     isempty(spans) && throw(XLSXError("No $(what)s given."))
     for s in spans
-        (first(s) >= 1 && last(s) <= maxn) ||
-            throw(XLSXError("Invalid $what number: $(first(s) < 1 ? first(s) : last(s)). Must be from 1 to $maxn."))
+        (first(s) >= 1 && last(s) <= maxn) || throw(
+            XLSXError(
+                "Invalid $what number: $(first(s) < 1 ? first(s) : last(s)). Must be from 1 to $maxn.",
+            ),
+        )
     end
     return spans
 end
@@ -251,16 +284,28 @@ _col_runs(::Worksheet, c::AbstractVector{<:Integer}) = _runs(c)
 _col_runs(::Worksheet, c::ColumnRange) = [c.start:c.stop]
 _col_runs(::Worksheet, c::CellRange) = [column_number(c.start):column_number(c.stop)]
 _col_runs(::Worksheet, c::CellRef) = [column_number(c):column_number(c)]
-_col_runs(::Worksheet, r::RowRange) = throw(XLSXError("Expected columns, found the rows `$r`."))
-_col_runs(ws::Worksheet, s::AbstractString) = _runs(reduce(vcat, (collect(only(_col_runs(ws, p))) for p in _rowcol_parts(ws, s))))
+function _col_runs(::Worksheet, r::RowRange)
+    return throw(XLSXError("Expected columns, found the rows `$r`."))
+end
+function _col_runs(ws::Worksheet, s::AbstractString)
+    return _runs(
+        reduce(vcat, (collect(only(_col_runs(ws, p))) for p in _rowcol_parts(ws, s)))
+    )
+end
 
 _row_runs(::Worksheet, r::Integer) = [Int(r):Int(r)]
 _row_runs(::Worksheet, r::AbstractVector{<:Integer}) = _runs(r)
 _row_runs(::Worksheet, r::RowRange) = [r.start:r.stop]
 _row_runs(::Worksheet, r::CellRange) = [row_number(r.start):row_number(r.stop)]
 _row_runs(::Worksheet, r::CellRef) = [row_number(r):row_number(r)]
-_row_runs(::Worksheet, c::ColumnRange) = throw(XLSXError("Expected rows, found the columns `$c`."))
-_row_runs(ws::Worksheet, s::AbstractString) = _runs(reduce(vcat, (collect(only(_row_runs(ws, p))) for p in _rowcol_parts(ws, s))))
+function _row_runs(::Worksheet, c::ColumnRange)
+    return throw(XLSXError("Expected rows, found the columns `$c`."))
+end
+function _row_runs(ws::Worksheet, s::AbstractString)
+    return _runs(
+        reduce(vcat, (collect(only(_row_runs(ws, p))) for p in _rowcol_parts(ws, s)))
+    )
+end
 
 # The parts of a reference string, each a CellRef, CellRange, ColumnRange or
 # RowRange. Defined names are resolved; a part on another sheet is an error.
@@ -269,13 +314,22 @@ function _rowcol_parts(ws::Worksheet, s::AbstractString)
     for p in split(s, ',')
         p = strip(p)
         if is_worksheet_defined_name(ws, p) || is_workbook_defined_name(get_workbook(ws), p)
-            v = is_worksheet_defined_name(ws, p) ? get_defined_name_value(ws, p) : get_defined_name_value(get_workbook(ws), p)
-            is_defined_name_value_a_reference(v) || throw(XLSXError("Defined name `$p` is not a reference to cells."))
+            v = if is_worksheet_defined_name(ws, p)
+                get_defined_name_value(ws, p)
+            else
+                get_defined_name_value(get_workbook(ws), p)
+            end
+            is_defined_name_value_a_reference(v) ||
+                throw(XLSXError("Defined name `$p` is not a reference to cells."))
             for q in split(string(v), ',')
                 if occursin('!', q)
                     sheet, q = rsplit(q, '!'; limit=2)
                     sheet = replace(strip(sheet, '\''), "''" => "'")
-                    _same_sheetname(sheet, ws.name) || throw(XLSXError("Defined name `$p` refers to sheet `$sheet`, not `$(ws.name)`."))
+                    _same_sheetname(sheet, ws.name) || throw(
+                        XLSXError(
+                            "Defined name `$p` refers to sheet `$sheet`, not `$(ws.name)`.",
+                        ),
+                    )
                 end
                 push!(parts, _rowcol_part(replace(q, "\$" => "")))
             end
@@ -287,11 +341,11 @@ function _rowcol_parts(ws::Worksheet, s::AbstractString)
 end
 
 function _rowcol_part(p::AbstractString)
-    is_valid_cellname(p)       && return CellRef(p)
-    is_valid_cellrange(p)      && return CellRange(p)
-    is_valid_column_range(p)   && return ColumnRange(p)
-    is_valid_row_range(p)      && return RowRange(p)
-    throw(XLSXError("Invalid row or column reference: `$p`."))
+    is_valid_cellname(p) && return CellRef(p)
+    is_valid_cellrange(p) && return CellRange(p)
+    is_valid_column_range(p) && return ColumnRange(p)
+    is_valid_row_range(p) && return RowRange(p)
+    return throw(XLSXError("Invalid row or column reference: `$p`."))
 end
 
 function _single(spans::Vector{UnitRange{Int}}, what::String)::Int
@@ -319,7 +373,11 @@ function _update_col_defs!(f!::Function, ws::Worksheet, left::Integer, right::In
     i, j = get_idces(sheetdoc, "worksheet", "cols")
     if isnothing(j)
         k, l = get_idces(sheetdoc, "worksheet", "sheetData")
-        i != k && throw(XLSXError("Unexpected worksheet structure: <cols> parent index does not match <worksheet> index."))
+        i != k && throw(
+            XLSXError(
+                "Unexpected worksheet structure: <cols> parent index does not match <worksheet> index.",
+            ),
+        )
         _insert_child!(sheetdoc[k], l, XML.Element("$(pfx)cols"))
         j = l
     end
@@ -329,12 +387,14 @@ function _update_col_defs!(f!::Function, ws::Worksheet, left::Integer, right::In
     for c in xml_elements(sheetdoc[i][j])
         atts = Dict{String,String}(XML.attributes(c))
         lo, hi = parse(Int, atts["min"]), parse(Int, get(atts, "max", atts["min"]))
-        for (a, b, inside) in ((lo, min(hi, left - 1), false),
-                               (max(lo, left), min(hi, right), true),
-                               (max(lo, right + 1), hi, false))
+        for (a, b, inside) in (
+            (lo, min(hi, left - 1), false),
+            (max(lo, left), min(hi, right), true),
+            (max(lo, right + 1), hi, false),
+        )
             a <= b || continue
             d = merge(atts, Dict("min" => string(a), "max" => string(b)))
-            inside && (f!(d); covered[(a:b) .- (left - 1)] .= true)
+            inside && (f!(d); covered[(a:b) .- (left - 1)].=true)
             push!(col_defs, d)
         end
     end
@@ -346,8 +406,11 @@ function _update_col_defs!(f!::Function, ws::Worksheet, left::Integer, right::In
             continue
         end
         e = something(findnext(covered, k), length(covered) + 1) - 1
-        d = Dict("min" => string(left + k - 1), "max" => string(left + e - 1),
-                 "width" => string(_default_col_width(sheetdoc[i])))
+        d = Dict(
+            "min" => string(left + k - 1),
+            "max" => string(left + e - 1),
+            "width" => string(_default_col_width(sheetdoc[i])),
+        )
         f!(d)
         push!(col_defs, d)
         k = e + 1
@@ -355,11 +418,15 @@ function _update_col_defs!(f!::Function, ws::Worksheet, left::Integer, right::In
 
     # Rebuild <cols> in column order, as the schema requires, joining adjacent
     # definitions with the same settings.
-    sort!(col_defs; by = d -> parse(Int, d["min"]))
-    same(a, b) = all(k in ("min", "max") || get(b, k, nothing) == v for (k, v) in a) && length(a) == length(b)
+    sort!(col_defs; by=d -> parse(Int, d["min"]))
+    same(a, b) =
+        all(k in ("min", "max") || get(b, k, nothing) == v for (k, v) in a) &&
+        length(a) == length(b)
     merged = Dict{String,String}[]
     for d in col_defs
-        if !isempty(merged) && parse(Int, merged[end]["max"]) + 1 == parse(Int, d["min"]) && same(merged[end], d)
+        if !isempty(merged) &&
+            parse(Int, merged[end]["max"]) + 1 == parse(Int, d["min"]) &&
+            same(merged[end], d)
             merged[end]["max"] = d["max"]
         else
             push!(merged, d)
@@ -399,22 +466,32 @@ function _set_col_attr!(ws::Worksheet, spans, key::String, value::Union{Nothing,
     _require_writable(ws, "change columns")
     _require_worksheet(ws, "change columns")
     for s in spans
-        _update_col_defs!(d -> isnothing(value) ? delete!(d, key) : (d[key] = value), ws, first(s), last(s))
+        _update_col_defs!(
+            d -> isnothing(value) ? delete!(d, key) : (d[key] = value),
+            ws,
+            first(s),
+            last(s),
+        )
     end
 end
 
 # The value of attribute `key` on the definition of column `col`, if any.
 function _col_attr(ws::Worksheet, col::Int, key::String)
     _require_worksheet(ws, "read columns")
-    for cols in _sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("cols",)), c in xml_elements(cols)
-        parse(Int, c["min"]) <= col <= parse(Int, get(c, "max", c["min"])) && return get(c, key, nothing)
+    for cols in _sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("cols",)),
+        c in xml_elements(cols)
+
+        parse(Int, c["min"]) <= col <= parse(Int, get(c, "max", c["min"])) &&
+            return get(c, key, nothing)
     end
     return nothing
 end
 
 function _col_levels(ws::Worksheet)
     out = Int[]
-    for cols in _sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("cols",)), c in xml_elements(cols)
+    for cols in _sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("cols",)),
+        c in xml_elements(cols)
+
         push!(out, _level(get(c, "outlineLevel", nothing)))
     end
     return out
@@ -456,7 +533,7 @@ end
 function _set_row_attr!(ws::Worksheet, r::Int, key::String, value::Union{Nothing,String})
     uh = ws.unhandled_attributes
     if isnothing(value)
-        (isnothing(uh) || !haskey(uh, r)) && return
+        (isnothing(uh) || !haskey(uh, r)) && return nothing
         delete!(uh[r], key)
         isempty(uh[r]) && (delete!(uh, r); _drop_row_if_empty!(ws, r))
     else
@@ -471,7 +548,8 @@ end
 # ungrouping a row leaves nothing behind.
 function _drop_row_if_empty!(ws::Worksheet, r::Int)
     cache = ws.cache
-    (haskey(cache.cells, r) && isempty(cache.cells[r]) && isnothing(cache.row_ht[r])) || return
+    (haskey(cache.cells, r) && isempty(cache.cells[r]) && isnothing(cache.row_ht[r])) ||
+        return nothing
     delete!(cache.cells, r)
     delete!(cache.row_ht, r)
     deleteat!(cache.rows_in_cache, findfirst(==(r), cache.rows_in_cache))
@@ -486,27 +564,48 @@ function _row_attr(ws::Worksheet, r::Int, key::String)
     return get(uh[r], key, nothing)
 end
 
-_row_levels(ws::Worksheet) =
-    isnothing(ws.unhandled_attributes) ? Int[] : [_level(get(a, "outlineLevel", nothing)) for a in values(ws.unhandled_attributes)]
+function _row_levels(ws::Worksheet)
+    return if isnothing(ws.unhandled_attributes)
+        Int[]
+    else
+        [_level(get(a, "outlineLevel", nothing)) for a in values(ws.unhandled_attributes)]
+    end
+end
 
 # ===========================================================================
 # Outlines
 # ===========================================================================
 
 # Group (`step=+1`) or ungroup (`step=-1`) each span of rows or columns.
-function _outline!(ws::Worksheet, spans::Vector{UnitRange{Int}}, kind::Symbol, step::Int, collapsed::Bool)
+function _outline!(
+    ws::Worksheet, spans::Vector{UnitRange{Int}}, kind::Symbol, step::Int, collapsed::Bool
+)
     what = kind === :row ? "row" : "column"
     _require_writable(ws, "group $(what)s")
     _require_worksheet(ws, "group $(what)s")
     kind === :row && _row_cache!(ws, "group rows")
-    level(i) = _level(kind === :row ? _row_attr(ws, i, "outlineLevel") : _col_attr(ws, i, "outlineLevel"))
-    set!(spn, key, v) = kind === :row ? _set_row_attr!(ws, [spn], key, v) : _set_col_attr!(ws, [spn], key, v)
+    level(i) = _level(
+        if kind === :row
+            _row_attr(ws, i, "outlineLevel")
+        else
+            _col_attr(ws, i, "outlineLevel")
+        end,
+    )
+    set!(spn, key, v) =
+        if kind === :row
+            _set_row_attr!(ws, [spn], key, v)
+        else
+            _set_col_attr!(ws, [spn], key, v)
+        end
     maxn = kind === :row ? EXCEL_MAX_ROWS : EXCEL_MAX_COLS
 
     if step > 0
         for s in spans, i in s
-            level(i) >= EXCEL_MAX_OUTLINE_LEVEL &&
-                throw(XLSXError("Cannot group $what $i: it is already at outline level $EXCEL_MAX_OUTLINE_LEVEL, the most Excel allows."))
+            level(i) >= EXCEL_MAX_OUTLINE_LEVEL && throw(
+                XLSXError(
+                    "Cannot group $what $i: it is already at outline level $EXCEL_MAX_OUTLINE_LEVEL, the most Excel allows.",
+                ),
+            )
         end
     end
 
@@ -544,7 +643,9 @@ end
 # from the sheet's `<sheetPr><outlinePr>`; Excel's default is yes.
 function _summary_after(ws::Worksheet, kind::Symbol)::Bool
     key = kind === :row ? "summaryBelow" : "summaryRight"
-    for pr in _sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("sheetPr",)), c in xml_elements(pr)
+    for pr in _sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("sheetPr",)),
+        c in xml_elements(pr)
+
         localname(c) == "outlinePr" && return get(c, key, "1") ∉ ("0", "false")
     end
     return true
@@ -557,13 +658,16 @@ function _update_outline_levels!(ws::Worksheet)
     idx = findfirst(c -> localname(c) == "sheetFormatPr", XML.children(root))
     if isnothing(idx)
         pfx = get_prefix(ws)
-        el = XML.Element((pfx == "" ? "" : pfx * ":") * "sheetFormatPr"; defaultRowHeight="15")
+        el = XML.Element(
+            (pfx == "" ? "" : pfx * ":") * "sheetFormatPr"; defaultRowHeight="15"
+        )
         idx = insert_index(root, "sheetFormatPr", WORKSHEET_ORDER) + 1
         _insert_child!(root, idx, el)
     end
     el = XML.children(root)[idx]
     atts = Dict{String,String}(something(XML.attributes(el), Dict{String,String}()))
-    for (key, levels) in (("outlineLevelRow", _row_levels(ws)), ("outlineLevelCol", _col_levels(ws)))
+    for (key, levels) in
+        (("outlineLevelRow", _row_levels(ws)), ("outlineLevelCol", _col_levels(ws)))
         m = maximum(levels; init=0)
         m == 0 ? delete!(atts, key) : (atts[key] = string(m))
     end

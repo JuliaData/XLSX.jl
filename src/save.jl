@@ -3,7 +3,6 @@
 # shared strings, workbook and document properties.
 #
 
-
 """
     savexlsx(f::XLSXFile)
 
@@ -26,8 +25,11 @@ Returns the filepath of the written file if a filename is supplied, or `nothing`
 
 """
 function savexlsx(f::XLSXFile)
-    f.source == "blank.xlsx" &&
-        throw(XLSXError("Can't save to a blank `XLSXFile` instance. Use `writexlsx` instead to specify a file name."))
+    f.source == "blank.xlsx" && throw(
+        XLSXError(
+            "Can't save to a blank `XLSXFile` instance. Use `writexlsx` instead to specify a file name.",
+        ),
+    )
     return _save_to_source!(f)
 end
 
@@ -59,12 +61,14 @@ function _reset_io_for_save!(io::IO)
         # The error depends on the kind of `IO` (read-only buffer or file, pipe, ...);
         # all mean it can't be rewritten. Let an interrupt through, and keep the cause.
         e isa InterruptException && rethrow()
-        throw(XLSXError("Can't save back to the source `IO`: it must be writable and seekable. Use `writexlsx` to write to another `IO` or file. ($(sprint(showerror, e)))"))
+        throw(
+            XLSXError(
+                "Can't save back to the source `IO`: it must be writable and seekable. Use `writexlsx` to write to another `IO` or file. ($(sprint(showerror, e)))",
+            ),
+        )
     end
     return io
 end
-
-
 
 """
     writexlsx(output_source::Union{AbstractString,IO}, xf::XLSXFile; [overwrite=false])
@@ -92,15 +96,20 @@ See also [`savexlsx`](@ref).
     if needed.
 
 """
-function writexlsx(output_source::Union{AbstractString,IO}, xf::XLSXFile; overwrite::Bool=false)
-
+function writexlsx(
+    output_source::Union{AbstractString,IO}, xf::XLSXFile; overwrite::Bool=false
+)
     _require_writable(xf, "write the workbook")
     if !all(values(xf.files))
-        throw(XLSXError("Some internal files were not loaded into memory for unknown reasons."))
+        throw(
+            XLSXError(
+                "Some internal files were not loaded into memory for unknown reasons."
+            ),
+        )
     end
     _check_overwrite(output_source, overwrite)
     _write_zip(output_source) do xlsx
-        _write_package!(xlsx, xf)
+        return _write_package!(xlsx, xf)
     end
 
     if !(output_source isa IO)
@@ -109,7 +118,6 @@ function writexlsx(output_source::Union{AbstractString,IO}, xf::XLSXFile; overwr
     else
         return nothing
     end
-
 end
 
 # Write a zip with `f(::ZipWriter)` to an `IO`, or to a file. For a file the zip is
@@ -127,7 +135,9 @@ end
 
 _check_overwrite(::IO, ::Bool) = nothing
 function _check_overwrite(output_source::AbstractString, overwrite::Bool)
-    !overwrite && isfile(output_source) && throw(XLSXError("Output file $output_source already exists."))
+    !overwrite &&
+        isfile(output_source) &&
+        throw(XLSXError("Output file $output_source already exists."))
     return nothing
 end
 
@@ -179,7 +189,9 @@ function _write_package!(xlsx::ZipArchives.ZipWriter, xf::XLSXFile; streamed=())
     return nothing
 end
 
-get_worksheet_internal_file(ws::Worksheet) = get_relationship_target_by_id("xl", get_workbook(ws), ws.relationship_id)
+function get_worksheet_internal_file(ws::Worksheet)
+    return get_relationship_target_by_id("xl", get_workbook(ws), ws.relationship_id)
+end
 function get_worksheet_xml_document(ws::Worksheet)::XML.Node
     xf = get_xlsxfile(ws)
     filename = get_worksheet_internal_file(ws)
@@ -187,11 +199,13 @@ function get_worksheet_xml_document(ws::Worksheet)::XML.Node
     return val
 end
 function set_worksheet_xml_document!(ws::Worksheet, xdoc::XML.Node)
-    XML.nodetype(xdoc) != XML.Document && throw(XLSXError("Expected an XML Document node, got $(XML.nodetype(xdoc))."))
+    XML.nodetype(xdoc) != XML.Document &&
+        throw(XLSXError("Expected an XML Document node, got $(XML.nodetype(xdoc))."))
     xf = get_xlsxfile(ws)
     filename = get_worksheet_internal_file(ws)
-    !haskey(xf.data, filename) && throw(XLSXError("Internal file not found for $(ws.name)."))
-    xf.data[filename] = xdoc
+    !haskey(xf.data, filename) &&
+        throw(XLSXError("Internal file not found for $(ws.name)."))
+    return xf.data[filename] = xdoc
 end
 
 # Write `xl/sharedStrings.xml` to `io` a chunk at a time, rather than making the whole
@@ -199,7 +213,11 @@ end
 # its size in memory to build.
 function write_sst_xml(io::IO, wb::Workbook)
     sst = wb.sst
-    !(@atomic sst.is_loaded) && throw(XLSXError("Can't generate XML string from a Shared String Table that is not loaded."))
+    !(@atomic sst.is_loaded) && throw(
+        XLSXError(
+            "Can't generate XML string from a Shared String Table that is not loaded."
+        ),
+    )
 
     pfx = get_prefix("xl/sharedStrings.xml", get_xlsxfile(wb))
     pfx_c = isempty(pfx) ? "" : "$(pfx):"      # "x:" or ""
@@ -209,7 +227,10 @@ function write_sst_xml(io::IO, wb::Workbook)
 
     buff = IOBuffer()
 
-    print(buff, """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><$(pfx_c)sst count="$sst_total" uniqueCount="$(length(sst))" xmlns$(c_pfx)="http://schemas.openxmlformats.org/spreadsheetml/2006/main">\n""")
+    print(
+        buff,
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><$(pfx_c)sst count="$sst_total" uniqueCount="$(length(sst))" xmlns$(c_pfx)="http://schemas.openxmlformats.org/spreadsheetml/2006/main">\n""",
+    )
 
     for i in eachindex(sst.unformatted)
         raw = get(sst.rich, i - 1, nothing)
@@ -232,7 +253,9 @@ end
 
 # A formula as `<f>` holds it, without the leading `=` it has in Excel's formula bar
 # (and which `setFormula` is usually given): Excel never writes one there.
-_formula_text(f::AbstractString) = _clean_xml(String(startswith(f, '=') ? f[nextind(f, 1):end] : f))
+function _formula_text(f::AbstractString)
+    return _clean_xml(String(startswith(f, '=') ? f[nextind(f, 1):end] : f))
+end
 
 function add_node_formula!(io, ref::CellRef, ws::Worksheet, pfx)
     return add_node_formula!(io, get_formula_from_cache(ws, ref), pfx)
@@ -243,7 +266,7 @@ add_node_formula!(io, f::CellFormula, pfx) = add_node_formula!(io, f.value, pfx)
 function _write_unhandled(io, f)
     isnothing(f.unhandled) && return nothing
     for (k, v) in f.unhandled
-        write(io, " ", k, "=\"", XML.escape(v; attribute = true), "\"")
+        write(io, " ", k, "=\"", XML.escape(v; attribute=true), "\"")
     end
     return nothing
 end
@@ -254,7 +277,7 @@ function add_node_formula!(io, f::Formula, pfx)
     isnothing(f.type) || isempty(f.type) || write(io, " t=\"", f.type, "\"")
     isnothing(f.ref) || isempty(f.ref) || write(io, " ref=\"", f.ref, "\"")
     _write_unhandled(io, f)
-    write(io, ">", XML.escape(_formula_text(f.formula)), "</$(pfx)f>")
+    return write(io, ">", XML.escape(_formula_text(f.formula)), "</$(pfx)f>")
 end
 
 function add_node_formula!(io, f::FormulaReference, pfx)
@@ -262,7 +285,7 @@ function add_node_formula!(io, f::FormulaReference, pfx)
     _write_unhandled(io, f)
     write(io, " si=\"")
     print(io, f.id)
-    write(io, "\"></$(pfx)f>")
+    return write(io, "\"></$(pfx)f>")
 end
 
 function add_node_formula!(io, f::ReferencedFormula, pfx)
@@ -270,7 +293,7 @@ function add_node_formula!(io, f::ReferencedFormula, pfx)
     _write_unhandled(io, f)
     write(io, " si=\"")
     print(io, f.id)
-    write(io, "\">", XML.escape(_formula_text(f.formula)), "</$(pfx)f>")
+    return write(io, "\">", XML.escape(_formula_text(f.formula)), "</$(pfx)f>")
 end
 
 """
@@ -291,7 +314,7 @@ function update_worksheets_xml!(xl::XLSXFile)
     return nothing
 end
 
-_prefix_colon(sheet::Worksheet) = (pfx = get_prefix(sheet); pfx == "" ? pfx : pfx * ":")
+_prefix_colon(sheet::Worksheet) = (pfx=get_prefix(sheet); pfx == "" ? pfx : pfx * ":")
 
 # A copy of the sheet's XML (without its rows), checked to be a worksheet.
 function _worksheet_doc_copy(sheet::Worksheet)::XML.Node
@@ -302,14 +325,20 @@ function _worksheet_doc_copy(sheet::Worksheet)::XML.Node
     ns_map = get_namespaces(xroot)
     spreadsheet_ns_declared = (SPREADSHEET_NAMESPACE_XPATH_ARG in values(ns_map))
     spreadsheet_ns_declared || throw(XLSXError("Unsupported Spreadsheet XML namespace."))
-    localname(xroot) !=   "worksheet" && throw(XLSXError("Malformed Excel file. Expected root node named `worksheet` in worksheet XML file."))
+    localname(xroot) != "worksheet" && throw(
+        XLSXError(
+            "Malformed Excel file. Expected root node named `worksheet` in worksheet XML file.",
+        ),
+    )
     return doc
 end
 
 # The sheet's XML before its rows, up to and including `<sheetData>`, and after them,
 # from `</sheetData>`. `dimension` is written as the sheet's `<dimension>`, or for
 # `nothing` (a sheet streamed without knowing its size) the element is left out.
-function _sheet_xml_frame(sheet::Worksheet, dimension::Union{Nothing,CellRange})::Tuple{Vector{UInt8},Vector{UInt8}}
+function _sheet_xml_frame(
+    sheet::Worksheet, dimension::Union{Nothing,CellRange}
+)::Tuple{Vector{UInt8},Vector{UInt8}}
     doc = _worksheet_doc_copy(sheet)
 
     # update worksheet dimension
@@ -326,9 +355,13 @@ function _sheet_xml_frame(sheet::Worksheet, dimension::Union{Nothing,CellRange})
     empty_doc = _clean_xml(XML.write(doc; pretty=false))
 
     idx = findfirst("<$(pfx)sheetData/>", empty_doc)
-    idx === nothing && throw(XLSXError("<$(pfx)sheetData/> placeholder not found when reconstructing worksheet '$(sheet.name)'"))
+    idx === nothing && throw(
+        XLSXError(
+            "<$(pfx)sheetData/> placeholder not found when reconstructing worksheet '$(sheet.name)'",
+        ),
+    )
     head = IOBuffer()
-    print(head, empty_doc[begin:first(idx)-1])
+    print(head, empty_doc[begin:(first(idx) - 1)])
 
     # create <sheetData> with any attributes
     print(head, "<$(pfx)sheetData")
@@ -336,11 +369,13 @@ function _sheet_xml_frame(sheet::Worksheet, dimension::Union{Nothing,CellRange})
     a = XML.attributes(doc[i][j])
     if !isnothing(a)
         for (k, v) in a
-            print(head, " ", k, "=\"", XML.escape(v; attribute = true), "\"")
+            print(head, " ", k, "=\"", XML.escape(v; attribute=true), "\"")
         end
     end
     print(head, ">")
-    tail = Vector{UInt8}("</$(pfx)sheetData>" * SubString(empty_doc, nextind(empty_doc, last(idx))))
+    tail = Vector{UInt8}(
+        "</$(pfx)sheetData>" * SubString(empty_doc, nextind(empty_doc, last(idx)))
+    )
     return take!(head), tail
 end
 
@@ -349,20 +384,24 @@ const _NO_ROW_ATTRS = Dict{String,String}()
 # The sheet's rows in chunks of `chunksize`, numbered in row order:
 # (chunk number, [(dimension, row, row's other attributes)]).
 function stream_cache_rows(sheet::Worksheet, chunksize::Int)
-    Channel{Tuple{Int,Vector{Tuple{CellRange, SheetRow, Dict{String,String}}}}}(1 << 8) do out
+    Channel{Tuple{Int,Vector{Tuple{CellRange,SheetRow,Dict{String,String}}}}}(1 << 8) do out
         d = get_dimension(sheet)
         uh_all = sheet.unhandled_attributes
-        chunk = Tuple{CellRange, SheetRow, Dict{String,String}}[]
+        chunk = Tuple{CellRange,SheetRow,Dict{String,String}}[]
         n = 0
         for r in eachrow(sheet)
-            uh = isnothing(uh_all) ? _NO_ROW_ATTRS : get(uh_all, row_number(r), _NO_ROW_ATTRS)
+            uh = if isnothing(uh_all)
+                _NO_ROW_ATTRS
+            else
+                get(uh_all, row_number(r), _NO_ROW_ATTRS)
+            end
             push!(chunk, (d, r, uh))
             if length(chunk) >= chunksize
                 put!(out, (n += 1, chunk))
-                chunk = Tuple{CellRange, SheetRow, Dict{String,String}}[]
+                chunk = Tuple{CellRange,SheetRow,Dict{String,String}}[]
             end
         end
-        isempty(chunk) || put!(out, (n += 1, chunk))
+        return isempty(chunk) || put!(out, (n += 1, chunk))
     end
 end
 
@@ -381,9 +420,18 @@ struct _RowWriter
     num::Vector{UInt8}        # where numbers are formatted
 end
 function _RowWriter(ws::Worksheet, pfx::String, ncols::Int)
-    return _RowWriter(ws, pfx, "<$(pfx)row r=\"", "<$(pfx)c r=\"", "<$(pfx)v>", "</$(pfx)v>",
-                      "</$(pfx)c>", "</$(pfx)row>",
-                      [encode_column_number(c) for c in 1:ncols], Vector{UInt8}(undef, 64))
+    return _RowWriter(
+        ws,
+        pfx,
+        "<$(pfx)row r=\"",
+        "<$(pfx)c r=\"",
+        "<$(pfx)v>",
+        "</$(pfx)v>",
+        "</$(pfx)c>",
+        "</$(pfx)row>",
+        [encode_column_number(c) for c in 1:ncols],
+        Vector{UInt8}(undef, 64),
+    )
 end
 
 # Write an integer without making a string.
@@ -391,7 +439,7 @@ function _write_number(io::IO, w::_RowWriter, n::Integer)
     buf = w.num
     neg = n < 0
     i = _format_digits!(buf, neg ? unsigned(-(Int128(n))) : unsigned(n))
-    neg && (buf[i] = UInt8('-'); i -= 1)
+    neg && (buf[i]=UInt8('-'); i -= 1)
     GC.@preserve buf unsafe_write(io, pointer(buf, i + 1), length(buf) - i)
     return nothing
 end
@@ -410,7 +458,9 @@ end
 
 # Write a float as `print` does, without making a string where it can: `print`
 # allocates for every float, and Julia has no public way to format one without.
-_write_number(io::IO, w::_RowWriter, x::Float64) = (_write_short_float(io, w, x) || print(io, x); nothing)
+function _write_number(io::IO, w::_RowWriter, x::Float64)
+    return (_write_short_float(io, w, x) || print(io, x); nothing)
+end
 
 const _EXACT_POW10 = ntuple(i -> 10.0^(i - 1), 23)   # 1e0 to 1e22, each exact in a Float64
 
@@ -500,7 +550,8 @@ end
 # is always being formatted and the buffers can't all wait on it.
 function _write_cache_rows!(out::IO, sheet::Worksheet, pfx::String)
     cache = sheet.cache
-    isnothing(cache) && throw(XLSXError("Worksheet '$(sheet.name)' cannot be written - it has no cache."))
+    isnothing(cache) &&
+        throw(XLSXError("Worksheet '$(sheet.name)' cannot be written - it has no cache."))
     chunksize = ROW_CHUNKSIZE
     nworkers = clamp(cld(length(cache.rows_in_cache), chunksize), 1, max_threads())
     nbuffers = 2 * nworkers
@@ -583,13 +634,13 @@ function update_app_xml!(xl::XLSXFile)
     pfx = get_prefix("docProps/app.xml", xl)
     pfx = pfx == "" ? "" : "$(pfx):"
 
-    appdoc  = xmlroot(xl, "docProps/app.xml")
+    appdoc = xmlroot(xl, "docProps/app.xml")
     approot = xml_root_element(appdoc)
-    nss     = get_namespaces(approot)
-    vt_pfx  = something(findfirst(==(DOCPROPS_VTYPES_NS), nss), "vt")
+    nss = get_namespaces(approot)
+    vt_pfx = something(findfirst(==(DOCPROPS_VTYPES_NS), nss), "vt")
     vt(tag) = prefixed_tag(vt_pfx, tag)
 
-    i, hj  = get_idces(appdoc, "Properties", "HeadingPairs")
+    i, hj = get_idces(appdoc, "Properties", "HeadingPairs")
     i2, tj = get_idces(appdoc, "Properties", "TitlesOfParts")
     (isnothing(hj) || isnothing(tj)) && return nothing
 
@@ -601,44 +652,60 @@ function update_app_xml!(xl::XLSXFile)
 
     new_names = Dict(
         "Worksheets" => [s.name for s in wb.sheets if !is_chartsheet(wb, s.name)],
-        "Charts"     => [s.name for s in wb.sheets if  is_chartsheet(wb, s.name)],
+        "Charts" => [s.name for s in wb.sheets if is_chartsheet(wb, s.name)],
     )
 
-    new_pairs  = Vector{XML.Node}()
+    new_pairs = Vector{XML.Node}()
     new_titles = Vector{XML.Node}()
-    handled    = Set{String}()
+    handled = Set{String}()
     pos = 1
 
     # Excel names the categories in its own language ("Planilhas", "Arbeitsblätter"), so
     # a category not named in English is recognised by its titles: the sheets'.
-    labels = Set(text_value(only(xml_elements(pairs[k]))) for k in 1:2:length(pairs)-1)
+    labels = Set(text_value(only(xml_elements(pairs[k]))) for k in 1:2:(length(pairs) - 1))
     function category(label, titles)
         haskey(new_names, label) && return label
         for kind in ("Worksheets", "Charts")
-            kind in labels || kind in handled || isempty(intersect(titles, new_names[kind])) || return kind
+            kind in labels ||
+                kind in handled ||
+                isempty(intersect(titles, new_names[kind])) ||
+                return kind
         end
         return nothing
     end
 
     c = 1
     while c <= length(pairs) - 1
-        count = parse(Int, something(text_value(only(xml_elements(pairs[c+1]))), "0"))
-        label = category(text_value(only(xml_elements(pairs[c]))),
-                         [something(text_value(t), "") for t in title_nodes[pos:min(pos+count-1, end)]])
+        count = parse(Int, something(text_value(only(xml_elements(pairs[c + 1]))), "0"))
+        label = category(
+            text_value(only(xml_elements(pairs[c]))),
+            [
+                something(text_value(t), "") for
+                t in title_nodes[pos:min(pos + count - 1, end)]
+            ],
+        )
 
         if !isnothing(label) && !(label in handled)
             names = new_names[label]
             if !isempty(names)
                 push!(new_pairs, pairs[c])
-                push!(new_pairs, XML.Element(vt("variant"), XML.Element(vt("i4"), XML.Text(string(length(names))))))
-                append!(new_titles, [XML.Element(vt("lpstr"), XML.Text(nm)) for nm in names])
+                push!(
+                    new_pairs,
+                    XML.Element(
+                        vt("variant"),
+                        XML.Element(vt("i4"), XML.Text(string(length(names)))),
+                    ),
+                )
+                append!(
+                    new_titles, [XML.Element(vt("lpstr"), XML.Text(nm)) for nm in names]
+                )
             end
             # else: no sheets of this kind remain — drop the category entirely
             push!(handled, label)
         else
             # Unrecognized category (e.g. "Named Ranges") — pass through untouched.
-            push!(new_pairs, pairs[c], pairs[c+1])
-            append!(new_titles, title_nodes[pos:pos+count-1])
+            push!(new_pairs, pairs[c], pairs[c + 1])
+            append!(new_titles, title_nodes[pos:(pos + count - 1)])
         end
         pos += count
         c += 2
@@ -648,21 +715,32 @@ function update_app_xml!(xl::XLSXFile)
         label in handled && continue
         names = new_names[label]
         isempty(names) && continue
-        push!(new_pairs,
+        push!(
+            new_pairs,
             XML.Element(vt("variant"), XML.Element(vt("lpstr"), XML.Text(label))),
-            XML.Element(vt("variant"), XML.Element(vt("i4"), XML.Text(string(length(names))))),
+            XML.Element(
+                vt("variant"), XML.Element(vt("i4"), XML.Text(string(length(names))))
+            ),
         )
         append!(new_titles, [XML.Element(vt("lpstr"), XML.Text(nm)) for nm in names])
     end
 
-    new_heading_vector = XML.Element(vt("vector"); size=string(length(new_pairs)), baseType="variant")
-    for p in new_pairs; push!(new_heading_vector, p); end
+    new_heading_vector = XML.Element(
+        vt("vector"); size=string(length(new_pairs)), baseType="variant"
+    )
+    for p in new_pairs
+        push!(new_heading_vector, p)
+    end
     heading_el = XML.Element("$(pfx)HeadingPairs")
     push!(heading_el, new_heading_vector)
     appdoc[i][hj] = heading_el
 
-    new_titles_vector = XML.Element(vt("vector"); size=string(length(new_titles)), baseType="lpstr")
-    for t in new_titles; push!(new_titles_vector, t); end
+    new_titles_vector = XML.Element(
+        vt("vector"); size=string(length(new_titles)), baseType="lpstr"
+    )
+    for t in new_titles
+        push!(new_titles_vector, t)
+    end
     titles_el = XML.Element("$(pfx)TitlesOfParts")
     push!(titles_el, new_titles_vector)
     appdoc[i2][tj] = titles_el
@@ -706,12 +784,16 @@ function process_cache_row!(row_node::IOBuffer, cacherow, w::_RowWriter)
 
     if !isnothing(r.ht)   # `customHeight`, if the height is set rather than fitted, is among the other attributes
         write(row_node, " ht=\"")
-        isinteger(r.ht) ? _write_number(row_node, w, Int(r.ht)) : _write_number(row_node, w, r.ht)   # "29", as Excel writes it
+        if isinteger(r.ht)
+            _write_number(row_node, w, Int(r.ht))   # "29", as Excel writes it
+        else
+            _write_number(row_node, w, r.ht)   # "29", as Excel writes it
+        end   # "29", as Excel writes it
         write(row_node, "\"")
     end
 
     for (attribute, value) in unhandled_attributes
-        write(row_node, " ", attribute, "=\"", XML.escape(value; attribute = true), "\"")
+        write(row_node, " ", attribute, "=\"", XML.escape(value; attribute=true), "\"")
     end
 
     write(row_node, ">")
@@ -721,7 +803,9 @@ function process_cache_row!(row_node::IOBuffer, cacherow, w::_RowWriter)
         # A formula's string result is written in the cell, as Excel writes it, not
         # as a shared string.
         str_result = cell.formula && cell.datatype == CT_STRING
-        _write_cell_open!(row_node, w, cell.ref, str_result ? "str" : encode(cell.datatype), cell.style)
+        _write_cell_open!(
+            row_node, w, cell.ref, str_result ? "str" : encode(cell.datatype), cell.style
+        )
 
         if cell.meta != UInt64(0)
             write(row_node, " cm=\"")
@@ -754,7 +838,12 @@ function process_cache_row!(row_node::IOBuffer, cacherow, w::_RowWriter)
                 add_node_formula!(row_node, cell.ref, ws, pfx)
             end
             if str_result
-                write_preserved(row_node, "v", sst_unformatted_string(ws, reinterpret(Int64, cell.value)), pfx)
+                write_preserved(
+                    row_node,
+                    "v",
+                    sst_unformatted_string(ws, reinterpret(Int64, cell.value)),
+                    pfx,
+                )
             elseif is_raw
                 _write_cell_v!(row_node, w, cell.datatype, cell.value)
             elseif has_value
@@ -772,11 +861,20 @@ end
 
 # Types whose `<v>` is the cell's stored value, written as a number: a string's is its
 # index in the shared string table.
-_is_raw_value_type(t::CellValueType) =
-    t == CT_FLOAT || t == CT_DATETIME || t == CT_TIME || t == CT_STRING || t == CT_DATE || t == CT_INT || t == CT_BOOL
+function _is_raw_value_type(t::CellValueType)
+    return t == CT_FLOAT ||
+           t == CT_DATETIME ||
+           t == CT_TIME ||
+           t == CT_STRING ||
+           t == CT_DATE ||
+           t == CT_INT ||
+           t == CT_BOOL
+end
 
 # `<c r="…"`, with the cell's type `t` (`""` for none) and style, leaving the tag open.
-function _write_cell_open!(io::IO, w::_RowWriter, ref::CellRef, t::AbstractString, style::Integer)
+function _write_cell_open!(
+    io::IO, w::_RowWriter, ref::CellRef, t::AbstractString, style::Integer
+)
     write(io, w.c_open)
     _write_cellref(io, w, ref)
     write(io, "\"")
@@ -813,7 +911,11 @@ function make_absolute(dn::DefinedNameValue)
     if dn.value isa NonContiguousRange
         v = ""
         for (i, r) in enumerate(dn.value.rng)
-            cr = r isa CellRange ? SheetCellRange(dn.value.sheet, r) : SheetCellRef(dn.value.sheet, r) # need to separate and handle separately
+            cr = if r isa CellRange
+                SheetCellRange(dn.value.sheet, r) # need to separate and handle separately
+            else
+                SheetCellRef(dn.value.sheet, r) # need to separate and handle separately
+            end # need to separate and handle separately
             if dn.isabs[i]
                 v *= quoteit(cr.sheet) * "!" * mkabs(cr) * ","
             else
@@ -856,8 +958,11 @@ function update_workbook_xml!(xl::XLSXFile) # Need to update <sheets> and <defin
     i, j = get_idces(wbdoc, "workbook", "calcPr")
     if isnothing(j)
         root = wbdoc[i]
-        _insert_child!(root, insert_index(root, "calcPr", WORKBOOK_ORDER) + 1,
-                XML.Element("$(pfx)calcPr"; fullCalcOnLoad = "1"))
+        _insert_child!(
+            root,
+            insert_index(root, "calcPr", WORKBOOK_ORDER) + 1,
+            XML.Element("$(pfx)calcPr"; fullCalcOnLoad="1"),
+        )
     else
         wbdoc[i][j] = _with_atts(wbdoc[i][j], ("fullCalcOnLoad" => "1",))
     end
@@ -889,18 +994,31 @@ function update_workbook_xml!(xl::XLSXFile) # Need to update <sheets> and <defin
         # Each name with its sheet's 0-based position, or `nothing` for a workbook name.
         # `n` deliberately not `i`: `i` is still needed for `wbdoc[i][j]` below.
         sheet_ordinals = Dict(s.sheetId => n for (n, s) in enumerate(wb.sheets))
-        names = Tuple{String,Union{Nothing,Int},DefinedNameValue}[(k, nothing, v) for (k, v) in wb.workbook_names]
+        names = Tuple{String,Union{Nothing,Int},DefinedNameValue}[
+            (k, nothing, v) for (k, v) in wb.workbook_names
+        ]
         for (k, v) in wb.worksheet_names
             ordinal = get(sheet_ordinals, first(k), nothing)
-            isnothing(ordinal) &&
-                throw(XLSXError("Defined name `$(last(k))` is scoped to sheetId $(first(k)), which is not in the workbook."))
+            isnothing(ordinal) && throw(
+                XLSXError(
+                    "Defined name `$(last(k))` is scoped to sheetId $(first(k)), which is not in the workbook.",
+                ),
+            )
             push!(names, (last(k), ordinal - 1, v))
         end
         # In Excel's order: by name, in any case and without `_xlnm.`, then sheet by
         # sheet, with the workbook's own name after the sheets'.
-        sort!(names; by = ((name, sheet, _),) -> (lowercase(replace(name, r"^_xlnm\." => "")), something(sheet, typemax(Int))))
+        sort!(
+            names;
+            by=((name, sheet, _),) -> (
+                lowercase(replace(name, r"^_xlnm\." => "")),
+                something(sheet, typemax(Int)),
+            ),
+        )
         for (name, sheet, v) in names
-            dn_node = XML.Element("$(pfx)definedName", name=name, XML.Text(_defined_name_text(v)))
+            dn_node = XML.Element(
+                "$(pfx)definedName", name=name, XML.Text(_defined_name_text(v))
+            )
             isnothing(sheet) || (dn_node["localSheetId"] = string(sheet))
             v.hidden && (dn_node["hidden"] = "1")
             push!(definedNames, dn_node)

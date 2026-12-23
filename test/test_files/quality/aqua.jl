@@ -5,7 +5,7 @@
 # tasks left running when the package is loaded. All together take about 15 seconds.
 #
 
-import Aqua
+using Aqua: Aqua
 
 @testset "Aqua" begin
     Aqua.test_all(XLSX; undocumented_names=true)

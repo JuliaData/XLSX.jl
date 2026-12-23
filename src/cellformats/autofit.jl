@@ -32,7 +32,10 @@ function _font_widths(name::AbstractString, bold::Bool)::Vector{Float64}
     key = lowercase(name)
     best, bestlen = _CHAR_WIDTHS[("calibri", bold)], 0
     for ((font, b), w) in _CHAR_WIDTHS
-        b == bold && startswith(key, font) && length(font) > bestlen && ((best, bestlen) = (w, length(font)))
+        b == bold &&
+            startswith(key, font) &&
+            length(font) > bestlen &&
+            ((best, bestlen) = (w, length(font)))
     end
     return best
 end
@@ -47,8 +50,11 @@ function _char_em(widths::Vector{Float64}, c::Char)::Float64
 end
 
 # The width of the widest line of `text`, as a fraction of the font size.
-_text_em(widths::Vector{Float64}, text::AbstractString) =
-    maximum(line -> sum(c -> _char_em(widths, c), line; init=0.0), eachsplit(text, '\n'))
+function _text_em(widths::Vector{Float64}, text::AbstractString)
+    return maximum(
+        line -> sum(c -> _char_em(widths, c), line; init=0.0), eachsplit(text, '\n')
+    )
+end
 
 # The font name, size and boldness of cell style `style`.
 function _style_font(wb::Workbook, style::Integer)::Tuple{String,Float64,Bool}
@@ -80,13 +86,23 @@ function _autofit_columns(s::AbstractString)
             r = ColumnRange(part)
             union!(cols, r.start:r.stop)
         else
-            is_valid_column_name(part) || throw(XLSXError("Invalid column: `$part`. Give columns as letters (`\"B\"`, `\"B:D\"`), numbers or `:`."))
+            is_valid_column_name(part) || throw(
+                XLSXError(
+                    "Invalid column: `$part`. Give columns as letters (`\"B\"`, `\"B:D\"`), numbers or `:`.",
+                ),
+            )
             push!(cols, decode_column_number(part))
         end
     end
     return cols
 end
-_autofit_columns(cols) = throw(XLSXError("Columns are given as `:`, a number, a range or vector of numbers, or letters such as `\"B:D\"`, not `$(typeof(cols))`."))
+function _autofit_columns(cols)
+    return throw(
+        XLSXError(
+            "Columns are given as `:`, a number, a range or vector of numbers, or letters such as `\"B:D\"`, not `$(typeof(cols))`.",
+        ),
+    )
+end
 
 """
     autofitColumns(sh::Worksheet, [cols=:]; min_width=0, max_width=255) -> Dict{Int,Float64}
@@ -119,16 +135,21 @@ julia> XLSX.autofitColumns(sh, "B:D"; max_width=40)
 julia> XLSX.autofitColumns(sh, [1, 3]; min_width=8)
 ```
 """
-function autofitColumns(ws::Worksheet, cols=:; min_width::Real=0, max_width::Real=255)::Dict{Int,Float64}
+function autofitColumns(
+    ws::Worksheet, cols=:; min_width::Real=0, max_width::Real=255
+)::Dict{Int,Float64}
     _require_writable(ws, "autofit columns")
-    0 <= min_width <= max_width <= 255 ||
-        throw(XLSXError("Widths must have 0 ≤ `min_width` ≤ `max_width` ≤ 255 (Excel's widest column), got $min_width and $max_width."))
+    0 <= min_width <= max_width <= 255 || throw(
+        XLSXError(
+            "Widths must have 0 ≤ `min_width` ≤ `max_width` ≤ 255 (Excel's widest column), got $min_width and $max_width.",
+        ),
+    )
     wanted = _autofit_columns(cols)
     wb = get_workbook(ws)
     merged = something(getMergedCells(ws), CellRange[])
     normal_name, normal_size, _ = _style_font(wb, 0)
     normal = _font_widths(normal_name, false)
-    digit = maximum(normal[Int('0')-31:Int('9')-31]) * normal_size    # Excel's unit of width, in points
+    digit = maximum(normal[(Int('0') - 31):(Int('9') - 31)]) * normal_size    # Excel's unit of width, in points
 
     fonts = Dict{UInt32,Tuple{Vector{Float64},Float64}}()
     formats = Dict{String,Union{Nothing,Vector{_FmtSection}}}()
@@ -141,7 +162,7 @@ function autofitColumns(ws::Worksheet, cols=:; min_width::Real=0, max_width::Rea
         isempty(text) && continue
         widths, size = get!(fonts, cell.style) do
             name, size, bold = _style_font(wb, cell.style)
-            (_font_widths(name, bold), size)
+            return (_font_widths(name, bold), size)
         end
         width = _text_em(widths, text) * size / digit + _AUTOFIT_PADDING
         widest[c] = max(get(widest, c, 0.0), width)

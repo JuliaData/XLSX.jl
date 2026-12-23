@@ -54,20 +54,23 @@ julia> getBorder(xf, "Sheet1!A1")
 ```
 """
 function getBorder end
-getBorder(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,CellBorder} = process_get_sheetcell(getBorder, xl, sheetcell)
-getBorder(ws::Worksheet, cellref::CellRef)::Union{Nothing,CellBorder} = process_get_cellref(getBorder, ws, cellref)
+getBorder(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,CellBorder} =
+    process_get_sheetcell(getBorder, xl, sheetcell)
+getBorder(ws::Worksheet, cellref::CellRef)::Union{Nothing,CellBorder} =
+    process_get_cellref(getBorder, ws, cellref)
 getBorder(ws::Worksheet, cr::AbstractString) = process_get_cellname(getBorder, ws, cr)
 getBorder(ws::Worksheet, row::Integer, col::Integer) = getBorder(ws, CellRef(row, col))
-getDefaultBorders(ws::Worksheet) = getBorder(get_workbook(ws), styles_cell_xf(get_workbook(ws), 0))
+function getDefaultBorders(ws::Worksheet)
+    return getBorder(get_workbook(ws), styles_cell_xf(get_workbook(ws), 0))
+end
 function getBorder(wb::Workbook, cell_style::XML.Node)::Union{Nothing,CellBorder}
-
     _require_cache(wb, "get border")
 
     if haskey(cell_style, "borderId")
         borderid = cell_style["borderId"]
         applyborder = haskey(cell_style, "applyBorder") ? cell_style["applyBorder"] : "0"
         border_nodes = get_borders_nodes(wb)
-        current_border = border_nodes[parse(Int, borderid)+1] # Zero based!
+        current_border = border_nodes[parse(Int, borderid) + 1] # Zero based!
         diag_atts = XML.attributes(current_border)
         border_atts = Dict{String,Union{Dict{String,String},Nothing}}()
         for side in xml_elements(current_border)
@@ -75,7 +78,11 @@ function getBorder(wb::Workbook, cell_style::XML.Node)::Union{Nothing,CellBorder
                 border_atts[localname(side)] = nothing
             else
                 if length(XML.attributes(side)) != 1
-                    throw(XLSXError("Too many border attributes found for $(localname(side)) Expected 1, found $(length(XML.attributes(side)))."))
+                    throw(
+                        XLSXError(
+                            "Too many border attributes found for $(localname(side)) Expected 1, found $(length(XML.attributes(side))).",
+                        ),
+                    )
                 end
                 for (k, v) in XML.attributes(side) # style is the only possible attribute of a side
                     border_atts[localname(side)] = Dict(k => v)
@@ -83,9 +90,17 @@ function getBorder(wb::Workbook, cell_style::XML.Node)::Union{Nothing,CellBorder
                         # A flag counts only if set: `diagonalUp="0"` is as good as absent.
                         # With neither set, the line is styled but not drawn, which the
                         # schema allows: it has no direction.
-                        up   = get(diag_atts, "diagonalUp", "0") in ("1", "true")
+                        up = get(diag_atts, "diagonalUp", "0") in ("1", "true")
                         down = get(diag_atts, "diagonalDown", "0") in ("1", "true")
-                        dir  = up && down ? "both" : up ? "up" : down ? "down" : nothing
+                        dir = if up && down
+                            "both"
+                        elseif up
+                            "up"
+                        elseif down
+                            "down"
+                        else
+                            nothing
+                        end
                         isnothing(dir) || (border_atts[localname(side)]["direction"] = dir)
                     end
                     for subc in xml_elements(side) # color is a child of a border element
@@ -192,13 +207,15 @@ end
 
 function _setBorder(ws::Worksheet, rng::ColumnRange; spec::BorderSpec)::Int
     _check_outside_conflict(spec)
-    isnothing(spec.outside) || return process_columnranges(setOutsideBorder, ws, rng; spec.outside)
+    isnothing(spec.outside) ||
+        return process_columnranges(setOutsideBorder, ws, rng; spec.outside)
     return process_columnranges(_setBorder, ws, rng; spec)
 end
 
 function _setBorder(ws::Worksheet, rng::RowRange; spec::BorderSpec)::Int
     _check_outside_conflict(spec)
-    isnothing(spec.outside) || return process_rowranges(setOutsideBorder, ws, rng; spec.outside)
+    isnothing(spec.outside) ||
+        return process_rowranges(setOutsideBorder, ws, rng; spec.outside)
     return process_rowranges(_setBorder, ws, rng; spec)
 end
 
@@ -215,51 +232,83 @@ function _setBorder(sh::Worksheet, cellref::CellRef; spec::BorderSpec)::Int
     (; outside, allsides, left, right, top, bottom, diagonal) = spec
     _require_writable(sh, "set borders")
 
-    isnothing(outside) ||
-        throw(XLSXError("Keyword `outside` sets the border around a range, so cannot be used for the single cell $(cellname(cellref)) or with `setUniformBorder`."))
+    isnothing(outside) || throw(
+        XLSXError(
+            "Keyword `outside` sets the border around a range, so cannot be used for the single cell $(cellname(cellref)) or with `setUniformBorder`.",
+        ),
+    )
 
     # allsides expands to all four sides, then recurses — early return
     if !isnothing(allsides)
-        !all(isnothing, [left, right, top, bottom]) &&
-            throw(XLSXError("Keyword `allsides` is incompatible with `left`, `right`, `top`, or `bottom`."))
+        !all(isnothing, [left, right, top, bottom]) && throw(
+            XLSXError(
+                "Keyword `allsides` is incompatible with `left`, `right`, `top`, or `bottom`.",
+            ),
+        )
         # The same memo: every cell of the call recurses with the same spec.
-        return _setBorder(sh, cellref; spec=BorderSpec(nothing, nothing, allsides, allsides, allsides, allsides, diagonal, spec.memo))
+        return _setBorder(
+            sh,
+            cellref;
+            spec=BorderSpec(
+                nothing,
+                nothing,
+                allsides,
+                allsides,
+                allsides,
+                allsides,
+                diagonal,
+                spec.memo,
+            ),
+        )
     end
 
     cell, allXfNodes = _format_target(sh, cellref, "border")
     # Worked out once for each starting style in the call (see `StyleMemo`).
-    new_borderid, newstyle = get!(() -> _restyle_border(sh, allXfNodes, cell.style, spec), spec.memo, cell.style)
+    new_borderid, newstyle = get!(
+        () -> _restyle_border(sh, allXfNodes, cell.style, spec), spec.memo, cell.style
+    )
     _updatecell!(sh, cell; style=newstyle)
 
     return new_borderid
 end
 
 # The border id, and the style, that `setBorder` gives a cell of style `style`.
-function _restyle_border(sh::Worksheet, allXfNodes::Vector{XML.Node}, style::UInt32, spec::BorderSpec)::Tuple{Int,UInt32}
+function _restyle_border(
+    sh::Worksheet, allXfNodes::Vector{XML.Node}, style::UInt32, spec::BorderSpec
+)::Tuple{Int,UInt32}
     (; left, right, top, bottom, diagonal) = spec
-    wb   = get_workbook(sh)
+    wb = get_workbook(sh)
     pfx = _styles_prefix(sh)
 
-    cell_style      = styles_cell_xf(allXfNodes, style)
-    cell_borders    = getBorder(wb, cell_style)
+    cell_style = styles_cell_xf(allXfNodes, style)
+    cell_borders = getBorder(wb, cell_style)
     old_border_atts = cell_borders.border
 
     # Convert kwargs to dicts, then merge with old attributes per side
     side_kwargs = Dict(
         s => _to_border_dict(v) for (s, v) in (
-            ("left", left), ("right", right), ("top", top),
-            ("bottom", bottom), ("diagonal", diagonal)
+            ("left", left),
+            ("right", right),
+            ("top", top),
+            ("bottom", bottom),
+            ("diagonal", diagonal),
         )
     )
 
     new_border_atts = Dict{String,Union{Dict{String,String},Nothing}}(
-        side => _merge_border_side(side, side_kwargs[side], old_border_atts)
-        for side in ("left", "right", "top", "bottom", "diagonal")
+        side => _merge_border_side(side, side_kwargs[side], old_border_atts) for
+        side in ("left", "right", "top", "bottom", "diagonal")
     )
 
-    border_node  = buildNode("border", new_border_atts, pfx)
+    border_node = buildNode("border", new_border_atts, pfx)
     new_borderid = styles_add_cell_attribute(wb, border_node, "borders")
-    newstyle     = update_template_xf(sh, allXfNodes, CellDataFormat(style), ["borderId", "applyBorder"], [string(new_borderid), "1"]).id
+    newstyle = update_template_xf(
+        sh,
+        allXfNodes,
+        CellDataFormat(style),
+        ["borderId", "applyBorder"],
+        [string(new_borderid), "1"],
+    ).id
     return new_borderid, newstyle
 end
 
@@ -321,7 +370,13 @@ julia> setUniformBorder(sh, "B2,A5:D22")     # Copy `Border` from B2 to cells in
 ```
 """
 function setUniformBorder end
-define_uniform_spec_methods(:setUniformBorder, :_setUniformBorder, :_setBorder, :BorderSpec, ["borderId", "applyBorder"])
+define_uniform_spec_methods(
+    :setUniformBorder,
+    :_setUniformBorder,
+    :_setBorder,
+    :BorderSpec,
+    ["borderId", "applyBorder"],
+)
 
 """
     setOutsideBorder(sh::Worksheet, cr::String; kw...) -> ::Int
@@ -361,34 +416,74 @@ Julia> setOutsideBorder(xf, "Sheet1!A1:F20"; outside = ["style" => "dotted", "co
 
 """
 function setOutsideBorder end
-setOutsideBorder(ws::Worksheet, rng::SheetCellRange; kw...) = do_sheet_names_match(ws, rng) && setOutsideBorder(ws, rng.rng; kw...)
-setOutsideBorder(ws::Worksheet, rng::SheetColumnRange; kw...) = do_sheet_names_match(ws, rng) && setOutsideBorder(ws, rng.colrng; kw...)
-setOutsideBorder(ws::Worksheet, rng::SheetRowRange; kw...) = do_sheet_names_match(ws, rng) && setOutsideBorder(ws, rng.rowrng; kw...)
-setOutsideBorder(ws::Worksheet, colrng::ColumnRange; kw...)::Int = process_columnranges(setOutsideBorder, ws, colrng; kw...)
-setOutsideBorder(ws::Worksheet, rowrng::RowRange; kw...)::Int = process_rowranges(setOutsideBorder, ws, rowrng; kw...)
-setOutsideBorder(xl::XLSXFile, sheetcell::AbstractString; kw...)::Int = process_sheetcell(setOutsideBorder, xl, sheetcell; kw...)
-setOutsideBorder(ws::Worksheet, ref_or_rng::AbstractString; kw...)::Int = process_ranges(setOutsideBorder, ws, ref_or_rng; kw...)
-setOutsideBorder(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon; kw...) = process_colon(setOutsideBorder, ws, row, nothing; kw...)
-setOutsideBorder(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}; kw...) = process_colon(setOutsideBorder, ws, nothing, col; kw...)
-setOutsideBorder(ws::Worksheet, ::Colon, ::Colon; kw...) = process_colon(setOutsideBorder, ws, nothing, nothing; kw...)
-setOutsideBorder(ws::Worksheet, ::Colon; kw...) = process_colon(setOutsideBorder, ws, nothing, nothing; kw...)
-setOutsideBorder(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, col::Union{Integer,UnitRange{<:Integer}}; kw...) = setOutsideBorder(ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))); kw...)
+function setOutsideBorder(ws::Worksheet, rng::SheetCellRange; kw...)
+    return do_sheet_names_match(ws, rng) && setOutsideBorder(ws, rng.rng; kw...)
+end
+function setOutsideBorder(ws::Worksheet, rng::SheetColumnRange; kw...)
+    return do_sheet_names_match(ws, rng) && setOutsideBorder(ws, rng.colrng; kw...)
+end
+function setOutsideBorder(ws::Worksheet, rng::SheetRowRange; kw...)
+    return do_sheet_names_match(ws, rng) && setOutsideBorder(ws, rng.rowrng; kw...)
+end
+setOutsideBorder(ws::Worksheet, colrng::ColumnRange; kw...)::Int =
+    process_columnranges(setOutsideBorder, ws, colrng; kw...)
+setOutsideBorder(ws::Worksheet, rowrng::RowRange; kw...)::Int =
+    process_rowranges(setOutsideBorder, ws, rowrng; kw...)
+setOutsideBorder(xl::XLSXFile, sheetcell::AbstractString; kw...)::Int =
+    process_sheetcell(setOutsideBorder, xl, sheetcell; kw...)
+setOutsideBorder(ws::Worksheet, ref_or_rng::AbstractString; kw...)::Int =
+    process_ranges(setOutsideBorder, ws, ref_or_rng; kw...)
+function setOutsideBorder(
+    ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon; kw...
+)
+    return process_colon(setOutsideBorder, ws, row, nothing; kw...)
+end
+function setOutsideBorder(
+    ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}; kw...
+)
+    return process_colon(setOutsideBorder, ws, nothing, col; kw...)
+end
+function setOutsideBorder(ws::Worksheet, ::Colon, ::Colon; kw...)
+    return process_colon(setOutsideBorder, ws, nothing, nothing; kw...)
+end
+function setOutsideBorder(ws::Worksheet, ::Colon; kw...)
+    return process_colon(setOutsideBorder, ws, nothing, nothing; kw...)
+end
+function setOutsideBorder(
+    ws::Worksheet,
+    row::Union{Integer,UnitRange{<:Integer}},
+    col::Union{Integer,UnitRange{<:Integer}};
+    kw...,
+)
+    return setOutsideBorder(
+        ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))); kw...
+    )
+end
 
-function setOutsideBorder(ws::Worksheet, rng::CellRange;
-    outside::BorderKw=nothing
-)::Int
+function setOutsideBorder(ws::Worksheet, rng::CellRange; outside::BorderKw=nothing)::Int
     _require_writable(ws, "set borders")
 
-    topLeft     = rng.start
-    topRight    = CellRef(rng.start.row_number, rng.stop.column_number)
-    bottomLeft  = CellRef(rng.stop.row_number,  rng.start.column_number)
+    topLeft = rng.start
+    topRight = CellRef(rng.start.row_number, rng.stop.column_number)
+    bottomLeft = CellRef(rng.stop.row_number, rng.start.column_number)
     bottomRight = rng.stop
 
-    _setBorder(ws, CellRange(topLeft,    topRight);    spec=BorderSpec(:setOutsideBorder; top=outside))
-    _setBorder(ws, CellRange(topLeft,    bottomLeft);  spec=BorderSpec(:setOutsideBorder; left=outside))
-    _setBorder(ws, CellRange(topRight,   bottomRight); spec=BorderSpec(:setOutsideBorder; right=outside))
-    _setBorder(ws, CellRange(bottomLeft, bottomRight); spec=BorderSpec(:setOutsideBorder; bottom=outside))
+    _setBorder(
+        ws, CellRange(topLeft, topRight); spec=BorderSpec(:setOutsideBorder; top=outside)
+    )
+    _setBorder(
+        ws, CellRange(topLeft, bottomLeft); spec=BorderSpec(:setOutsideBorder; left=outside)
+    )
+    _setBorder(
+        ws,
+        CellRange(topRight, bottomRight);
+        spec=BorderSpec(:setOutsideBorder; right=outside),
+    )
+    _setBorder(
+        ws,
+        CellRange(bottomLeft, bottomRight);
+        spec=BorderSpec(:setOutsideBorder; bottom=outside),
+    )
 
     return -1
-
 end

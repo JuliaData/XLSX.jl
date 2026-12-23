@@ -17,8 +17,8 @@
 # A Pareto chart's paretoLine is owned by its column series (`ownerIdx`, the
 # owner's 0-based position among the `cx:series`) and is reached with
 # `pareto = true` on the owner's position.
-function _cx_series_node(c::ChartEx, root::XML.Node, i::Integer; pareto::Bool = false)
-    sers   = _cx_series_nodes(root)
+function _cx_series_node(c::ChartEx, root::XML.Node, i::Integer; pareto::Bool=false)
+    sers = _cx_series_nodes(root)
     owners = findall(s -> isnothing(_cx_attr(s, "ownerIdx")), sers)
     n = length(owners)
     n == 0 && throw(XLSXError("Chart `$(c.name)` has no series."))
@@ -30,27 +30,32 @@ function _cx_series_node(c::ChartEx, root::XML.Node, i::Integer; pareto::Bool = 
     return sers[j]
 end
 
-_cx_series_node(c::ChartEx, i::Integer; pareto::Bool = false) =
-    _cx_series_node(c, _cx_root(c), i; pareto)
+function _cx_series_node(c::ChartEx, i::Integer; pareto::Bool=false)
+    return _cx_series_node(c, _cx_root(c), i; pareto)
+end
 
-_cx_layoutpr(c::ChartEx, i::Integer; pareto::Bool = false) =
-    first_element_with_tag(_cx_series_node(c, i; pareto), "layoutPr")
-_cx_datalabels(c::ChartEx, i::Integer; pareto::Bool = false) =
-    first_element_with_tag(_cx_series_node(c, i; pareto), "dataLabels")
+function _cx_layoutpr(c::ChartEx, i::Integer; pareto::Bool=false)
+    return first_element_with_tag(_cx_series_node(c, i; pareto), "layoutPr")
+end
+function _cx_datalabels(c::ChartEx, i::Integer; pareto::Bool=false)
+    return first_element_with_tag(_cx_series_node(c, i; pareto), "dataLabels")
+end
 
 # Attribute value as written, or `nothing` when the node or attribute is absent.
-_cx_attr(node, name) = isnothing(node) ? nothing : (s = get_attr(node, name); isempty(s) ? nothing : s)
+function _cx_attr(node, name)
+    return isnothing(node) ? nothing : (s=get_attr(node, name); isempty(s) ? nothing : s)
+end
 
-_cx_symbol(node, name) = (s = _cx_attr(node, name); isnothing(s) ? nothing : Symbol(s))
+_cx_symbol(node, name) = (s=_cx_attr(node, name); isnothing(s) ? nothing : Symbol(s))
 
 # A cx: attribute's xsd:boolean, checked: unlike `_xsd_bool`, any other text is an
 # error, as a cx: setter reads back what it is about to change.
 function _cx_bool(node, name)::Union{Nothing,Bool}
     s = _cx_attr(node, name)
     isnothing(s) && return nothing
-    s in ("1", "true")  && return true
+    s in ("1", "true") && return true
     s in ("0", "false") && return false
-    throw(XLSXError("Attribute `$name` should be a boolean. Found \"$s\"."))
+    return throw(XLSXError("Attribute `$name` should be a boolean. Found \"$s\"."))
 end
 
 function _cx_num_or_auto(node, name, T::Type)
@@ -67,7 +72,11 @@ end
 function _cx_tx_text(tx)::Union{Nothing,String}
     isnothing(tx) && return nothing
     rich = first_element_with_tag(tx, "rich")
-    t = isnothing(rich) ? child_text(first_element_with_tag(tx, "txData"), "v") : text_content(rich)
+    t = if isnothing(rich)
+        child_text(first_element_with_tag(tx, "txData"), "v")
+    else
+        text_content(rich)
+    end
     return isnothing(t) || isempty(t) ? nothing : t
 end
 
@@ -77,7 +86,9 @@ function _cx_tx_range(xf::XLSXFile, tx)::ChartRange
     return isnothing(fml) ? nothing : resolve_chartex_ref(xf, fml)
 end
 
-_cx_title_tx(c::ChartEx) = first_element_with_tag(first_element_with_tag(_cx_chart(c), "title"), "tx")
+function _cx_title_tx(c::ChartEx)
+    return first_element_with_tag(first_element_with_tag(_cx_chart(c), "title"), "tx")
+end
 
 # ---- series and data -------------------------------------------------------
 
@@ -88,8 +99,9 @@ _cx_title_tx(c::ChartEx) = first_element_with_tag(first_element_with_tag(_cx_cha
 Number of series in the chart. On a [`ChartEx`](@ref), a Pareto chart's Pareto line is not counted: it
 belongs to its column series, and is reached with `pareto = true`.
 """
-getChartSeriesCount(c::Chart)::Int   = length(_series_nodes(chart_root(c)))
-getChartSeriesCount(c::ChartEx)::Int = count(s -> isnothing(_cx_attr(s, "ownerIdx")), _cx_series_nodes(c))
+getChartSeriesCount(c::Chart)::Int = length(_series_nodes(chart_root(c)))
+getChartSeriesCount(c::ChartEx)::Int =
+    count(s -> isnothing(_cx_attr(s, "ownerIdx")), _cx_series_nodes(c))
 
 """
     getSeriesLayout(c::ChartEx, i; pareto=false) -> Symbol
@@ -100,7 +112,7 @@ the layout of series `i`'s Pareto line, `:paretoLine`; an error if it has none.
 
 See also [`getChartType`](@ref), which describes the chart as a whole.
 """
-function getSeriesLayout(c::ChartEx, i::Integer; pareto::Bool = false)::Symbol
+function getSeriesLayout(c::ChartEx, i::Integer; pareto::Bool=false)::Symbol
     lid = get_attr(_cx_series_node(c, i; pareto), "layoutId")
     isempty(lid) && throw(XLSXError("Series $i of chart `$(c.name)` has no layoutId."))
     return Symbol(lid)
@@ -108,8 +120,8 @@ end
 
 function _cx_dimension(xf::XLSXFile, dim::XML.Node)::ChartExDimension
     kind = localname(dim) == "numDim" ? :num : :str
-    fml  = child_text(dim, "f")
-    rng  = isnothing(fml) ? nothing : resolve_chartex_ref(xf, fml)
+    fml = child_text(dim, "f")
+    rng = isnothing(fml) ? nothing : resolve_chartex_ref(xf, fml)
     return ChartExDimension(kind, Symbol(get_attr(dim, "type")), fml, rng)
 end
 
@@ -123,8 +135,10 @@ function getChartDataBlocks(c::ChartEx)::Vector{ChartExData}
     chartdata = first_element_with_tag(_cx_root(c), "chartData")
     isnothing(chartdata) && return out
     for d in elements_with_tag(chartdata, "data")
-        dims = [_cx_dimension(c.package, dim) for dim in XML.eachelement(d)
-                if localname(dim) in ("numDim", "strDim")]
+        dims = [
+            _cx_dimension(c.package, dim) for
+            dim in XML.eachelement(d) if localname(dim) in ("numDim", "strDim")
+        ]
         push!(out, ChartExData(parse(Int64, get_attr(d, "id")), dims))
     end
     return out
@@ -137,14 +151,19 @@ The data block series `i` draws from, found through its `cx:dataId`. With
 `pareto = true`, series `i`'s Pareto line instead; an error if it has none.
 `nothing` if the series names no data block.
 """
-function getSeriesData(c::ChartEx, i::Integer; pareto::Bool = false)::Union{Nothing,ChartExData}
+function getSeriesData(
+    c::ChartEx, i::Integer; pareto::Bool=false
+)::Union{Nothing,ChartExData}
     idnode = first_element_with_tag(_cx_series_node(c, i; pareto), "dataId")
     isnothing(idnode) && return nothing
     id = parse(Int64, get_attr(idnode, "val"))
     blocks = getChartDataBlocks(c)
     k = findfirst(b -> b.id == id, blocks)
-    isnothing(k) &&
-        throw(XLSXError("Series $i of chart `$(c.name)` refers to data block $id, which does not exist."))
+    isnothing(k) && throw(
+        XLSXError(
+            "Series $i of chart `$(c.name)` refers to data block $id, which does not exist.",
+        ),
+    )
     return blocks[k]
 end
 
@@ -154,8 +173,9 @@ end
 The series' `hidden` attribute. With `pareto = true`, series `i`'s Pareto line
 instead; an error if it has none. `nothing` if not written.
 """
-getSeriesHidden(c::ChartEx, i::Integer; pareto::Bool = false) =
-    _cx_bool(_cx_series_node(c, i; pareto), "hidden")
+function getSeriesHidden(c::ChartEx, i::Integer; pareto::Bool=false)
+    return _cx_bool(_cx_series_node(c, i; pareto), "hidden")
+end
 
 """
     getSeriesAxisIds(c::ChartEx, i; pareto=false) -> Vector{Int64}
@@ -165,14 +185,20 @@ These are axis ids, not positions. Empty if the series names none.
 
 With `pareto = true`, series `i`'s Pareto line instead; an error if it has none.
 """
-getSeriesAxisIds(c::ChartEx, i::Integer; pareto::Bool = false)::Vector{Int64} =
-    [parse(Int64, get_attr(n, "val")) for n in elements_with_tag(_cx_series_node(c, i; pareto), "axisId")]
+getSeriesAxisIds(c::ChartEx, i::Integer; pareto::Bool=false)::Vector{Int64} = [
+    parse(Int64, get_attr(n, "val")) for
+    n in elements_with_tag(_cx_series_node(c, i; pareto), "axisId")
+]
 
 # ---- names and titles ------------------------------------------------------
 
 # The ChartRef of a c: series name; `nothing` if it has none.
-_series_name_ref(c::Chart, i::Integer) =
-    parse_chart_ref(first_element_with_tag(last(_series_pick(c, chart_root(c), i)), "tx"); read_cached_values = true)
+function _series_name_ref(c::Chart, i::Integer)
+    return parse_chart_ref(
+        first_element_with_tag(last(_series_pick(c, chart_root(c), i)), "tx");
+        read_cached_values=true,
+    )
+end
 
 """
     getSeriesName(c::Chart, i) -> Union{Nothing, String}
@@ -185,8 +211,9 @@ On a [`ChartEx`](@ref), with `pareto = true`, series `i`'s Pareto line instead; 
 """
 getSeriesName(c::Chart, i::Integer) = first_cached_string(_series_name_ref(c, i))
 
-getSeriesName(c::ChartEx, i::Integer; pareto::Bool = false) =
-    _cx_tx_text(first_element_with_tag(_cx_series_node(c, i; pareto), "tx"))
+function getSeriesName(c::ChartEx, i::Integer; pareto::Bool=false)
+    return _cx_tx_text(first_element_with_tag(_cx_series_node(c, i; pareto), "tx"))
+end
 
 """
     getSeriesNameRange(c::Chart, i) -> ChartRange
@@ -201,8 +228,11 @@ function getSeriesNameRange(c::Chart, i::Integer)
     return isnothing(r) ? nothing : _title_range(c.package, r.ref)
 end
 
-getSeriesNameRange(c::ChartEx, i::Integer; pareto::Bool = false) =
-    _cx_tx_range(c.package, first_element_with_tag(_cx_series_node(c, i; pareto), "tx"))
+function getSeriesNameRange(c::ChartEx, i::Integer; pareto::Bool=false)
+    return _cx_tx_range(
+        c.package, first_element_with_tag(_cx_series_node(c, i; pareto), "tx")
+    )
+end
 
 """
     getChartTitleRange(c::ChartEx) -> ChartRange
@@ -217,20 +247,29 @@ getChartTitleRange(c::ChartEx) = _cx_tx_range(c.package, _cx_title_tx(c))
 getChartTitleRef(c::ChartEx) = _cx_tx_ref(_cx_title_tx(c))
 
 # The cx:f text of a cx:tx, as written; `nothing` for typed text.
-_cx_tx_ref(tx) = isnothing(tx) ? nothing : child_text(first_element_with_tag(tx, "txData"), "f")
+function _cx_tx_ref(tx)
+    return isnothing(tx) ? nothing : child_text(first_element_with_tag(tx, "txData"), "f")
+end
 
-_cx_axis_title_tx(c::ChartEx, id::Integer) =
-    first_element_with_tag(first_element_with_tag(_cx_axis_node(c, id), "title"), "tx")
+function _cx_axis_title_tx(c::ChartEx, id::Integer)
+    return first_element_with_tag(
+        first_element_with_tag(_cx_axis_node(c, id), "title"), "tx"
+    )
+end
 
-getAxisTitle(c::ChartEx, id::Integer)      = _cx_tx_text(_cx_axis_title_tx(c, id))
-getAxisTitleRef(c::ChartEx, id::Integer)   = _cx_tx_ref(_cx_axis_title_tx(c, id))
-getAxisTitleRange(c::ChartEx, id::Integer) = _cx_tx_range(c.package, _cx_axis_title_tx(c, id))
+getAxisTitle(c::ChartEx, id::Integer) = _cx_tx_text(_cx_axis_title_tx(c, id))
+getAxisTitleRef(c::ChartEx, id::Integer) = _cx_tx_ref(_cx_axis_title_tx(c, id))
+function getAxisTitleRange(c::ChartEx, id::Integer)
+    return _cx_tx_range(c.package, _cx_axis_title_tx(c, id))
+end
 
-getChartTitleTextProps(c::ChartEx) =
-    parse_drawing_text(_wb(c), first_element_with_tag(_cx_chart(c), "title"))
+function getChartTitleTextProps(c::ChartEx)
+    return parse_drawing_text(_wb(c), first_element_with_tag(_cx_chart(c), "title"))
+end
 
-getLegendTextProps(c::ChartEx) =
-    parse_drawing_text(_wb(c), first_element_with_tag(_cx_chart(c), "legend"))
+function getLegendTextProps(c::ChartEx)
+    return parse_drawing_text(_wb(c), first_element_with_tag(_cx_chart(c), "legend"))
+end
 
 # ---- layout properties -----------------------------------------------------
 
@@ -259,7 +298,8 @@ function getSeriesBinning(c::ChartEx, i::Integer)::Union{Nothing,ChartExBinning}
         _cx_num_or_auto(b, "underflow", Float64),
         _cx_num_or_auto(b, "overflow", Float64),
         _cx_num_or_auto(first_element_with_tag(b, "binSize"), "val", Float64),
-        _cx_num_or_auto(first_element_with_tag(b, "binCount"), "val", Int))
+        _cx_num_or_auto(first_element_with_tag(b, "binCount"), "val", Int),
+    )
 end
 
 """
@@ -276,16 +316,22 @@ getSeriesAggregation(c::ChartEx, i::Integer)::Bool =
 
 Box & whisker quartile calculation, `:inclusive` or `:exclusive`.
 """
-getSeriesQuartileMethod(c::ChartEx, i::Integer) =
-    _cx_symbol(first_element_with_tag(_cx_layoutpr(c, i), "statistics"), "quartileMethod")
+function getSeriesQuartileMethod(c::ChartEx, i::Integer)
+    return _cx_symbol(
+        first_element_with_tag(_cx_layoutpr(c, i), "statistics"), "quartileMethod"
+    )
+end
 
 """
     getSeriesParentLabelLayout(c::ChartEx, i) -> Union{Nothing, Symbol}
 
 Treemap parent label placement, e.g. `:overlapping`, `:banner`, `:none`.
 """
-getSeriesParentLabelLayout(c::ChartEx, i::Integer) =
-    _cx_symbol(first_element_with_tag(_cx_layoutpr(c, i), "parentLabelLayout"), "val")
+function getSeriesParentLabelLayout(c::ChartEx, i::Integer)
+    return _cx_symbol(
+        first_element_with_tag(_cx_layoutpr(c, i), "parentLabelLayout"), "val"
+    )
+end
 
 const _CX_LAYOUT_FLAGS = (:meanLine, :meanMarker, :nonoutliers, :outliers, :connectorLines)
 
@@ -297,8 +343,11 @@ One attribute of `cx:layoutPr/cx:visibility`: `:meanLine`, `:meanMarker`,
 `nothing` if not written.
 """
 function getSeriesLayoutFlag(c::ChartEx, i::Integer, flag::Symbol)::Union{Nothing,Bool}
-    flag in _CX_LAYOUT_FLAGS ||
-        throw(XLSXError("Unknown layout flag `$flag`. Expected one of $(join(_CX_LAYOUT_FLAGS, ", "))."))
+    flag in _CX_LAYOUT_FLAGS || throw(
+        XLSXError(
+            "Unknown layout flag `$flag`. Expected one of $(join(_CX_LAYOUT_FLAGS, ", ")).",
+        ),
+    )
     return _cx_bool(first_element_with_tag(_cx_layoutpr(c, i), "visibility"), String(flag))
 end
 
@@ -313,10 +362,17 @@ Whether series `i`'s data labels show `:seriesName`, `:categoryName` or
 `:value`, from `cx:dataLabels/cx:visibility`. With `pareto = true`, series `i`'s
 Pareto line instead; an error if it has none. `nothing` if not written.
 """
-function getLabelFlag(c::ChartEx, i::Integer, flag::Symbol; pareto::Bool = false)::Union{Nothing,Bool}
-    flag in _CX_LABEL_FLAGS ||
-        throw(XLSXError("Unknown label flag `$flag`. Expected one of $(join(_CX_LABEL_FLAGS, ", "))."))
-    return _cx_bool(first_element_with_tag(_cx_datalabels(c, i; pareto), "visibility"), String(flag))
+function getLabelFlag(
+    c::ChartEx, i::Integer, flag::Symbol; pareto::Bool=false
+)::Union{Nothing,Bool}
+    flag in _CX_LABEL_FLAGS || throw(
+        XLSXError(
+            "Unknown label flag `$flag`. Expected one of $(join(_CX_LABEL_FLAGS, ", ")).",
+        ),
+    )
+    return _cx_bool(
+        first_element_with_tag(_cx_datalabels(c, i; pareto), "visibility"), String(flag)
+    )
 end
 
 """
@@ -332,26 +388,54 @@ Elements → Data Labels. When two or more parts show, they are separated by
 As in Excel, a histogram's or Pareto chart's labels have no category name, and a
 Pareto line (`pareto = true`) has no labels at all; both are errors.
 """
-function setLabelFlag(c::ChartEx, i::Integer, flag::Symbol, on::Bool; pareto::Bool = false)
-    flag in _CX_LABEL_FLAGS ||
-        throw(XLSXError("Unknown label flag `$flag`. Expected one of $(join(_CX_LABEL_FLAGS, ", "))."))
-    pareto && throw(XLSXError(
-        "Excel shows no data labels on a Pareto line. Label its bars instead, with `pareto = false`."))
+function setLabelFlag(c::ChartEx, i::Integer, flag::Symbol, on::Bool; pareto::Bool=false)
+    flag in _CX_LABEL_FLAGS || throw(
+        XLSXError(
+            "Unknown label flag `$flag`. Expected one of $(join(_CX_LABEL_FLAGS, ", ")).",
+        ),
+    )
+    pareto && throw(
+        XLSXError(
+            "Excel shows no data labels on a Pareto line. Label its bars instead, with `pareto = false`.",
+        ),
+    )
     kind = getChartType(c)
-    flag === :categoryName && kind in (:histogram, :pareto) && throw(XLSXError(
-        "A $kind chart's data labels have no category name, as in Excel. Use `:seriesName` or `:value`."))
-    return _cx_edit_series!(c, i, (ser, pfx) ->
-        rebuild_path(ser, [(NS_CX, "dataLabels") => "dataLabels"], function (lbl)
-            lbl = _cx_visibility_off(lbl, pfx)
-            vis = first_element_with_tag(lbl, "visibility")
-            new = with_attribute(vis, String(flag), on ? "1" : "0")
-            lbl = replace_child(lbl, vis, new)
-            shown = count(f -> _cx_bool(new, String(f)) === true, _CX_LABEL_FLAGS)
-            shown >= 2 && isnothing(first_element_with_tag(lbl, "separator")) &&
-                (lbl = insert_child(lbl, (NS_CX, "dataLabels"),
-                                    XML.Element(prefixed_tag(pfx[NS_CX], "separator"), XML.Text(", "))))
-            return lbl
-        end; prefixes = pfx, parent_key = (NS_CX, "series")))
+    flag === :categoryName &&
+        kind in (:histogram, :pareto) &&
+        throw(
+            XLSXError(
+                "A $kind chart's data labels have no category name, as in Excel. Use `:seriesName` or `:value`.",
+            ),
+        )
+    return _cx_edit_series!(
+        c,
+        i,
+        (ser, pfx) -> rebuild_path(
+            ser,
+            [(NS_CX, "dataLabels") => "dataLabels"],
+            function (lbl)
+                lbl = _cx_visibility_off(lbl, pfx)
+                vis = first_element_with_tag(lbl, "visibility")
+                new = with_attribute(vis, String(flag), on ? "1" : "0")
+                lbl = replace_child(lbl, vis, new)
+                shown = count(f -> _cx_bool(new, String(f)) === true, _CX_LABEL_FLAGS)
+                shown >= 2 &&
+                    isnothing(first_element_with_tag(lbl, "separator")) &&
+                    (
+                        lbl = insert_child(
+                            lbl,
+                            (NS_CX, "dataLabels"),
+                            XML.Element(
+                                prefixed_tag(pfx[NS_CX], "separator"), XML.Text(", ")
+                            ),
+                        )
+                    )
+                return lbl
+            end;
+            prefixes=pfx,
+            parent_key=(NS_CX, "series"),
+        ),
+    )
 end
 
 """
@@ -362,8 +446,11 @@ Where the data labels of series `i` are drawn.
 !!! warning "Deprecated"
     Use [`getDataLabelPosition`](@ref), which does the same on every chart.
 """
-function getLabelPosition(c::ChartEx, i::Integer; pareto::Bool = false)
-    Base.depwarn("`getLabelPosition(c, i)` is deprecated; use `getDataLabelPosition(c, i)`.", :getLabelPosition)
+function getLabelPosition(c::ChartEx, i::Integer; pareto::Bool=false)
+    Base.depwarn(
+        "`getLabelPosition(c, i)` is deprecated; use `getDataLabelPosition(c, i)`.",
+        :getLabelPosition,
+    )
     return getDataLabelPosition(c, i; pareto)
 end
 
@@ -371,7 +458,7 @@ end
 
 # The cx:dataPt for 1-based `point` of series `i`, or `nothing` if Excel never
 # formatted that point. cx:dataPt idx is 0-based.
-function _cx_datapt(c::ChartEx, i::Integer, point::Integer; pareto::Bool = false)
+function _cx_datapt(c::ChartEx, i::Integer, point::Integer; pareto::Bool=false)
     point >= 1 || throw(XLSXError("Data point positions start at 1; asked for $point."))
     for dp in elements_with_tag(_cx_series_node(c, i; pareto), "dataPt")
         tryparse(Int, get_attr(dp, "idx")) == point - 1 && return dp
@@ -381,8 +468,9 @@ end
 
 # spPr cascade: data point, then series. As for c:, nothing above the series
 # describes a series' graphic; the rest comes from the style part.
-function _cx_shape_chain(c::ChartEx, i::Integer; point::Union{Nothing,Integer} = nothing,
-                         pareto::Bool = false)
+function _cx_shape_chain(
+    c::ChartEx, i::Integer; point::Union{Nothing,Integer}=nothing, pareto::Bool=false
+)
     chain = FormatSite[]
     if !isnothing(point)
         dp = _cx_datapt(c, i, point; pareto)
@@ -393,10 +481,12 @@ function _cx_shape_chain(c::ChartEx, i::Integer; point::Union{Nothing,Integer} =
 end
 
 # txPr cascade for data labels: series, then chart space. cx has no chart groups.
-_cx_text_chain(c::ChartEx, i::Integer; pareto::Bool = false) = FormatSite[
-    _site_path(:series,     :text, _cx_series_node(c, i; pareto), "dataLabels", "txPr"),
-    _site_path(:chartspace, :text, _cx_root(c),                   "txPr"),
-]
+function _cx_text_chain(c::ChartEx, i::Integer; pareto::Bool=false)
+    return FormatSite[
+        _site_path(:series, :text, _cx_series_node(c, i; pareto), "dataLabels", "txPr"),
+        _site_path(:chartspace, :text, _cx_root(c), "txPr"),
+    ]
+end
 
 """
     getSeriesFill(c::ChartEx, i::Integer; point=nothing, pareto=false) -> Effective{DrawingFill}
@@ -425,9 +515,11 @@ Change Colors → Monochromatic), whose shades Excel computes in a way that is n
 reproduced. The colour of a series, or of a point's branch, is checked against
 Excel up to the 8th; later ones follow the variations the colours part lists.
 """
-function getSeriesFill(c::ChartEx, i::Integer; point::Union{Nothing,Integer} = nothing, pareto::Bool = false)
+function getSeriesFill(
+    c::ChartEx, i::Integer; point::Union{Nothing,Integer}=nothing, pareto::Bool=false
+)
     chain = _cx_shape_chain(c, i; point, pareto)
-    site  = _cx_style_fill_site(c, i; point, pareto)
+    site = _cx_style_fill_site(c, i; point, pareto)
     isnothing(site) || push!(chain, site)
     return _walk_fill(_wb(c), chain)
 end
@@ -439,8 +531,11 @@ Resolve the outline of series `i`, or of one data point of it, walking
 `cx:dataPt/cx:spPr` then `cx:series/cx:spPr`. With `pareto = true`, series
 `i`'s Pareto line instead; an error if it has none.
 """
-getSeriesLine(c::ChartEx, i::Integer; point::Union{Nothing,Integer} = nothing, pareto::Bool = false) =
-    _walk_line(_wb(c), _cx_shape_chain(c, i; point, pareto))
+function getSeriesLine(
+    c::ChartEx, i::Integer; point::Union{Nothing,Integer}=nothing, pareto::Bool=false
+)
+    return _walk_line(_wb(c), _cx_shape_chain(c, i; point, pareto))
+end
 
 """
     getLabelTextProp(c::ChartEx, i::Integer, field::Symbol; pareto=false) -> Effective
@@ -450,8 +545,9 @@ Resolve one field of the data-label text formatting for series `i`, walking
 series `i`'s Pareto line instead; an error if it has none. See the `Chart`
 method for how fields inherit.
 """
-getLabelTextProp(c::ChartEx, i::Integer, field::Symbol; pareto::Bool = false) =
-    _resolve_text_field(_wb(c), _cx_text_chain(c, i; pareto), field)
+function getLabelTextProp(c::ChartEx, i::Integer, field::Symbol; pareto::Bool=false)
+    return _resolve_text_field(_wb(c), _cx_text_chain(c, i; pareto), field)
+end
 
 # ---- write path -------------------------------------------------------------
 #
@@ -464,21 +560,28 @@ const _CX_ROOT_KEY = (NS_CX, "chartSpace")
 
 # rebuild_path steps from `root` to series `i`. Matches by node identity, so the
 # series node must come from the same root the path is applied to.
-function _cx_series_path(c::ChartEx, root::XML.Node, i::Integer; pareto::Bool = false)
+function _cx_series_path(c::ChartEx, root::XML.Node, i::Integer; pareto::Bool=false)
     ser = _cx_series_node(c, root, i; pareto)
-    return [(NS_CX, "chart")          => "chart",
-            (NS_CX, "plotArea")       => "plotArea",
-            (NS_CX, "plotAreaRegion") => "plotAreaRegion",
-            (NS_CX, "series")         => ("series", n -> n === ser)]
+    return [
+        (NS_CX, "chart") => "chart",
+        (NS_CX, "plotArea") => "plotArea",
+        (NS_CX, "plotAreaRegion") => "plotAreaRegion",
+        (NS_CX, "series") => ("series", n -> n === ser),
+    ]
 end
 
 # Apply `f(ser, pfx)` to series `i` and write the part back once. A throw inside
 # `f` leaves the part untouched.
-function _cx_edit_series!(c::ChartEx, i::Integer, f; pareto::Bool = false)
+function _cx_edit_series!(c::ChartEx, i::Integer, f; pareto::Bool=false)
     root = _cx_root(c)
-    pfx  = chart_ns_prefixes(root)
-    new  = rebuild_path(root, _cx_series_path(c, root, i; pareto), ser -> f(ser, pfx);
-                        prefixes = pfx, parent_key = _CX_ROOT_KEY)
+    pfx = chart_ns_prefixes(root)
+    new = rebuild_path(
+        root,
+        _cx_series_path(c, root, i; pareto),
+        ser -> f(ser, pfx);
+        prefixes=pfx,
+        parent_key=_CX_ROOT_KEY,
+    )
     set_chart_root!(c, new)
     return c
 end
@@ -489,8 +592,15 @@ _cx_idx(n) = tryparse(Int, get_attr(n, "idx"))
 # `make()` if absent. A created child goes in index order among its `tag`
 # siblings, or at its schema position if it is the first. `idx_of` reads an
 # index from a sibling; `parent_key` is `parent`'s SchemaKey.
-function _with_indexed_child(parent::XML.Node, parent_key::SchemaKey, tag::AbstractString,
-                             idx::Integer, idx_of, make, f)
+function _with_indexed_child(
+    parent::XML.Node,
+    parent_key::SchemaKey,
+    tag::AbstractString,
+    idx::Integer,
+    idx_of,
+    make,
+    f,
+)
     kids = XML.children(parent)
     j = findfirst(k -> localname(k) == tag && idx_of(k) == idx, kids)
     if isnothing(j)
@@ -500,10 +610,12 @@ function _with_indexed_child(parent::XML.Node, parent_key::SchemaKey, tag::Abstr
             parent = insert_child(parent, parent_key, fresh)       # first one: schema position
         else
             # before the first sibling with a larger index, else after the last
-            k  = findfirst(p -> something(idx_of(kids[p]), -1) > idx, sibs)
+            k = findfirst(p -> something(idx_of(kids[p]), -1) > idx, sibs)
             at = isnothing(k) ? last(sibs) + 1 : sibs[k]
             new_kids = Vector{eltype(kids)}(undef, 0)
-            append!(new_kids, kids[1:at-1]); push!(new_kids, fresh); append!(new_kids, kids[at:end])
+            append!(new_kids, kids[1:(at - 1)])
+            push!(new_kids, fresh)
+            append!(new_kids, kids[at:end])
             parent = _with_children(parent, new_kids)
         end
         j = findfirst(n -> n === fresh, XML.children(parent))
@@ -517,31 +629,57 @@ end
 # larger idx, or in schema position (after the last dataPt) if there is none.
 function _cx_with_datapt(ser::XML.Node, point::Integer, pfx, f)
     point >= 1 || throw(XLSXError("Data point positions start at 1; asked for $point."))
-    return _with_indexed_child(ser, (NS_CX, "series"), "dataPt", point - 1, _cx_idx,
-        () -> XML.Element(prefixed_tag(pfx[NS_CX], "dataPt"); idx = string(point - 1)), f)
+    return _with_indexed_child(
+        ser,
+        (NS_CX, "series"),
+        "dataPt",
+        point - 1,
+        _cx_idx,
+        () -> XML.Element(prefixed_tag(pfx[NS_CX], "dataPt"); idx=string(point - 1)),
+        f,
+    )
 end
 
 # Apply `f(spPr, pfx)` to the spPr of series `i`, or of one of its points.
 # With `create = false`, a missing spPr (or dataPt) means there is nothing to
 # change, and nothing is created: removing a fill that was never written must
 # not leave an empty <cx:spPr/> behind.
-function _cx_set_shape!(c::ChartEx, i::Integer, point, f; create::Bool = true, pareto::Bool = false)
-    isnothing(point) || point >= 1 ||
+function _cx_set_shape!(
+    c::ChartEx, i::Integer, point, f; create::Bool=true, pareto::Bool=false
+)
+    isnothing(point) ||
+        point >= 1 ||
         throw(XLSXError("Data point positions start at 1; asked for $point."))
-    _cx_edit_series!(c, i, (ser, pfx) -> begin
-        edit(node, key) =
-            (!create && isnothing(first_element_with_tag(node, "spPr"))) ? node :
-            rebuild_path(node, [(NS_A, "spPr") => "spPr"], sp -> f(sp, pfx);
-                         prefixes = pfx, parent_key = key)
-        isnothing(point) && return edit(ser, (NS_CX, "series"))
-        (!create && isnothing(_cx_datapt_in(ser, point))) && return ser
-        return _cx_with_datapt(ser, point, pfx, dp -> edit(dp, (NS_CX, "dataPt")))
-    end; pareto)
+    _cx_edit_series!(
+        c,
+        i,
+        (ser, pfx) -> begin
+            function edit(node, key)
+                return if (!create && isnothing(first_element_with_tag(node, "spPr")))
+                    node
+                else
+                    rebuild_path(
+                        node,
+                        [(NS_A, "spPr") => "spPr"],
+                        sp -> f(sp, pfx);
+                        prefixes=pfx,
+                        parent_key=key,
+                    )
+                end
+            end
+            isnothing(point) && return edit(ser, (NS_CX, "series"))
+            (!create && isnothing(_cx_datapt_in(ser, point))) && return ser
+            return _cx_with_datapt(ser, point, pfx, dp -> edit(dp, (NS_CX, "dataPt")))
+        end;
+        pareto,
+    )
 end
 
-_cx_datapt_in(ser, point) =
-    findfirst(k -> localname(k) == "dataPt" && _cx_idx(k) == point - 1,
-              XML.children(ser))
+function _cx_datapt_in(ser, point)
+    return findfirst(
+        k -> localname(k) == "dataPt" && _cx_idx(k) == point - 1, XML.children(ser)
+    )
+end
 
 """
     setSeriesFill(c::ChartEx, i, color; point=nothing, pareto=false) -> ChartEx
@@ -555,27 +693,54 @@ point. `:inherit` never creates anything.
 
 Returns `c`, which remains valid.
 """
-setSeriesFill(c::ChartEx, i::Integer, color::Union{AbstractString,Colors.Colorant,SchemeColor};
-              point::Union{Nothing,Integer} = nothing, pareto::Bool = false) =
-    _cx_set_shape!(c, i, point, (sp, pfx) -> _sp_with_fill(sp, (NS_A, "spPr"), color, pfx); pareto)
+function setSeriesFill(
+    c::ChartEx,
+    i::Integer,
+    color::Union{AbstractString,Colors.Colorant,SchemeColor};
+    point::Union{Nothing,Integer}=nothing,
+    pareto::Bool=false,
+)
+    return _cx_set_shape!(
+        c, i, point, (sp, pfx) -> _sp_with_fill(sp, (NS_A, "spPr"), color, pfx); pareto
+    )
+end
 
-function setSeriesFill(c::ChartEx, i::Integer, what::Symbol;
-                       point::Union{Nothing,Integer} = nothing, pareto::Bool = false)
-    what === :inherit &&
-        return _cx_set_shape!(c, i, point, (sp, pfx) -> _sp_with_fill(sp, (NS_A, "spPr"), :inherit, pfx);
-                              create = false, pareto)
-    what === :none &&
-        return _cx_set_shape!(c, i, point, (sp, pfx) -> _sp_with_fill(sp, (NS_A, "spPr"), :none, pfx); pareto)
+function setSeriesFill(
+    c::ChartEx,
+    i::Integer,
+    what::Symbol;
+    point::Union{Nothing,Integer}=nothing,
+    pareto::Bool=false,
+)
+    what === :inherit && return _cx_set_shape!(
+        c,
+        i,
+        point,
+        (sp, pfx) -> _sp_with_fill(sp, (NS_A, "spPr"), :inherit, pfx);
+        create=false,
+        pareto,
+    )
+    what === :none && return _cx_set_shape!(
+        c, i, point, (sp, pfx) -> _sp_with_fill(sp, (NS_A, "spPr"), :none, pfx); pareto
+    )
     return setSeriesFill(c, i, String(what); point, pareto)
 end
 
 # Apply `f(ln, pfx)` to the a:ln of series `i`, or of one of its points,
 # creating the a:ln and its cx:spPr if absent. One rebuild; a throw inside `f`
 # leaves the part untouched.
-_cx_set_line!(c::ChartEx, i::Integer, point, f; create::Bool = true, pareto::Bool = false) =
-    _cx_set_shape!(c, i, point,
-                   (sp, pfx) -> _sp_with_line(sp, (NS_A, "spPr"), ln -> f(ln, pfx), pfx);
-                   create, pareto)
+function _cx_set_line!(
+    c::ChartEx, i::Integer, point, f; create::Bool=true, pareto::Bool=false
+)
+    return _cx_set_shape!(
+        c,
+        i,
+        point,
+        (sp, pfx) -> _sp_with_line(sp, (NS_A, "spPr"), ln -> f(ln, pfx), pfx);
+        create,
+        pareto,
+    )
+end
 
 """
     setSeriesLine(c::ChartEx, i; point=nothing, pareto=false, color, width, dash, cap, compound, join, miterLimit) -> ChartEx
@@ -592,22 +757,41 @@ The symbol form acts on the whole outline: `:none` writes an `a:ln` whose fill i
 
 Returns `c`, which remains valid.
 """
-function setSeriesLine(c::ChartEx, i::Integer; point::Union{Nothing,Integer} = nothing,
-                       pareto::Bool = false,
-                       color = nothing, width = nothing, dash = nothing,
-                       cap = nothing, compound = nothing,
-                       join = nothing, miterLimit = nothing)
+function setSeriesLine(
+    c::ChartEx,
+    i::Integer;
+    point::Union{Nothing,Integer}=nothing,
+    pareto::Bool=false,
+    color=nothing,
+    width=nothing,
+    dash=nothing,
+    cap=nothing,
+    compound=nothing,
+    join=nothing,
+    miterLimit=nothing,
+)
     all(isnothing, (color, width, dash, cap, compound, join, miterLimit)) && return c
-    return _cx_set_line!(c, i, point, (ln, pfx) ->
-        _ln_with(ln, pfx; color, width, dash, cap, compound, join, miterLimit); pareto)
+    return _cx_set_line!(
+        c,
+        i,
+        point,
+        (ln, pfx) -> _ln_with(ln, pfx; color, width, dash, cap, compound, join, miterLimit);
+        pareto,
+    )
 end
 
-function setSeriesLine(c::ChartEx, i::Integer, what::Symbol;
-                       point::Union{Nothing,Integer} = nothing, pareto::Bool = false)
-    what === :inherit &&
-        return _cx_set_shape!(c, i, point, (sp, _) -> remove_child(sp, "ln"); create = false, pareto)
+function setSeriesLine(
+    c::ChartEx,
+    i::Integer,
+    what::Symbol;
+    point::Union{Nothing,Integer}=nothing,
+    pareto::Bool=false,
+)
+    what === :inherit && return _cx_set_shape!(
+        c, i, point, (sp, _) -> remove_child(sp, "ln"); create=false, pareto
+    )
     what === :none && return setSeriesLineColor(c, i, :none; point, pareto)
-    throw(XLSXError("`$what` is not a line instruction; use `:none` or `:inherit`."))
+    return throw(XLSXError("`$what` is not a line instruction; use `:none` or `:inherit`."))
 end
 
 """
@@ -618,9 +802,11 @@ $(_DOC_COLOR_ARG) `:none` writes an outline with `<a:noFill/>`; `:inherit`
 removes the color and leaves the rest of the `a:ln`. With `pareto = true`,
 series `i`'s Pareto line instead; an error if it has none.
 """
-setSeriesLineColor(c::ChartEx, i::Integer, color; point::Union{Nothing,Integer} = nothing,
-                   pareto::Bool = false) =
-    _cx_set_line!(c, i, point, (ln, pfx) -> _ln_with_color(ln, color, pfx); pareto)
+function setSeriesLineColor(
+    c::ChartEx, i::Integer, color; point::Union{Nothing,Integer}=nothing, pareto::Bool=false
+)
+    return _cx_set_line!(c, i, point, (ln, pfx) -> _ln_with_color(ln, color, pfx); pareto)
+end
 
 """
     setSeriesLineWidth(c::ChartEx, i, points; point=nothing, pareto=false) -> ChartEx
@@ -629,9 +815,11 @@ Set the width of series `i`'s outline, or of data point `point`'s, in points —
 a `Real` from 0 to 1584 — or `:inherit` to remove it. With `pareto = true`,
 series `i`'s Pareto line instead.
 """
-setSeriesLineWidth(c::ChartEx, i::Integer, pts; point::Union{Nothing,Integer} = nothing,
-                   pareto::Bool = false) =
-    _cx_set_line!(c, i, point, (ln, _) -> _ln_with_width(ln, pts); pareto)
+function setSeriesLineWidth(
+    c::ChartEx, i::Integer, pts; point::Union{Nothing,Integer}=nothing, pareto::Bool=false
+)
+    return _cx_set_line!(c, i, point, (ln, _) -> _ln_with_width(ln, pts); pareto)
+end
 
 """
     setSeriesLineDash(c::ChartEx, i, dash; point=nothing, pareto=false) -> ChartEx
@@ -640,9 +828,11 @@ Set the dash pattern of series `i`'s outline, or of data point `point`'s:
 $(_doc_syms(DASH_VALUES)), or Excel's names $(_doc_aliases(DASH_ALIASES)); or
 `:inherit` to remove it. With `pareto = true`, series `i`'s Pareto line instead.
 """
-setSeriesLineDash(c::ChartEx, i::Integer, dash; point::Union{Nothing,Integer} = nothing,
-                  pareto::Bool = false) =
-    _cx_set_line!(c, i, point, (ln, pfx) -> _ln_with_dash(ln, dash, pfx); pareto)
+function setSeriesLineDash(
+    c::ChartEx, i::Integer, dash; point::Union{Nothing,Integer}=nothing, pareto::Bool=false
+)
+    return _cx_set_line!(c, i, point, (ln, pfx) -> _ln_with_dash(ln, dash, pfx); pareto)
+end
 
 """
     setSeriesLineCap(c::ChartEx, i, cap; point=nothing, pareto=false) -> ChartEx
@@ -651,9 +841,11 @@ Set how series `i`'s outline ends, or data point `point`'s:
 $(_doc_syms(CAP_VALUES)), or Excel's names $(_doc_aliases(CAP_ALIASES)); or
 `:inherit` to remove it. With `pareto = true`, series `i`'s Pareto line instead.
 """
-setSeriesLineCap(c::ChartEx, i::Integer, cap; point::Union{Nothing,Integer} = nothing,
-                 pareto::Bool = false) =
-    _cx_set_line!(c, i, point, (ln, _) -> _ln_with_cap(ln, cap); pareto)
+function setSeriesLineCap(
+    c::ChartEx, i::Integer, cap; point::Union{Nothing,Integer}=nothing, pareto::Bool=false
+)
+    return _cx_set_line!(c, i, point, (ln, _) -> _ln_with_cap(ln, cap); pareto)
+end
 
 """
     setSeriesLineCompound(c::ChartEx, i, cmpd; point=nothing, pareto=false) -> ChartEx
@@ -662,9 +854,11 @@ Set the compound line type of series `i`'s outline, or data point `point`'s:
 $(_doc_syms(CMPD_VALUES)), or Excel's names $(_doc_aliases(CMPD_ALIASES)); or
 `:inherit` to remove it. With `pareto = true`, series `i`'s Pareto line instead.
 """
-setSeriesLineCompound(c::ChartEx, i::Integer, cmpd; point::Union{Nothing,Integer} = nothing,
-                      pareto::Bool = false) =
-    _cx_set_line!(c, i, point, (ln, _) -> _ln_with_compound(ln, cmpd); pareto)
+function setSeriesLineCompound(
+    c::ChartEx, i::Integer, cmpd; point::Union{Nothing,Integer}=nothing, pareto::Bool=false
+)
+    return _cx_set_line!(c, i, point, (ln, _) -> _ln_with_compound(ln, cmpd); pareto)
+end
 
 """
     setSeriesLineJoin(c::ChartEx, i, join; point=nothing, pareto=false) -> ChartEx
@@ -673,9 +867,11 @@ Set how the segments of series `i`'s outline meet, or data point `point`'s:
 $(_doc_syms(JOIN_VALUES)); or `:inherit` to remove it. Changing the join discards
 any miter limit. With `pareto = true`, series `i`'s Pareto line instead.
 """
-setSeriesLineJoin(c::ChartEx, i::Integer, join; point::Union{Nothing,Integer} = nothing,
-                  pareto::Bool = false) =
-    _cx_set_line!(c, i, point, (ln, pfx) -> _ln_with_join(ln, join, pfx); pareto)
+function setSeriesLineJoin(
+    c::ChartEx, i::Integer, join; point::Union{Nothing,Integer}=nothing, pareto::Bool=false
+)
+    return _cx_set_line!(c, i, point, (ln, pfx) -> _ln_with_join(ln, join, pfx); pareto)
+end
 
 """
     setSeriesLineMiterLimit(c::ChartEx, i, limit; point=nothing, pareto=false) -> ChartEx
@@ -685,9 +881,11 @@ Set the miter limit of series `i`'s outline, or data point `point`'s, as a
 already have a miter join ([`setSeriesLineJoin`](@ref)). With `pareto = true`,
 series `i`'s Pareto line instead.
 """
-setSeriesLineMiterLimit(c::ChartEx, i::Integer, lim; point::Union{Nothing,Integer} = nothing,
-                        pareto::Bool = false) =
-    _cx_set_line!(c, i, point, (ln, _) -> _ln_with_miter_limit(ln, lim); pareto)
+function setSeriesLineMiterLimit(
+    c::ChartEx, i::Integer, lim; point::Union{Nothing,Integer}=nothing, pareto::Bool=false
+)
+    return _cx_set_line!(c, i, point, (ln, _) -> _ln_with_miter_limit(ln, lim); pareto)
+end
 
 # A created cx:dataLabels showing no flags would show labels with Excel's
 # defaults, as c:dLbls does, so all three are written off when creating one.
@@ -695,8 +893,9 @@ setSeriesLineMiterLimit(c::ChartEx, i::Integer, lim; point::Union{Nothing,Intege
 
 function _cx_visibility_off(lbl::XML.Node, pfx::Dict{String,String})
     isnothing(first_element_with_tag(lbl, "visibility")) || return lbl
-    vis = XML.Element(prefixed_tag(pfx[NS_CX], "visibility");
-                      seriesName = "0", categoryName = "0", value = "0")
+    vis = XML.Element(
+        prefixed_tag(pfx[NS_CX], "visibility"); seriesName="0", categoryName="0", value="0"
+    )
     return insert_child(lbl, (NS_CX, "dataLabels"), vis)
 end
 
@@ -715,26 +914,38 @@ defaults rather than none.
 
 Returns `c`, which remains valid.
 """
-function setLabelTextProp(c::ChartEx, i::Integer, field::Symbol, value; pareto::Bool = false)
-    get(_RUN_PROP_ALIASES, field, field) in _RUN_PROP_FIELDS || throw(XLSXError(
-        "`$field` is not a text property. Valid fields: " *
-        join(_RUN_PROP_FIELDS, ", ") * "; or Excel's names " *
-        join(("$k (= $v)" for (k, v) in _RUN_PROP_ALIASES), ", ") * "."))
-    return _cx_edit_series!(c, i, (ser, pfx) ->
-        rebuild_path(ser, [(NS_CX, "dataLabels") => "dataLabels"],
-                     lbl -> _cx_label_transform(lbl, field, value, pfx);
-                     prefixes = pfx, parent_key = (NS_CX, "series"));
-        pareto)
+function setLabelTextProp(c::ChartEx, i::Integer, field::Symbol, value; pareto::Bool=false)
+    get(_RUN_PROP_ALIASES, field, field) in _RUN_PROP_FIELDS || throw(
+        XLSXError(
+            "`$field` is not a text property. Valid fields: " *
+            join(_RUN_PROP_FIELDS, ", ") *
+            "; or Excel's names " *
+            join(("$k (= $v)" for (k, v) in _RUN_PROP_ALIASES), ", ") *
+            ".",
+        ),
+    )
+    return _cx_edit_series!(
+        c,
+        i,
+        (ser, pfx) -> rebuild_path(
+            ser,
+            [(NS_CX, "dataLabels") => "dataLabels"],
+            lbl -> _cx_label_transform(lbl, field, value, pfx);
+            prefixes=pfx,
+            parent_key=(NS_CX, "series"),
+        );
+        pareto,
+    )
 end
 
 # Apply `field` to the cx:dataLabels' cx:txPr, creating the text body and the
 # visibility flags if this is the first formatting written here.
 function _cx_label_transform(lbl::XML.Node, field::Symbol, value, pfx::Dict{String,String})
     lbl = _cx_visibility_off(lbl, pfx)
-    tx  = first_element_with_tag(lbl, "txPr")
+    tx = first_element_with_tag(lbl, "txPr")
     if isnothing(tx)
         lbl = insert_child(lbl, (NS_CX, "dataLabels"), _new_text_body("txPr", pfx, NS_CX))
-        tx  = first_element_with_tag(lbl, "txPr")
+        tx = first_element_with_tag(lbl, "txPr")
     end
     return replace_child(lbl, tx, _text_with_run_prop(tx, field, value, pfx))
 end
@@ -752,10 +963,13 @@ Creates the title if the chart has none. Returns `c`, which remains valid.
 
 $(_DOC_TEXT_FIELD_ARG)
 """
-setChartTitleTextProp(c::ChartEx, field::Symbol, value) =
-    _cx_edit_at!(c, [(NS_CX, "chart") => "chart",
-                     (NS_CX, "title") => "title"],
-                 (t, pfx) -> _both_with_run_prop(t, (NS_CX, "title"), field, value, pfx; ns = NS_CX))
+function setChartTitleTextProp(c::ChartEx, field::Symbol, value)
+    return _cx_edit_at!(
+        c,
+        [(NS_CX, "chart") => "chart", (NS_CX, "title") => "title"],
+        (t, pfx) -> _both_with_run_prop(t, (NS_CX, "title"), field, value, pfx; ns=NS_CX),
+    )
+end
 
 """
     setLegendTextProp(c::ChartEx, field, value) -> ChartEx
@@ -765,20 +979,29 @@ Creates the legend if the chart has none. Returns `c`, which remains valid.
 
 $(_DOC_TEXT_FIELD_ARG)
 """
-setLegendTextProp(c::ChartEx, field::Symbol, value) =
-    _cx_edit_at!(c, [(NS_CX, "chart")  => "chart",
-                     (NS_CX, "legend") => "legend"],
-                 (lg, pfx) -> _txpr_with_run_prop(lg, (NS_CX, "legend"), field, value, pfx; ns = NS_CX))
+function setLegendTextProp(c::ChartEx, field::Symbol, value)
+    return _cx_edit_at!(
+        c,
+        [(NS_CX, "chart") => "chart", (NS_CX, "legend") => "legend"],
+        (lg, pfx) ->
+            _txpr_with_run_prop(lg, (NS_CX, "legend"), field, value, pfx; ns=NS_CX),
+    )
+end
 
 # cx:legend positions by `pos` and `align`. Top-right is the right side,
 # aligned to its start, as Excel writes it.
-const _CX_LEGEND_POS = Dict("b" => ("b", "ctr"), "t" => ("t", "ctr"), "l" => ("l", "ctr"),
-                            "r" => ("r", "ctr"), "tr" => ("r", "min"))
+const _CX_LEGEND_POS = Dict(
+    "b" => ("b", "ctr"),
+    "t" => ("t", "ctr"),
+    "l" => ("l", "ctr"),
+    "r" => ("r", "ctr"),
+    "tr" => ("r", "min"),
+)
 
 _cx_legend(c::ChartEx) = first_element_with_tag(_cx_chart(c), "legend")
 
 function getLegendPos(c::ChartEx)
-    lg  = _cx_legend(c)
+    lg = _cx_legend(c)
     pos = _cx_attr(lg, "pos")
     isnothing(pos) && return nothing
     return pos == "r" && _cx_attr(lg, "align") == "min" ? :tr : Symbol(pos)
@@ -788,23 +1011,27 @@ getLegendOverlay(c::ChartEx) = _cx_bool(_cx_legend(c), "overlay")
 
 _cx_with_overlay(lg, o) = with_attribute(lg, "overlay", o === :inherit ? nothing : o)
 
-function setLegendPos(c::ChartEx, pos::Symbol; overlay = nothing)
+function setLegendPos(c::ChartEx, pos::Symbol; overlay=nothing)
     p = _legend_pos(pos)
     o = isnothing(overlay) ? nothing : _legend_overlay(overlay)
     pa, al = p === :inherit ? (nothing, nothing) : _CX_LEGEND_POS[p]
-    return _cx_edit_at!(c, [(NS_CX, "chart")  => "chart",
-                            (NS_CX, "legend") => "legend"],
-                        (lg, pfx) -> begin
-        lg = with_attribute(with_attribute(lg, "pos", pa), "align", al)
-        isnothing(o) ? lg : _cx_with_overlay(lg, o)
-    end)
+    return _cx_edit_at!(
+        c,
+        [(NS_CX, "chart") => "chart", (NS_CX, "legend") => "legend"],
+        (lg, pfx) -> begin
+            lg = with_attribute(with_attribute(lg, "pos", pa), "align", al)
+            isnothing(o) ? lg : _cx_with_overlay(lg, o)
+        end,
+    )
 end
 
 function setLegendOverlay(c::ChartEx, overlay::Union{Bool,Symbol})
     o = _legend_overlay(overlay)
-    return _cx_edit_at!(c, [(NS_CX, "chart")  => "chart",
-                            (NS_CX, "legend") => "legend"],
-                        (lg, pfx) -> _cx_with_overlay(lg, o))
+    return _cx_edit_at!(
+        c,
+        [(NS_CX, "chart") => "chart", (NS_CX, "legend") => "legend"],
+        (lg, pfx) -> _cx_with_overlay(lg, o),
+    )
 end
 
 """
@@ -813,18 +1040,24 @@ end
 The `id` of each `cx:axis`, in document order. These are the values
 [`getSeriesAxisIds`](@ref) refers to.
 """
-getChartAxisIds(c::ChartEx)::Vector{Int64} =
-    [parse(Int64, get_attr(a, "id")) for a in
-     elements_with_tag(first_element_with_tag(_cx_chart(c), "plotArea"), "axis")]
+getChartAxisIds(c::ChartEx)::Vector{Int64} = [
+    parse(Int64, get_attr(a, "id")) for
+    a in elements_with_tag(first_element_with_tag(_cx_chart(c), "plotArea"), "axis")
+]
 
 # Steps to the cx:axis whose id attribute is `id`.
 function _cx_axis_path(c::ChartEx, id::Integer)
     ids = getChartAxisIds(c)
-    id in ids || throw(XLSXError(
-        "Chart `$(c.name)` has no axis with id $id. Axis ids: $(join(ids, ", "))."))
-    return [(NS_CX, "chart")    => "chart",
-            (NS_CX, "plotArea") => "plotArea",
-            (NS_CX, "axis")     => ("axis", n -> tryparse(Int64, get_attr(n, "id")) == id)]
+    id in ids || throw(
+        XLSXError(
+            "Chart `$(c.name)` has no axis with id $id. Axis ids: $(join(ids, ", "))."
+        ),
+    )
+    return [
+        (NS_CX, "chart") => "chart",
+        (NS_CX, "plotArea") => "plotArea",
+        (NS_CX, "axis") => ("axis", n -> tryparse(Int64, get_attr(n, "id")) == id),
+    ]
 end
 
 """
@@ -837,24 +1070,29 @@ valid.
 
 $(_DOC_TEXT_FIELD_ARG)
 """
-setAxisTitleTextProp(c::ChartEx, id::Integer, field::Symbol, value) =
-    _cx_edit_at!(c, [_cx_axis_path(c, id)...; (NS_CX, "title") => "title"],
-                 (t, pfx) -> _both_with_run_prop(t, (NS_CX, "title"), field, value, pfx; ns = NS_CX))
+function setAxisTitleTextProp(c::ChartEx, id::Integer, field::Symbol, value)
+    return _cx_edit_at!(
+        c,
+        [_cx_axis_path(c, id)...; (NS_CX, "title") => "title"],
+        (t, pfx) -> _both_with_run_prop(t, (NS_CX, "title"), field, value, pfx; ns=NS_CX),
+    )
+end
 
 """
     getAxisTitleTextProps(c::ChartEx, id::Integer) -> Union{Nothing, DrawingText}
 
 The text body of the axis title, or `nothing` if the axis has no title.
 """
-getAxisTitleTextProps(c::ChartEx, id::Integer) =
-    parse_drawing_text(_wb(c), first_element_with_tag(_cx_axis_node(c, id), "title"))
+function getAxisTitleTextProps(c::ChartEx, id::Integer)
+    return parse_drawing_text(_wb(c), first_element_with_tag(_cx_axis_node(c, id), "title"))
+end
 
 function _cx_axis_node(c::ChartEx, id::Integer)
     pa = first_element_with_tag(_cx_chart(c), "plotArea")
     for a in elements_with_tag(pa, "axis")
         tryparse(Int64, get_attr(a, "id")) == id && return a
     end
-    throw(XLSXError("Chart `$(c.name)` has no axis with id $id."))
+    return throw(XLSXError("Chart `$(c.name)` has no axis with id $id."))
 end
 
 # ---- text content -----------------------------------------------------------
@@ -862,17 +1100,26 @@ end
 # Replace cx:tx with a typed cx:txData/cx:v holding `text`. Any cx:f is dropped:
 # typing text unbinds the element from its cell.
 function _cx_tx_typed(tx::XML.Node, text::AbstractString, pfx::Dict{String,String})
-    v  = XML.Element(prefixed_tag(pfx[NS_CX], "v"), XML.Text(text))
+    v = XML.Element(prefixed_tag(pfx[NS_CX], "v"), XML.Text(text))
     td = XML.Element(prefixed_tag(pfx[NS_CX], "txData"), v)
     return _with_children(tx, [td])
 end
 
 # A cx:tx bound to a cell: the reference and its cached text.
-function _cx_tx_bound(tx::XML.Node, f::AbstractString, srcs::Vector{_SourceCells}, pfx::Dict{String,String})
+function _cx_tx_bound(
+    tx::XML.Node, f::AbstractString, srcs::Vector{_SourceCells}, pfx::Dict{String,String}
+)
     txt = _single_text(srcs, f)
-    return _with_children(tx, [XML.Element(prefixed_tag(pfx[NS_CX], "txData"),
-                                           XML.Element(prefixed_tag(pfx[NS_CX], "f"), XML.Text(f)),
-                                           XML.Element(prefixed_tag(pfx[NS_CX], "v"), XML.Text(txt)))])
+    return _with_children(
+        tx,
+        [
+            XML.Element(
+                prefixed_tag(pfx[NS_CX], "txData"),
+                XML.Element(prefixed_tag(pfx[NS_CX], "f"), XML.Text(f)),
+                XML.Element(prefixed_tag(pfx[NS_CX], "v"), XML.Text(txt)),
+            ),
+        ],
+    )
 end
 
 # Excel writes a title's text twice: in cx:txData/cx:v and as runs in the sibling
@@ -888,35 +1135,42 @@ function _cx_txpr_retext(el::XML.Node, text::AbstractString, pfx::Dict{String,St
         tx = _new_text_body("txPr", pfx, NS_CX)
     end
     kids = collect(XML.Node, XML.children(tx))
-    i    = findfirst(k -> localname(k) == "p", kids)
-    p    = isnothing(i) ? XML.Element(prefixed_tag(pfx[NS_A], "p")) : kids[i]
-    pk   = XML.children(p)
-    ppr  = filter(n -> localname(n) == "pPr", pk)
-    epr  = filter(n -> localname(n) == "endParaRPr", pk)
-    old  = first_element_with_tag(p, "r")
+    i = findfirst(k -> localname(k) == "p", kids)
+    p = isnothing(i) ? XML.Element(prefixed_tag(pfx[NS_A], "p")) : kids[i]
+    pk = XML.children(p)
+    ppr = filter(n -> localname(n) == "pPr", pk)
+    epr = filter(n -> localname(n) == "endParaRPr", pk)
+    old = first_element_with_tag(p, "r")
     base = isnothing(old) ? nothing : first_element_with_tag(old, "rPr")
     paras = map(_cx_lines(text)) do line
         runs = XML.Node[_cx_run(piece, props, base, pfx) for (piece, props) in line]
-        _with_children(p, XML.Node[ppr; runs; epr])
+        return _with_children(p, XML.Node[ppr; runs; epr])
     end
     body = XML.Node[k for k in kids if localname(k) != "p"]
-    tx   = _with_children(tx, vcat(body, paras))
+    tx = _with_children(tx, vcat(body, paras))
     return insert_child(el, (NS_CX, String(localname(el))), tx)
 end
 
 # `text` as lines of (piece, props) runs. A plain string's runs carry no props.
-_cx_lines(text::AbstractString) =
-    [isempty(l) ? Tuple{String,Any}[] : Tuple{String,Any}[(String(l), nothing)]
-     for l in split(text, _NEWLINE)]
-_cx_lines(text::RichTextString) =
-    [Tuple{String,Any}[(r.text, r.props) for r in p.runs] for p in _as_paragraphs(text)]
+function _cx_lines(text::AbstractString)
+    return [
+        isempty(l) ? Tuple{String,Any}[] : Tuple{String,Any}[(String(l), nothing)] for
+        l in split(text, _NEWLINE)
+    ]
+end
+function _cx_lines(text::RichTextString)
+    return [
+        Tuple{String,Any}[(r.text, r.props) for r in p.runs] for p in _as_paragraphs(text)
+    ]
+end
 
 # One a:r: `base` (the old first run's a:rPr, or none) with `props` laid over it.
 function _cx_run(piece::AbstractString, props, base, pfx::Dict{String,String})
     rpr = base
     for (field, value) in _run_prop_pairs(props)
-        rpr = _rpr_with_prop(something(rpr, XML.Element(prefixed_tag(pfx[NS_A], "rPr"))),
-                             field, value, pfx)
+        rpr = _rpr_with_prop(
+            something(rpr, XML.Element(prefixed_tag(pfx[NS_A], "rPr"))), field, value, pfx
+        )
     end
     t = XML.Element(prefixed_tag(pfx[NS_A], "t"), XML.Text(piece))
     return XML.Element(prefixed_tag(pfx[NS_A], "r"), (isnothing(rpr) ? (t,) : (rpr, t))...)
@@ -925,9 +1179,13 @@ end
 # A typed cx: title or axis title: cx:txData/cx:v holds the plain text, and
 # cx:txPr the runs Excel renders.
 function _cx_title_with_text(t::XML.Node, text::AbstractString, pfx)
-    t = rebuild_path(t, [(NS_CX, "tx") => "tx"],
-                     tx -> _cx_tx_typed(tx, String(text), pfx);
-                     prefixes = pfx, parent_key = (NS_CX, "title"))
+    t = rebuild_path(
+        t,
+        [(NS_CX, "tx") => "tx"],
+        tx -> _cx_tx_typed(tx, String(text), pfx);
+        prefixes=pfx,
+        parent_key=(NS_CX, "title"),
+    )
     return _cx_txpr_retext(t, text, pfx)
 end
 
@@ -936,16 +1194,22 @@ end
 # loses its runs, so stale typed text cannot render, and keeps their formatting
 # in the paragraph default, with whatever a rich-text cell's runs all share
 # laid over it — as for a c: title.
-function _cx_title_with_ref(t::XML.Node, f::AbstractString, srcs::Vector{_SourceCells}, cellrich,
-                            wb::Workbook, pfx)
-    t   = rebuild_path(t, [(NS_CX, "tx") => "tx"], tx -> _cx_tx_bound(tx, f, srcs, pfx);
-                       prefixes = pfx, parent_key = (NS_CX, "title"))
-    key  = (NS_CX, "title")
+function _cx_title_with_ref(
+    t::XML.Node, f::AbstractString, srcs::Vector{_SourceCells}, cellrich, wb::Workbook, pfx
+)
+    t = rebuild_path(
+        t,
+        [(NS_CX, "tx") => "tx"],
+        tx -> _cx_tx_bound(tx, f, srcs, pfx);
+        prefixes=pfx,
+        parent_key=(NS_CX, "title"),
+    )
+    key = (NS_CX, "title")
     txpr = first_element_with_tag(t, "txPr")
     isnothing(first_element_with_tag(txpr, "p")) ||
-        (t = insert_child(t, key, _txpr_from_rich(txpr, nothing, wb, pfx; ns = NS_CX)))
+        (t = insert_child(t, key, _txpr_from_rich(txpr, nothing, wb, pfx; ns=NS_CX)))
     for (field, value) in _common_run_props(cellrich)
-        t = _txpr_with_run_prop(t, key, field, value, pfx; ns = NS_CX)
+        t = _txpr_with_run_prop(t, key, field, value, pfx; ns=NS_CX)
     end
     return t
 end
@@ -976,16 +1240,21 @@ the formatting all of its runs share.
 
 Returns `c`, which remains valid.
 """
-setChartTitleText(c::ChartEx, text::AbstractString) =
-    _cx_edit_at!(c, [(NS_CX, "chart") => "chart",
-                     (NS_CX, "title") => "title"],
-                 (t, pfx) -> _cx_title_with_text(t, text, pfx))
+function setChartTitleText(c::ChartEx, text::AbstractString)
+    return _cx_edit_at!(
+        c,
+        [(NS_CX, "chart") => "chart", (NS_CX, "title") => "title"],
+        (t, pfx) -> _cx_title_with_text(t, text, pfx),
+    )
+end
 
 function setChartTitleText(c::ChartEx, ref::Union{CellRef,SheetCellRef})
     f, srcs, cellrich = _title_source(c, ref)
-    return _cx_edit_at!(c, [(NS_CX, "chart") => "chart",
-                            (NS_CX, "title") => "title"],
-                        (t, pfx) -> _cx_title_with_ref(t, f, srcs, cellrich, _wb(c), pfx))
+    return _cx_edit_at!(
+        c,
+        [(NS_CX, "chart") => "chart", (NS_CX, "title") => "title"],
+        (t, pfx) -> _cx_title_with_ref(t, f, srcs, cellrich, _wb(c), pfx),
+    )
 end
 
 """
@@ -997,14 +1266,21 @@ does for the chart title. `id` is the axis' `id` attribute, as
 [`getChartAxisIds`](@ref) reports it, not a position. Creates the title if the
 axis has none. Returns `c`, which remains valid.
 """
-setAxisTitleText(c::ChartEx, id::Integer, text::AbstractString) =
-    _cx_edit_at!(c, [_cx_axis_path(c, id)...; (NS_CX, "title") => "title"],
-                 (t, pfx) -> _cx_title_with_text(t, text, pfx))
+function setAxisTitleText(c::ChartEx, id::Integer, text::AbstractString)
+    return _cx_edit_at!(
+        c,
+        [_cx_axis_path(c, id)...; (NS_CX, "title") => "title"],
+        (t, pfx) -> _cx_title_with_text(t, text, pfx),
+    )
+end
 
 function setAxisTitleText(c::ChartEx, id::Integer, ref::Union{CellRef,SheetCellRef})
     f, srcs, cellrich = _title_source(c, ref)
-    return _cx_edit_at!(c, [_cx_axis_path(c, id)...; (NS_CX, "title") => "title"],
-                        (t, pfx) -> _cx_title_with_ref(t, f, srcs, cellrich, _wb(c), pfx))
+    return _cx_edit_at!(
+        c,
+        [_cx_axis_path(c, id)...; (NS_CX, "title") => "title"],
+        (t, pfx) -> _cx_title_with_ref(t, f, srcs, cellrich, _wb(c), pfx),
+    )
 end
 
 """
@@ -1021,22 +1297,35 @@ On a [`ChartEx`](@ref), with `pareto = true`, series `i`'s Pareto line instead; 
 
 Returns `c`, which remains valid.
 """
-setSeriesName(c::ChartEx, i::Integer, name::AbstractString; pareto::Bool = false) =
-    _cx_edit_series_tx!(c, i, (tx, pfx) -> _cx_tx_typed(tx, name, pfx); pareto)
+function setSeriesName(c::ChartEx, i::Integer, name::AbstractString; pareto::Bool=false)
+    return _cx_edit_series_tx!(c, i, (tx, pfx) -> _cx_tx_typed(tx, name, pfx); pareto)
+end
 
-function setSeriesName(c::ChartEx, i::Integer, ref::Union{CellRef,SheetCellRef}; pareto::Bool = false)
+function setSeriesName(
+    c::ChartEx, i::Integer, ref::Union{CellRef,SheetCellRef}; pareto::Bool=false
+)
     f, srcs, _ = _title_source(c, ref)
     return _cx_edit_series_tx!(c, i, (tx, pfx) -> _cx_tx_bound(tx, f, srcs, pfx); pareto)
 end
 
-_cx_edit_series_tx!(c::ChartEx, i::Integer, f; pareto::Bool = false) =
-    _cx_edit_series!(c, i, (ser, pfx) ->
-        rebuild_path(ser, [(NS_CX, "tx") => "tx"], tx -> f(tx, pfx);
-                     prefixes = pfx, parent_key = (NS_CX, "series"));
-        pareto)
+function _cx_edit_series_tx!(c::ChartEx, i::Integer, f; pareto::Bool=false)
+    return _cx_edit_series!(
+        c,
+        i,
+        (ser, pfx) -> rebuild_path(
+            ser,
+            [(NS_CX, "tx") => "tx"],
+            tx -> f(tx, pfx);
+            prefixes=pfx,
+            parent_key=(NS_CX, "series"),
+        );
+        pareto,
+    )
+end
 
-setSeriesName(c::Chart, i::Integer, name::AbstractString) =
-    _set_series_tx!(c, i, pfx -> _c_el(pfx, "v", XML.Text(name)))
+function setSeriesName(c::Chart, i::Integer, name::AbstractString)
+    return _set_series_tx!(c, i, pfx -> _c_el(pfx, "v", XML.Text(name)))
+end
 
 function setSeriesName(c::Chart, i::Integer, ref::Union{CellRef,SheetCellRef})
     node, _ = _title_ref(c, ref)
@@ -1046,41 +1335,62 @@ end
 function _set_series_tx!(c::Chart, i::Integer, make)
     return _edit_chart!(c) do root, pfx
         steps, skey, _ = _series_path(c, root, i)
-        steps, ser -> rebuild_path(ser, [(NS_C, "tx") => "tx"], tx -> _with_children(tx, [make(pfx)]);
-                                   prefixes = pfx, parent_key = skey)
+        return steps,
+        ser -> rebuild_path(
+            ser,
+            [(NS_C, "tx") => "tx"],
+            tx -> _with_children(tx, [make(pfx)]);
+            prefixes=pfx,
+            parent_key=skey,
+        )
     end
 end
 
-function setSeriesRange(c::ChartEx, i::Integer; values = nothing, categories = nothing, bubble_sizes = nothing)::ChartEx
+function setSeriesRange(
+    c::ChartEx, i::Integer; values=nothing, categories=nothing, bubble_sizes=nothing
+)::ChartEx
     isnothing(bubble_sizes) || throw(XLSXError("`bubble_sizes` is only for bubble charts."))
-    isnothing(values) && isnothing(categories) && throw(XLSXError("Give `values` or `categories`."))
+    isnothing(values) &&
+        isnothing(categories) &&
+        throw(XLSXError("Give `values` or `categories`."))
     kind = getChartType(c)
-    isnothing(categories) || get(_CX_SERIES_RULES, kind, (; categories = :optional)).categories !== :none ||
+    isnothing(categories) ||
+        get(_CX_SERIES_RULES, kind, (; categories=:optional)).categories !== :none ||
         throw(XLSXError("A $kind chart takes no categories."))
     refs = Pair{String,String}[]                          # the dimension, and its new formula
     byrow = nothing                                       # as it is, unless the values change
     if !isnothing(values)
         f, srcs = _series_ref(c, values)
-        byrow   = _runs_by_row(srcs)
+        byrow = _runs_by_row(srcs)
         push!(refs, "numDim" => f)
     end
     isnothing(categories) || push!(refs, "strDim" => first(_series_ref(c, categories)))
     root = _cx_root(c)
     mine = _cx_data_id(_cx_series_node(c, root, i))
     isnothing(mine) && throw(XLSXError("Series $i of chart `$(c.name)` names no data."))
-    all  = [_cx_data_id(s) for s in _cx_series_nodes(root)]   # categories are shared
-    pfx  = chart_ns_prefixes(root)
+    all = [_cx_data_id(s) for s in _cx_series_nodes(root)]   # categories are shared
+    pfx = chart_ns_prefixes(root)
     function edit(cd)
         for d in elements_with_tag(cd, "data"), (tag, f) in refs
             id = _attr(d, "id")
             id == mine || (tag == "strDim" && id in all) || continue
             now = first(x for x in elements_with_tag(cd, "data") if _attr(x, "id") == id)
-            cd  = replace_child(cd, now, _cx_with_dim(now, tag, f, id == mine ? byrow : nothing, pfx))
+            cd = replace_child(
+                cd, now, _cx_with_dim(now, tag, f, id == mine ? byrow : nothing, pfx)
+            )
         end
         return cd
     end
-    set_chart_root!(c, rebuild_path(root, [(NS_CX, "chartData") => "chartData"], edit;
-                                    prefixes = pfx, parent_key = _CX_ROOT_KEY))
+    set_chart_root!(
+        c,
+        rebuild_path(
+            root,
+            [(NS_CX, "chartData") => "chartData"],
+            edit;
+            prefixes=pfx,
+            parent_key=_CX_ROOT_KEY,
+        ),
+    )
     return c
 end
 
@@ -1090,12 +1400,22 @@ _cx_data_id(ser::XML.Node) = _attr(first_element_with_tag(ser, "dataId"), "val")
 # the old cells dropped; or with the dimension added, which only categories can need.
 # `byrow` is whether the points run along a row; `nothing` keeps the values' direction.
 function _cx_with_dim(data::XML.Node, tag::AbstractString, f::AbstractString, byrow, pfx)
-    isnothing(byrow) &&
-        (byrow = _attr(first_element_with_tag(first_element_with_tag(data, "numDim"), "f"), "dir") == "row")
+    isnothing(byrow) && (
+        byrow =
+            _attr(
+                first_element_with_tag(first_element_with_tag(data, "numDim"), "f"),
+                "dir",
+            ) == "row"
+    )
     fnode = _cx_f(prefixed_tag(pfx[NS_CX], "f"), f, byrow)
-    old   = first_element_with_tag(data, tag)
-    isnothing(old) && return _with_children(data, [XML.Element(prefixed_tag(pfx[NS_CX], tag), fnode; type = "cat");
-                                                   collect(XML.eachelement(data))])
+    old = first_element_with_tag(data, tag)
+    isnothing(old) && return _with_children(
+        data,
+        [
+            XML.Element(prefixed_tag(pfx[NS_CX], tag), fnode; type="cat");
+            collect(XML.eachelement(data))
+        ],
+    )
     return replace_child(data, old, _with_children(old, [fnode]))
 end
 
@@ -1105,16 +1425,28 @@ end
 # (e.g. subtotals on a funnel), so their setters check the series' layoutId first.
 function _cx_require_layout(c::ChartEx, i::Integer, layout::Symbol, what::AbstractString)
     l = getSeriesLayout(c, i)
-    l === layout ||
-        throw(XLSXError("$what applies only to a `$layout` series; series $i of chart `$(c.name)` is `$l`."))
+    l === layout || throw(
+        XLSXError(
+            "$what applies only to a `$layout` series; series $i of chart `$(c.name)` is `$l`.",
+        ),
+    )
     return nothing
 end
 
 # Apply `f(layoutPr, pfx)` to series `i`'s cx:layoutPr, creating it if absent.
-_cx_set_layoutpr!(c::ChartEx, i::Integer, f) =
-    _cx_edit_series!(c, i, (ser, pfx) ->
-        rebuild_path(ser, [(NS_CX, "layoutPr") => "layoutPr"], lp -> f(lp, pfx);
-                     prefixes = pfx, parent_key = (NS_CX, "series")))
+function _cx_set_layoutpr!(c::ChartEx, i::Integer, f)
+    return _cx_edit_series!(
+        c,
+        i,
+        (ser, pfx) -> rebuild_path(
+            ser,
+            [(NS_CX, "layoutPr") => "layoutPr"],
+            lp -> f(lp, pfx);
+            prefixes=pfx,
+            parent_key=(NS_CX, "series"),
+        ),
+    )
+end
 
 """
     setSeriesSubtotals(c::ChartEx, i, points) -> ChartEx
@@ -1135,29 +1467,45 @@ function setSeriesSubtotals(c::ChartEx, i::Integer, points)
     end
     _cx_require_layout(c, i, :waterfall, "Subtotals")
     idx = sort(unique(Int[p for p in points]))
-    isempty(idx) || first(idx) >= 1 ||
+    isempty(idx) ||
+        first(idx) >= 1 ||
         throw(XLSXError("Data point positions start at 1; asked for $(first(idx))."))
-    return _cx_set_layoutpr!(c, i, (lp, pfx) -> begin
-        st = XML.Element(prefixed_tag(pfx[NS_CX], "subtotals"),
-                         (XML.Element(prefixed_tag(pfx[NS_CX], "idx"); val = string(p - 1))
-                          for p in idx)...)
-        return insert_child(lp, (NS_CX, "layoutPr"), st)
-    end)
+    return _cx_set_layoutpr!(
+        c,
+        i,
+        (lp, pfx) -> begin
+            st = XML.Element(
+                prefixed_tag(pfx[NS_CX], "subtotals"),
+                (
+                    XML.Element(prefixed_tag(pfx[NS_CX], "idx"); val=string(p - 1)) for
+                    p in idx
+                )...,
+            )
+            return insert_child(lp, (NS_CX, "layoutPr"), st)
+        end,
+    )
 end
 
 # Set or remove one attribute on a single-purpose cx:layoutPr child, creating the
 # child if needed. `:inherit` removes the attribute, and the child with it when
 # that leaves it empty, since these elements exist only to carry their attributes.
-function _cx_set_layout_attr!(c::ChartEx, i::Integer, tag::AbstractString,
-                              attr::AbstractString, value)
-    return _cx_set_layoutpr!(c, i, (lp, pfx) -> begin
-        if value === :inherit
-            return remove_child(lp, tag)
-        end
-        node = something(first_element_with_tag(lp, tag),
-                         XML.Element(prefixed_tag(pfx[NS_CX], tag)))
-        return insert_child(lp, (NS_CX, "layoutPr"), with_attribute(node, attr, value))
-    end)
+function _cx_set_layout_attr!(
+    c::ChartEx, i::Integer, tag::AbstractString, attr::AbstractString, value
+)
+    return _cx_set_layoutpr!(
+        c,
+        i,
+        (lp, pfx) -> begin
+            if value === :inherit
+                return remove_child(lp, tag)
+            end
+            node = something(
+                first_element_with_tag(lp, tag),
+                XML.Element(prefixed_tag(pfx[NS_CX], tag)),
+            )
+            return insert_child(lp, (NS_CX, "layoutPr"), with_attribute(node, attr, value))
+        end,
+    )
 end
 
 const _CX_QUARTILE_METHODS = (:inclusive, :exclusive)
@@ -1171,12 +1519,23 @@ unless series `i` is a box & whisker series (Excel refuses a file with one on
 other layouts).
 """
 function setSeriesQuartileMethod(c::ChartEx, i::Integer, method::Symbol)
-    method === :inherit || method in _CX_QUARTILE_METHODS ||
-        throw(XLSXError("`$method` is not a quartile method. Use " *
-                        join(_CX_QUARTILE_METHODS, " or ") * "."))
+    method === :inherit ||
+        method in _CX_QUARTILE_METHODS ||
+        throw(
+            XLSXError(
+                "`$method` is not a quartile method. Use " *
+                join(_CX_QUARTILE_METHODS, " or ") *
+                ".",
+            ),
+        )
     method === :inherit || _cx_require_layout(c, i, :boxWhisker, "A quartile method")
-    return _cx_set_layout_attr!(c, i, "statistics", "quartileMethod",
-                                method === :inherit ? :inherit : String(method))
+    return _cx_set_layout_attr!(
+        c,
+        i,
+        "statistics",
+        "quartileMethod",
+        method === :inherit ? :inherit : String(method),
+    )
 end
 
 const _CX_PARENT_LABEL_LAYOUTS = (:none, :banner, :overlapping)
@@ -1188,11 +1547,18 @@ Set a treemap series' parent label placement to `:none`, `:banner` or
 `:overlapping`, or `:inherit` to remove `cx:parentLabelLayout`.
 """
 function setSeriesParentLabelLayout(c::ChartEx, i::Integer, layout::Symbol)
-    layout === :inherit || layout in _CX_PARENT_LABEL_LAYOUTS ||
-        throw(XLSXError("`$layout` is not a parent label layout. Valid values: " *
-                        join(_CX_PARENT_LABEL_LAYOUTS, ", ") * "."))
-    return _cx_set_layout_attr!(c, i, "parentLabelLayout", "val",
-                                layout === :inherit ? :inherit : String(layout))
+    layout === :inherit ||
+        layout in _CX_PARENT_LABEL_LAYOUTS ||
+        throw(
+            XLSXError(
+                "`$layout` is not a parent label layout. Valid values: " *
+                join(_CX_PARENT_LABEL_LAYOUTS, ", ") *
+                ".",
+            ),
+        )
+    return _cx_set_layout_attr!(
+        c, i, "parentLabelLayout", "val", layout === :inherit ? :inherit : String(layout)
+    )
 end
 
 """
@@ -1203,18 +1569,32 @@ Set one attribute of `cx:layoutPr/cx:visibility`: `:meanLine`, `:meanMarker`,
 `value` is a `Bool`, or `:inherit` to remove the attribute.
 """
 function setSeriesLayoutFlag(c::ChartEx, i::Integer, flag::Symbol, value)
-    flag in _CX_LAYOUT_FLAGS ||
-        throw(XLSXError("Unknown layout flag `$flag`. Expected one of $(join(_CX_LAYOUT_FLAGS, ", "))."))
-    value isa Bool || value === :inherit ||
+    flag in _CX_LAYOUT_FLAGS || throw(
+        XLSXError(
+            "Unknown layout flag `$flag`. Expected one of $(join(_CX_LAYOUT_FLAGS, ", ")).",
+        ),
+    )
+    value isa Bool ||
+        value === :inherit ||
         throw(XLSXError("A layout flag takes a Bool or `:inherit`; got `$value`."))
-    return _cx_set_layoutpr!(c, i, (lp, pfx) -> begin
-        vis = something(first_element_with_tag(lp, "visibility"),
-                        XML.Element(prefixed_tag(pfx[NS_CX], "visibility")))
-        vis = with_attribute(vis, String(flag), value === :inherit ? nothing : (value ? "1" : "0"))
-        return isempty(_atts_vector(vis)) ?
-               remove_child(lp, "visibility") :
-               insert_child(lp, (NS_CX, "layoutPr"), vis)
-    end)
+    return _cx_set_layoutpr!(
+        c,
+        i,
+        (lp, pfx) -> begin
+            vis = something(
+                first_element_with_tag(lp, "visibility"),
+                XML.Element(prefixed_tag(pfx[NS_CX], "visibility")),
+            )
+            vis = with_attribute(
+                vis, String(flag), value === :inherit ? nothing : (value ? "1" : "0")
+            )
+            return if isempty(_atts_vector(vis))
+                remove_child(lp, "visibility")
+            else
+                insert_child(lp, (NS_CX, "layoutPr"), vis)
+            end
+        end,
+    )
 end
 
 """
@@ -1224,12 +1604,21 @@ Turn category aggregation on or off for series `i`. `cx:aggregation` carries no
 value, so its presence is the setting. It excludes `cx:binning`, which is
 removed when this is turned on.
 """
-setSeriesAggregation(c::ChartEx, i::Integer, on::Bool) =
-    _cx_set_layoutpr!(c, i, (lp, pfx) -> on ?
-        insert_child(remove_choice(lp, (NS_CX, "layoutPr"), AGGREGATION_GROUP),
-                     (NS_CX, "layoutPr"),
-                     XML.Element(prefixed_tag(pfx[NS_CX], "aggregation"))) :
-        remove_child(lp, "aggregation"))
+function setSeriesAggregation(c::ChartEx, i::Integer, on::Bool)
+    return _cx_set_layoutpr!(
+        c,
+        i,
+        (lp, pfx) -> if on
+            insert_child(
+                remove_choice(lp, (NS_CX, "layoutPr"), AGGREGATION_GROUP),
+                (NS_CX, "layoutPr"),
+                XML.Element(prefixed_tag(pfx[NS_CX], "aggregation")),
+            )
+        else
+            remove_child(lp, "aggregation")
+        end,
+    )
+end
 
 """
     setSeriesBinning(c::ChartEx, i; intervalClosed, underflow, overflow, binSize, binCount) -> ChartEx
@@ -1246,44 +1635,87 @@ is left alone; pass `:inherit` to remove one that is set.
 `binSize` and `binCount` are alternatives: setting one removes the other.
 `cx:binning` excludes `cx:aggregation`, which is removed if present.
 """
-function setSeriesBinning(c::ChartEx, i::Integer;
-                          intervalClosed = nothing, underflow = nothing, overflow = nothing,
-                          binSize = nothing, binCount = nothing)
+function setSeriesBinning(
+    c::ChartEx,
+    i::Integer;
+    intervalClosed=nothing,
+    underflow=nothing,
+    overflow=nothing,
+    binSize=nothing,
+    binCount=nothing,
+)
     all(isnothing, (intervalClosed, underflow, overflow, binSize, binCount)) && return c
-    isnothing(binSize) || isnothing(binCount) ||
+    isnothing(binSize) ||
+        isnothing(binCount) ||
         throw(XLSXError("`binSize` and `binCount` are alternatives; set only one."))
-    isnothing(intervalClosed) || intervalClosed === :inherit || intervalClosed in (:r, :l) ||
+    isnothing(intervalClosed) ||
+        intervalClosed === :inherit ||
+        intervalClosed in (:r, :l) ||
         throw(XLSXError("`intervalClosed` is `:r` or `:l`; got `$intervalClosed`."))
     # Excel rejects a file with any other value.
-    isnothing(binSize) || binSize === :inherit || (binSize isa Real && isfinite(binSize) && binSize > 0) ||
-        throw(XLSXError("`binSize` must be a positive number, or `:inherit`; got `$binSize`."))
-    isnothing(binCount) || binCount === :inherit || (binCount isa Integer && binCount > 0) ||
-        throw(XLSXError("`binCount` must be a positive whole number, or `:inherit`; got `$binCount`."))
+    isnothing(binSize) ||
+        binSize === :inherit ||
+        (binSize isa Real && isfinite(binSize) && binSize > 0) ||
+        throw(
+            XLSXError("`binSize` must be a positive number, or `:inherit`; got `$binSize`.")
+        )
+    isnothing(binCount) ||
+        binCount === :inherit ||
+        (binCount isa Integer && binCount > 0) ||
+        throw(
+            XLSXError(
+                "`binCount` must be a positive whole number, or `:inherit`; got `$binCount`.",
+            ),
+        )
     for (kw, v) in (("underflow", underflow), ("overflow", overflow))
-        isnothing(v) || v === :inherit || v === :auto || (v isa Real && isfinite(v)) ||
+        isnothing(v) ||
+            v === :inherit ||
+            v === :auto ||
+            (v isa Real && isfinite(v)) ||
             throw(XLSXError("`$kw` must be a number, `:auto` or `:inherit`; got `$v`."))
     end
 
     fmt(v) = v === :auto ? "auto" : string(v)
 
-    return _cx_set_layoutpr!(c, i, (lp, pfx) -> begin
-        lp = remove_child(lp, "aggregation")
-        b  = something(first_element_with_tag(lp, "binning"),
-                       XML.Element(prefixed_tag(pfx[NS_CX], "binning")))
-        isnothing(intervalClosed) ||
-            (b = with_attribute(b, "intervalClosed",
-                                intervalClosed === :inherit ? nothing : String(intervalClosed)))
-        isnothing(underflow) ||
-            (b = with_attribute(b, "underflow", underflow === :inherit ? nothing : fmt(underflow)))
-        isnothing(overflow) ||
-            (b = with_attribute(b, "overflow", overflow === :inherit ? nothing : fmt(overflow)))
-        for (kw, tag) in ((binSize, "binSize"), (binCount, "binCount"))
-            isnothing(kw) && continue
-            b = remove_choice(b, (NS_CX, "binning"), BIN_GROUP)
-            kw === :inherit && continue
-            b = insert_child(b, (NS_CX, "binning"),
-                             XML.Element(prefixed_tag(pfx[NS_CX], tag); val = fmt(kw)))
-        end
-        return insert_child(lp, (NS_CX, "layoutPr"), b)
-    end)
+    return _cx_set_layoutpr!(
+        c,
+        i,
+        (lp, pfx) -> begin
+            lp = remove_child(lp, "aggregation")
+            b = something(
+                first_element_with_tag(lp, "binning"),
+                XML.Element(prefixed_tag(pfx[NS_CX], "binning")),
+            )
+            isnothing(intervalClosed) || (
+                b = with_attribute(
+                    b,
+                    "intervalClosed",
+                    intervalClosed === :inherit ? nothing : String(intervalClosed),
+                )
+            )
+            isnothing(underflow) || (
+                b = with_attribute(
+                    b,
+                    "underflow",
+                    underflow === :inherit ? nothing : fmt(underflow),
+                )
+            )
+            isnothing(overflow) || (
+                b = with_attribute(
+                    b, "overflow", overflow === :inherit ? nothing : fmt(overflow)
+                )
+            )
+            for (kw, tag) in ((binSize, "binSize"), (binCount, "binCount"))
+                isnothing(kw) && continue
+                b = remove_choice(b, (NS_CX, "binning"), BIN_GROUP)
+                kw === :inherit && continue
+                b = insert_child(
+                    b,
+                    (NS_CX, "binning"),
+                    XML.Element(prefixed_tag(pfx[NS_CX], tag); val=fmt(kw)),
+                )
+            end
+            return insert_child(lp, (NS_CX, "layoutPr"), b)
+        end,
+    )
 end

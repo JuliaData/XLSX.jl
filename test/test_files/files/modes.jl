@@ -1,5 +1,4 @@
 @testset "file modes" begin
-
     sheetname = "New Sheet"
     filename = "test_file.xlsx"
     isfile(filename) && rm(filename)
@@ -146,7 +145,9 @@
 
     @testset "missing file or bad `mode`" begin
         @test_throws XLSX.XLSXError XLSX.openxlsx("noSuchFile.xlsx")
-        @test_throws XLSX.XLSXError XLSX.openxlsx(joinpath(data_directory, "Book1.xlsx"); mode="tg")
+        @test_throws XLSX.XLSXError XLSX.openxlsx(
+            joinpath(data_directory, "Book1.xlsx"); mode="tg"
+        )
     end
 
     @testset "write-only mode" begin
@@ -178,7 +179,7 @@
 
     @testset "read-only files reject formula and merge changes" begin
         general = joinpath(data_directory, "general.xlsx")
-        
+
         ro = XLSX.readxlsx(general)
         s = ro[1]
         @test_throws XLSX.XLSXError XLSX.setFormula(s, "A1", "=1+1")
@@ -224,7 +225,9 @@ end
     ws["B2:C4"] = [1 2; 3 4; 5 6]
     XLSX.setColumnWidth(ws, "C2"; width=20)
     XLSX.setRowHeight(ws, "B3"; height=30)
-    @test XLSX.getColumnWidth(ws, "C") == XLSX.getColumnWidth(ws, 3) == XLSX.getColumnWidth(ws, "C2")
+    @test XLSX.getColumnWidth(ws, "C") ==
+        XLSX.getColumnWidth(ws, 3) ==
+        XLSX.getColumnWidth(ws, "C2")
     @test isnothing(XLSX.getColumnWidth(ws, "B"))
     @test XLSX.getRowHeight(ws, 3) == XLSX.getRowHeight(ws, "B3") > 30
     @test isnothing(XLSX.getRowHeight(ws, 2))

@@ -56,10 +56,14 @@ julia> getAlignment(xf, "Sheet1!A1")
 ```
 """
 function getAlignment end
-getAlignment(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,CellAlignment} = process_get_sheetcell(getAlignment, xl, sheetcell)
-getAlignment(ws::Worksheet, cellref::CellRef)::Union{Nothing,CellAlignment} = process_get_cellref(getAlignment, ws, cellref)
+getAlignment(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,CellAlignment} =
+    process_get_sheetcell(getAlignment, xl, sheetcell)
+getAlignment(ws::Worksheet, cellref::CellRef)::Union{Nothing,CellAlignment} =
+    process_get_cellref(getAlignment, ws, cellref)
 getAlignment(ws::Worksheet, cr::AbstractString) = process_get_cellname(getAlignment, ws, cr)
-getAlignment(ws::Worksheet, row::Integer, col::Integer) = getAlignment(ws, CellRef(row, col))
+function getAlignment(ws::Worksheet, row::Integer, col::Integer)
+    return getAlignment(ws, CellRef(row, col))
+end
 
 function getAlignment(wb::Workbook, cell_style::XML.Node)::Union{Nothing,CellAlignment}
     _require_cache(wb, "get alignment")
@@ -71,7 +75,8 @@ function getAlignment(wb::Workbook, cell_style::XML.Node)::Union{Nothing,CellAli
 
     atts = Dict{String,String}(XML.attributes(children[alignment_node]))
     alignment_atts = Dict{String,Union{Dict{String,String},Nothing}}("alignment" => atts)
-    applyalignment = haskey(cell_style, "applyAlignment") ? cell_style["applyAlignment"] : "0"
+    applyalignment =
+        haskey(cell_style, "applyAlignment") ? cell_style["applyAlignment"] : "0"
 
     return CellAlignment(alignment_atts, applyalignment)
 end
@@ -142,42 +147,68 @@ function _setAlignment(sh::Worksheet, cellref::CellRef; spec::AlignmentSpec)::In
     _require_writable(sh, "set alignment")
 
     # Validate before any work
-    !isnothing(horizontal) && horizontal ∉ VALID_HORIZONTAL_ALIGNMENTS &&
-        throw(XLSXError("Invalid horizontal alignment: $horizontal. Must be one of: $(join(VALID_HORIZONTAL_ALIGNMENTS, ", "))."))
-    !isnothing(vertical) && vertical ∉ VALID_VERTICAL_ALIGNMENTS &&
-        throw(XLSXError("Invalid vertical alignment: $vertical. Must be one of: $(join(VALID_VERTICAL_ALIGNMENTS, ", "))."))
-    !isnothing(indent) && indent < 0 &&
+    !isnothing(horizontal) &&
+        horizontal ∉ VALID_HORIZONTAL_ALIGNMENTS &&
+        throw(
+            XLSXError(
+                "Invalid horizontal alignment: $horizontal. Must be one of: $(join(VALID_HORIZONTAL_ALIGNMENTS, ", ")).",
+            ),
+        )
+    !isnothing(vertical) &&
+        vertical ∉ VALID_VERTICAL_ALIGNMENTS &&
+        throw(
+            XLSXError(
+                "Invalid vertical alignment: $vertical. Must be one of: $(join(VALID_VERTICAL_ALIGNMENTS, ", ")).",
+            ),
+        )
+    !isnothing(indent) &&
+        indent < 0 &&
         throw(XLSXError("Invalid indent value: $indent. Must be a positive integer."))
-    !isnothing(rotation) && rotation ∉ -90:90 &&
-        throw(XLSXError("Invalid rotation value: $rotation. Must be an integer between -90 and 90."))
+    !isnothing(rotation) &&
+        rotation ∉ -90:90 &&
+        throw(
+            XLSXError(
+                "Invalid rotation value: $rotation. Must be an integer between -90 and 90."
+            ),
+        )
 
     cell, allXfNodes = _format_target(sh, cellref, "alignment")
     # Worked out once for each starting style in the call (see `StyleMemo`).
-    id, newstyle = get!(() -> _restyle_alignment(sh, allXfNodes, cell.style, spec), spec.memo, cell.style)
+    id, newstyle = get!(
+        () -> _restyle_alignment(sh, allXfNodes, cell.style, spec), spec.memo, cell.style
+    )
     _updatecell!(sh, cell; style=newstyle)
 
     return id
 end
 
 # The style that `setAlignment` gives a cell of style `style`, as its id and itself.
-function _restyle_alignment(sh::Worksheet, allXfNodes::Vector{XML.Node}, style::UInt32, spec::AlignmentSpec)::Tuple{Int,UInt32}
+function _restyle_alignment(
+    sh::Worksheet, allXfNodes::Vector{XML.Node}, style::UInt32, spec::AlignmentSpec
+)::Tuple{Int,UInt32}
     (; horizontal, vertical, wrapText, shrink, indent, rotation) = spec
-    wb   = get_workbook(sh)
+    wb = get_workbook(sh)
 
-    cell_style     = styles_cell_xf(allXfNodes, style)
+    cell_style = styles_cell_xf(allXfNodes, style)
     cell_alignment = getAlignment(wb, cell_style)
-    old_atts       = isnothing(cell_alignment) ? Dict{String,String}() : cell_alignment.alignment["alignment"]
+    old_atts = if isnothing(cell_alignment)
+        Dict{String,String}()
+    else
+        cell_alignment.alignment["alignment"]
+    end
 
     atts = Dict{String,String}()
-    _merge_alignment_att(atts, "horizontal",   horizontal, old_atts)
-    _merge_alignment_att(atts, "vertical",     vertical,   old_atts)
-    _merge_alignment_att(atts, "wrapText",     wrapText,   old_atts, b -> b ? "1" : "0")
-    _merge_alignment_att(atts, "shrinkToFit",  shrink,     old_atts, b -> b ? "1" : "0")
-    _merge_alignment_att(atts, "indent",       indent,     old_atts)
-    _merge_alignment_att(atts, "textRotation", rotation,   old_atts)
+    _merge_alignment_att(atts, "horizontal", horizontal, old_atts)
+    _merge_alignment_att(atts, "vertical", vertical, old_atts)
+    _merge_alignment_att(atts, "wrapText", wrapText, old_atts, b -> b ? "1" : "0")
+    _merge_alignment_att(atts, "shrinkToFit", shrink, old_atts, b -> b ? "1" : "0")
+    _merge_alignment_att(atts, "indent", indent, old_atts)
+    _merge_alignment_att(atts, "textRotation", rotation, old_atts)
 
-    alignment_node = _element_node("alignment", Pair{String,String}[k => v for (k,v) in atts], nothing)
-    newstyle       = update_template_xf(sh, allXfNodes, CellDataFormat(style), alignment_node).id
+    alignment_node = _element_node(
+        "alignment", Pair{String,String}[k => v for (k, v) in atts], nothing
+    )
+    newstyle = update_template_xf(sh, allXfNodes, CellDataFormat(style), alignment_node).id
     return Int(newstyle), newstyle
 end
 
@@ -232,4 +263,6 @@ julia> setUniformAlignment(sh, "B2,A5:D22")                # Copy `Alignment` fr
 ```
 """
 function setUniformAlignment end
-define_uniform_spec_methods(:setUniformAlignment, :_setUniformAlignment, :_setAlignment, :AlignmentSpec, nothing)
+define_uniform_spec_methods(
+    :setUniformAlignment, :_setUniformAlignment, :_setAlignment, :AlignmentSpec, nothing
+)

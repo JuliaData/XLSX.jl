@@ -12,13 +12,17 @@ The `c:legend` element, or `nothing` if the chart has no legend.
     [`getLegendTextProps`](@ref).
 """
 function getChartLegend(c::Chart)
-    Base.depwarn("`getChartLegend` is deprecated: use `getLegendPos`, `getLegendOverlay`, " *
-                 "`getLegendShapeProps` or `getLegendTextProps`.", :getChartLegend)
+    Base.depwarn(
+        "`getChartLegend` is deprecated: use `getLegendPos`, `getLegendOverlay`, " *
+        "`getLegendShapeProps` or `getLegendTextProps`.",
+        :getChartLegend,
+    )
     return _legend(c)
 end
 
-_legend(c::Chart) =
-    first_element_with_tag(first_element_with_tag(chart_root(c), "chart"), "legend")
+function _legend(c::Chart)
+    return first_element_with_tag(first_element_with_tag(chart_root(c), "chart"), "legend")
+end
 
 """
     getLegendPos(c::Chart) -> Union{Nothing,Symbol}
@@ -58,7 +62,7 @@ getLegendShapeProps(c::Chart) = parse_drawing_shape_props(_wb(c), _legend(c))
 Text body for the legend entries (`c:legend/c:txPr`). `nothing` means the chart
 has no legend, or none was written.
 """
-getLegendTextProps(c::Chart)  = parse_drawing_text(_wb(c), _legend(c))
+getLegendTextProps(c::Chart) = parse_drawing_text(_wb(c), _legend(c))
 
 """
     getPlotAreaShapeProps(c::Chart) -> Union{Nothing,DrawingShapeProps}
@@ -66,8 +70,11 @@ getLegendTextProps(c::Chart)  = parse_drawing_text(_wb(c), _legend(c))
 Fill and border of the plot area (`c:plotArea/c:spPr`) — the region the data is
 drawn in, inside the axes. `nothing` means none was written.
 """
-getPlotAreaShapeProps(c::Chart) =
-    parse_drawing_shape_props(_wb(c), first_element_with_tag(_chartnode(c), "plotArea"))
+function getPlotAreaShapeProps(c::Chart)
+    return parse_drawing_shape_props(
+        _wb(c), first_element_with_tag(_chartnode(c), "plotArea")
+    )
+end
 
 """
     getChartSpaceShapeProps(c::Chart) -> Union{Nothing,DrawingShapeProps}
@@ -84,12 +91,13 @@ Text body at the chart space (`c:chartSpace/c:txPr`), the default every other
 text element inherits from and the last rung of the text cascade; see
 [`getLabelTextProp`](@ref). `nothing` means none was written.
 """
-getChartSpaceTextProps(c::Chart)  = parse_drawing_text(_wb(c), chart_root(c))
+getChartSpaceTextProps(c::Chart) = parse_drawing_text(_wb(c), chart_root(c))
 
 # ── Legend entries ────────────────────────────────────────────────────────────
 
-_legend_node(root::XML.Node) =
-    first_element_with_tag(first_element_with_tag(root, "chart"), "legend")
+function _legend_node(root::XML.Node)
+    return first_element_with_tag(first_element_with_tag(root, "chart"), "legend")
+end
 
 # A `c:legendEntry`'s `c:idx` is its place in the legend as Excel lists it, not its
 # series' `c:idx`: the series of each group in turn, then every trendline. Filtered-out
@@ -102,9 +110,14 @@ function _listed_backwards(root::XML.Node, g::XML.Node)
     if val(g, "barDir") == "bar"
         grouping in ("stacked", "percentStacked") && return false
         ids = _group_axids(g)
-        cat = findfirst(a -> localname(a) in ("catAx", "dateAx") && _int_val(a, "axId") in ids, _plotarea_children(root))
+        cat = findfirst(
+            a -> localname(a) in ("catAx", "dateAx") && _int_val(a, "axId") in ids,
+            _plotarea_children(root),
+        )
         return isnothing(cat) ||
-               val(first_element_with_tag(_plotarea_children(root)[cat], "scaling"), "orientation") != "maxMin"
+               val(
+            first_element_with_tag(_plotarea_children(root)[cat], "scaling"), "orientation"
+        ) != "maxMin"
     end
     return grouping in ("stacked", "percentStacked") &&
            something(val(_legend_node(root), "legendPos"), "r") in ("r", "l", "tr")
@@ -116,9 +129,12 @@ function _legend_order(root::XML.Node)::Union{Nothing,Vector{Tuple{Int64,Int}}}
     sers = _series_nodes(root)
     isempty(sers) && return Tuple{Int64,Int}[]
     g = first(first(sers))
-    localname(g) in ("pieChart", "pie3DChart", "doughnutChart", "ofPieChart") && return nothing
-    length(sers) == 1 && localname(g) in ("barChart", "bar3DChart") &&
-        !(_attr(first_element_with_tag(g, "varyColors"), "val") in ("0", "false")) && return nothing
+    localname(g) in ("pieChart", "pie3DChart", "doughnutChart", "ofPieChart") &&
+        return nothing
+    length(sers) == 1 &&
+        localname(g) in ("barChart", "bar3DChart") &&
+        !(_attr(first_element_with_tag(g, "varyColors"), "val") in ("0", "false")) &&
+        return nothing
     order = Tuple{Int64,Int}[]
     for g in _group_nodes(root)
         mine = Tuple{Int64,Int}[(_ser_idx(s), 0) for s in elements_with_tag(g, "ser")]
@@ -137,21 +153,39 @@ function _keep_legend_entries(old::XML.Node, new::XML.Node)::XML.Node
     isnothing(first_element_with_tag(lg, "legendEntry")) && return new
     was, now = _legend_order(old), _legend_order(new)
     (was == now || (isnothing(was) && !isempty(now))) && return new
-    place(x) = isnothing(was) || isnothing(now) || !(0 <= x < length(was)) ? nothing : findfirst(==(was[x + 1]), now)
-    pfx     = chart_ns_prefixes(new)
+    place(x) =
+        if isnothing(was) || isnothing(now) || !(0 <= x < length(was))
+            nothing
+        else
+            findfirst(==(was[x + 1]), now)
+        end
+    pfx = chart_ns_prefixes(new)
     entries = Pair{Int,XML.Node}[]
     for e in elements_with_tag(lg, "legendEntry")
         n = place(something(_int_val(e, "idx"), -1))
-        isnothing(n) || push!(entries, n => insert_child(e, (NS_C, "legendEntry"), _val_el(pfx, "idx", string(n - 1))))
+        isnothing(n) || push!(
+            entries,
+            n => insert_child(e, (NS_C, "legendEntry"), _val_el(pfx, "idx", string(n - 1))),
+        )
     end
-    return rebuild_path(new, [(NS_C, "chart") => "chart", (NS_C, "legend") => "legend"],
-                        l -> _with_legend_entries(l, last.(sort!(entries; by = first))); prefixes = pfx)
+    return rebuild_path(
+        new,
+        [(NS_C, "chart") => "chart", (NS_C, "legend") => "legend"],
+        l -> _with_legend_entries(l, last.(sort!(entries; by=first)));
+        prefixes=pfx,
+    )
 end
 
 # Legend `lg` with `entries` in place of its own.
-_with_legend_entries(lg::XML.Node, entries) =
-    foldl((l, e) -> insert_child(l, (NS_C, "legend"), e), entries;
-          init = _with_children(lg, XML.Node[k for k in XML.children(lg) if localname(k) != "legendEntry"]))
+function _with_legend_entries(lg::XML.Node, entries)
+    return foldl(
+        (l, e) -> insert_child(l, (NS_C, "legend"), e),
+        entries;
+        init=_with_children(
+            lg, XML.Node[k for k in XML.children(lg) if localname(k) != "legendEntry"]
+        ),
+    )
+end
 
 # The `c:idx` of the legend entry for series `i`, or for point `i` where it lists points.
 function _legend_entry_idx(c::Chart, root::XML.Node, i::Integer)::Int64
@@ -182,11 +216,13 @@ The legend of a pie or doughnut chart lists points, so there `i` is a point.
 """
 function getLegendEntryDeleted(c::Chart, i::Integer)
     root = chart_root(c)
-    lg   = _legend_node(root)
+    lg = _legend_node(root)
     isnothing(lg) && return nothing
     x = _legend_entry_idx(c, root, i)
     for k in XML.children(lg)
-        localname(k) == "legendEntry" && _int_val(k, "idx") == x && return _bool_val(k, "delete")
+        localname(k) == "legendEntry" &&
+            _int_val(k, "idx") == x &&
+            return _bool_val(k, "delete")
     end
     return nothing
 end
@@ -210,24 +246,39 @@ add series with zero values in the wanted order, format them to match, and
 hide the entries of the series that draw the data.
 """
 function setLegendEntryDeleted(c::Chart, positions, deleted::Union{Bool,Symbol})
-    deleted isa Symbol && deleted !== :inherit && throw(XLSXError(
-        "`$(repr(deleted))` is not a legend entry state; use `true`, `false` or `:inherit`."))
+    deleted isa Symbol &&
+        deleted !== :inherit &&
+        throw(
+            XLSXError(
+                "`$(repr(deleted))` is not a legend entry state; use `true`, `false` or `:inherit`.",
+            ),
+        )
     ps = positions isa Integer ? (positions,) : positions
     isempty(ps) && return c
 
     root = chart_root(c)
-    pfx  = chart_ns_prefixes(root)
-    isnothing(_legend_node(root)) && throw(XLSXError(
-        "Chart `$(c.name)` has no legend, so it has no legend entries to set."))
+    pfx = chart_ns_prefixes(root)
+    isnothing(_legend_node(root)) && throw(
+        XLSXError("Chart `$(c.name)` has no legend, so it has no legend entries to set."),
+    )
     idxs = unique(Int64[_legend_entry_idx(c, root, i) for i in ps])
     lkey = (NS_C, "legend")
 
-    new = rebuild_path(root, [(NS_C, "chart") => "chart", lkey => "legend"], lg -> begin
-        entries = XML.Node[k for k in elements_with_tag(lg, "legendEntry") if !(_int_val(k, "idx") in idxs)]
-        deleted === :inherit || append!(entries, [_legend_entry(pfx, x, deleted) for x in idxs])
-        sort!(entries; by = k -> _int_val(k, "idx"))
-        _with_legend_entries(lg, entries)
-    end; prefixes = pfx)
+    new = rebuild_path(
+        root,
+        [(NS_C, "chart") => "chart", lkey => "legend"],
+        lg -> begin
+            entries = XML.Node[
+                k for k in elements_with_tag(lg, "legendEntry") if
+                !(_int_val(k, "idx") in idxs)
+            ]
+            deleted === :inherit ||
+                append!(entries, [_legend_entry(pfx, x, deleted) for x in idxs])
+            sort!(entries; by=k -> _int_val(k, "idx"))
+            _with_legend_entries(lg, entries)
+        end;
+        prefixes=pfx,
+    )
     set_chart_root!(c, new)
     return c
 end
@@ -236,21 +287,30 @@ end
 
 const _LEGEND_POS = (:b, :t, :l, :r, :tr)
 
-const _LEGEND_POS_ALIASES = Dict(:bottom => :b, :top => :t, :left => :l, :right => :r,
-                                 :topRight => :tr)
+const _LEGEND_POS_ALIASES = Dict(
+    :bottom => :b, :top => :t, :left => :l, :right => :r, :topRight => :tr
+)
 
-_legend_pos(p::Symbol) = _check_sym(get(_LEGEND_POS_ALIASES, p, p), _LEGEND_POS, "legend position")
+function _legend_pos(p::Symbol)
+    return _check_sym(get(_LEGEND_POS_ALIASES, p, p), _LEGEND_POS, "legend position")
+end
 
 function _legend_overlay(v)
     v isa Bool && return v ? "1" : "0"
     v === :inherit && return :inherit
-    throw(XLSXError("`$(repr(v))` is not a legend overlay; use `true`, `false` or `:inherit`."))
+    return throw(
+        XLSXError(
+            "`$(repr(v))` is not a legend overlay; use `true`, `false` or `:inherit`."
+        ),
+    )
 end
 
 # Apply `f(lg, key, pfx)` to `c:legend`, creating it if absent, in one rebuild.
-_set_legend(c::Chart, f) = _edit_chart!(c) do root, pfx
-    lkey = (NS_C, "legend")
-    [(NS_C, "chart") => "chart", lkey => "legend"], lg -> f(lg, lkey, pfx)
+function _set_legend(c::Chart, f)
+    _edit_chart!(c) do root, pfx
+        lkey = (NS_C, "legend")
+        return [(NS_C, "chart") => "chart", lkey => "legend"], lg -> f(lg, lkey, pfx)
+    end
 end
 
 """
@@ -270,13 +330,16 @@ Creates the legend if the chart has none. On a `Chart`, any manual layout on the
 legend (`c:legend/c:layout`, written when a legend is dragged in Excel) is
 removed so that the position takes effect, as picking a position in Excel does.
 """
-function setLegendPos(c::Chart, pos::Symbol; overlay = nothing)
+function setLegendPos(c::Chart, pos::Symbol; overlay=nothing)
     p = _legend_pos(pos)
     o = isnothing(overlay) ? nothing : _legend_overlay(overlay)
-    return _set_legend(c, (lg, key, pfx) -> begin
-        lg = _with_val(remove_child(lg, "layout"), key, pfx, "legendPos", p)
-        isnothing(o) ? lg : _with_val(lg, key, pfx, "overlay", o)
-    end)
+    return _set_legend(
+        c,
+        (lg, key, pfx) -> begin
+            lg = _with_val(remove_child(lg, "layout"), key, pfx, "legendPos", p)
+            isnothing(o) ? lg : _with_val(lg, key, pfx, "overlay", o)
+        end,
+    )
 end
 
 """
@@ -336,12 +399,18 @@ Empty Cells* sets it:
     setChartDispBlanksAs(c, :span)
 """
 function setChartDispBlanksAs(c::Chart, how::Symbol)
-    v    = _check_sym(get(_DISP_BLANKS_ALIASES, how, how), _DISP_BLANKS, "way to show empty cells")
+    v = _check_sym(
+        get(_DISP_BLANKS_ALIASES, how, how), _DISP_BLANKS, "way to show empty cells"
+    )
     root = chart_root(c)
-    pfx  = chart_ns_prefixes(root)
-    key  = (NS_C, "chart")
-    new  = rebuild_path(root, [key => "chart"], ch -> _with_val(ch, key, pfx, "dispBlanksAs", v);
-                        prefixes = pfx)
+    pfx = chart_ns_prefixes(root)
+    key = (NS_C, "chart")
+    new = rebuild_path(
+        root,
+        [key => "chart"],
+        ch -> _with_val(ch, key, pfx, "dispBlanksAs", v);
+        prefixes=pfx,
+    )
     set_chart_root!(c, new)
     return c
 end
@@ -360,16 +429,24 @@ chart style supplies it.
 
 $(_DOC_LINE_KWS) A keyword left unspecified is left alone.
 """
-function setPlotAreaLine(c::Chart;
-                         color = nothing, width = nothing, dash = nothing, cap = nothing,
-                         compound = nothing, join = nothing, miterLimit = nothing)
+function setPlotAreaLine(
+    c::Chart;
+    color=nothing,
+    width=nothing,
+    dash=nothing,
+    cap=nothing,
+    compound=nothing,
+    join=nothing,
+    miterLimit=nothing,
+)
     kw = (; color, width, dash, cap, compound, join, miterLimit)
     all(isnothing, kw) && return c
     return _set_shape_under(c, _plotarea_steps, _ln_setter(kw))
 end
 
-setPlotAreaLine(c::Chart, what::Symbol) =
-    _set_shape_under(c, _plotarea_steps, _line_instruction(what))
+function setPlotAreaLine(c::Chart, what::Symbol)
+    return _set_shape_under(c, _plotarea_steps, _line_instruction(what))
+end
 
 # ── Fills of the plot area and the whole chart ────────────────────────────────
 
@@ -398,7 +475,9 @@ See [`setPlotAreaFill`](@ref) for the plot area alone, and
 setChartSpaceFill(c::Chart, color) = _set_shape_under(c, _ -> [], _fill_setter(color))
 setChartSpaceFill(c::ChartEx, color) = _cx_set_fill(c, [], color)
 
-const _CX_PLOT_SURFACE = [(NS_CX, t) => t for t in ("chart", "plotArea", "plotAreaRegion", "plotSurface")]
+const _CX_PLOT_SURFACE = [
+    (NS_CX, t) => t for t in ("chart", "plotArea", "plotAreaRegion", "plotSurface")
+]
 
 function _fill_setter(color)
     what = color isa Symbol && !(color in (:none, :inherit)) ? String(color) : color
@@ -411,7 +490,7 @@ function _cx_set_fill(c::ChartEx, steps, color)
     end
     set = _fill_setter(color)
     return _edit_chart!(c) do _, pfx
-        [steps...; (NS_A, "spPr") => "spPr"], sp -> set(sp, pfx)
+        return [steps...; (NS_A, "spPr") => "spPr"], sp -> set(sp, pfx)
     end
 end
 
@@ -424,5 +503,11 @@ function _cx_shape_under(c::ChartEx, steps)
 end
 
 getChartSpaceShapeProps(c::ChartEx) = parse_drawing_shape_props(_wb(c), chart_root(c))
-getPlotAreaShapeProps(c::ChartEx) =
-    parse_drawing_shape_props(_wb(c), foldl((n, s) -> first_element_with_tag(n, s[2]), _CX_PLOT_SURFACE; init = chart_root(c)))
+function getPlotAreaShapeProps(c::ChartEx)
+    return parse_drawing_shape_props(
+        _wb(c),
+        foldl(
+            (n, s) -> first_element_with_tag(n, s[2]), _CX_PLOT_SURFACE; init=chart_root(c)
+        ),
+    )
+end

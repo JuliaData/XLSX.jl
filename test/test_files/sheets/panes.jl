@@ -177,7 +177,9 @@
         @test j !== nothing
         deleteat!(XML.children(doc[i]), j)
         XLSX.set_worksheet_xml_document!(s, doc)
-        _, j2 = XLSX.get_idces(XLSX.get_worksheet_xml_document(s), "worksheet", "sheetViews")
+        _, j2 = XLSX.get_idces(
+            XLSX.get_worksheet_xml_document(s), "worksheet", "sheetViews"
+        )
         @test j2 === nothing
 
         XLSX.freezePanes(s; nrows=1, ncols=1)
@@ -231,36 +233,36 @@
         f = XLSX.open_empty_template()
         s = f["Sheet1"]
         s["A1:E10"] = ""   # dimension is now A1:E10
- 
+
         XLSX.freezePanes(s, "Z100")
         _, pane1, _ = _pane_and_selections(s)
         @test pane1["topLeftCell"] == "Z100"
         @test pane1["xSplit"] == "25"
         @test pane1["ySplit"] == "99"
         @test pane1["state"] == "frozen"
- 
+
         XLSX.splitPanes(s, "Z100")
         _, pane2, _ = _pane_and_selections(s)
         @test pane2["topLeftCell"] == "Z100"
         @test !haskey(pane2, "state")
         @test parse(Int, pane2["xSplit"]) > 0
         @test parse(Int, pane2["ySplit"]) > 0
- 
+
         SAVE_FILES && save_outfile(f)
     end
- 
+
     @testset "splitPanes on a brand new, entirely empty sheet" begin
         # A freshly-created sheet's dimension is
         # A1:A1 (nothing written at all), so *any* row/col beyond 1 is
         # outside get_dimension(ws).
         f = XLSX.newxlsx()
         s = f[1]
- 
+
         XLSX.splitPanes(s; nrows=10)
         _, pane, _ = _pane_and_selections(s)
         @test pane["topLeftCell"] == "A11"
         @test parse(Int, pane["ySplit"]) > 0
- 
+
         SAVE_FILES && save_outfile(f)
     end
 
@@ -433,7 +435,6 @@
             isfile(tmp) && rm(tmp)
         end
     end
-
 
     @testset "splitFreeze from an anchor cell" begin
         xf = XLSX.newxlsx()

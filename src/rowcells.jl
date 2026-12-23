@@ -35,7 +35,6 @@ end
     return i > 0 ? @inbounds(row[i]) : nothing
 end
 
-
 # Store `cell` in its column, replacing any cell there. Cells are nearly always added
 # left to right, so a cell after the last is just pushed.
 @inline function _setrowcell!(row::RowCells, cell::Cell)
@@ -70,9 +69,15 @@ _maprow!(f, row::RowCells) = (map!(f, row, row); nothing)
 #
 
 # A copy of `c` with the fields given changed.
-@inline _withfields(c::Cell; ref::CellRef=c.ref, value=c.value, style=c.style, meta=c.meta,
-                    datatype::CellValueType=c.datatype, formula::Bool=c.formula) =
-    Cell(ref, UInt64(value), UInt32(style), UInt16(meta), datatype, formula)
+@inline _withfields(
+    c::Cell;
+    ref::CellRef=c.ref,
+    value=c.value,
+    style=c.style,
+    meta=c.meta,
+    datatype::CellValueType=c.datatype,
+    formula::Bool=c.formula,
+) = Cell(ref, UInt64(value), UInt32(style), UInt16(meta), datatype, formula)
 
 # Store `cell`, with the fields given changed, in its place in the sheet's cache, and
 # return the new cell. `cell` must be the cell the cache holds at its address: where
@@ -89,4 +94,6 @@ function _updatecell!(ws::Worksheet, ref::CellRef; kw...)::Union{Nothing,Cell}
     cell = getcell(ws, ref)
     return cell isa Cell ? _updatecell!(ws, cell; kw...) : nothing
 end
-_updatecell!(xf::XLSXFile, ref::SheetCellRef; kw...) = _updatecell!(getsheet(xf, ref.sheet), ref.cellref; kw...)
+function _updatecell!(xf::XLSXFile, ref::SheetCellRef; kw...)
+    return _updatecell!(getsheet(xf, ref.sheet), ref.cellref; kw...)
+end

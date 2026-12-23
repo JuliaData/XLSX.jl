@@ -2,9 +2,10 @@
     # The text of every `name` element (e.g. "formula", "formula1") in a worksheet's XML.
     function _sheet_xml_texts(ws, name)
         out = String[]
-        walk(node) = for c in XLSX.XML.eachelement(node)
-            XLSX.localname(c) == name ? push!(out, XLSX.XML.simple_value(c)) : walk(c)
-        end
+        walk(node) =
+            for c in XLSX.XML.eachelement(node)
+                XLSX.localname(c) == name ? push!(out, XLSX.XML.simple_value(c)) : walk(c)
+            end
         walk(XLSX.xml_root_element(XLSX.get_worksheet_xml_document(ws)))
         return out
     end
@@ -12,9 +13,20 @@
     function _add_list_validation!(ws, sqref, formula1)
         root = XLSX.xml_root_element(XLSX.get_worksheet_xml_document(ws))
         dv = XLSX.XML.Element("dataValidations"; count="1")
-        push!(dv, XLSX.XML.Element("dataValidation", XLSX.XML.Element("formula1", XLSX.XML.Text(formula1));
-            type="list", sqref))
-        insert!(root.children, XLSX.insert_index(root, "dataValidations", XLSX.WORKSHEET_ORDER) + 1, dv)
+        push!(
+            dv,
+            XLSX.XML.Element(
+                "dataValidation",
+                XLSX.XML.Element("formula1", XLSX.XML.Text(formula1));
+                type="list",
+                sqref,
+            ),
+        )
+        insert!(
+            root.children,
+            XLSX.insert_index(root, "dataValidations", XLSX.WORKSHEET_ORDER) + 1,
+            dv,
+        )
     end
 
     # Chart references to a deleted sheet, invalidated as Excel does it.
@@ -28,11 +40,11 @@
         return out
     end
 
-    _chart_f_texts(root) = [something(XLSX.XML.is_simple_value(f), "") for f in _chart_elements(root, "f")]
+    _chart_f_texts(root) =
+        [something(XLSX.XML.is_simple_value(f), "") for f in _chart_elements(root, "f")]
 
     @testset "addsheet!" begin
         @testset "adding named sheets" begin
-
             new_filename = "template_with_new_sheet.xlsx"
             f = XLSX.open_empty_template()
             s = XLSX.addsheet!(f, "new_sheet")
@@ -40,7 +52,6 @@
             @test XLSX.sheetnames(f) == ["Sheet1", "new_sheet"]
             XLSX.writexlsx(new_filename, f, overwrite=true)
             SAVE_FILES && save_outfile(new_filename)
-
 
             big_sheetname = "aaaaaaaaaabbbbbbbbbbccccccccccd"
             s2 = XLSX.addsheet!(f, big_sheetname)
@@ -50,11 +61,9 @@
             fx = XLSX.opentemplate(new_filename)
             @test XLSX.sheetnames(fx) == ["Sheet1", "new_sheet", big_sheetname]
             SAVE_FILES && save_outfile(fx)
-
         end
 
         @testset "invalid sheet names" begin
-
             f = XLSX.open_empty_template()
             s = XLSX.addsheet!(f, "new_sheet")
             s["A1"] = 10
@@ -65,18 +74,22 @@
                 "\\aaaa",
                 "hey?you",
                 "[mysheet]",
-                "asteri*"
+                "asteri*",
             ]
 
             for invalid_name in invalid_names
                 @test_throws XLSX.XLSXError XLSX.addsheet!(f, invalid_name)
             end
-
         end
 
         @testset "addsheet! after reopening gives a fresh xr:uid" begin
             # `uuid_rng` has a fixed seed, so a reopened file replays the ids it was first written with.
-            uid(f, e) = match(r"xr:uid=\"(\{[^\"]+\})\"", String(XLSX.ZipArchives.zip_readentry(XLSX.ZipArchives.ZipReader(read(f)), e)))[1]
+            uid(f, e) = match(
+                r"xr:uid=\"(\{[^\"]+\})\"",
+                String(
+                    XLSX.ZipArchives.zip_readentry(XLSX.ZipArchives.ZipReader(read(f)), e),
+                ),
+            )[1]
             xf = XLSX.newxlsx()
             XLSX.addsheet!(xf, "S2")
             XLSX.writexlsx("uid.xlsx", xf; overwrite=true)
@@ -89,7 +102,11 @@
             uids = [uid("uid2.xlsx", "xl/worksheets/sheet$k.xml") for k in 1:3]
             @test allunique(uids)
             @test uids[3] == uid("uid3.xlsx", "xl/worksheets/sheet3.xml")   # still deterministic
-            @test XLSX._unique_guid(XLSX.Random.Xoshiro(1), Set{String}()) != XLSX._unique_guid(XLSX.Random.Xoshiro(1), Set([XLSX._unique_guid(XLSX.Random.Xoshiro(1), Set{String}())]))
+            @test XLSX._unique_guid(XLSX.Random.Xoshiro(1), Set{String}()) !=
+                XLSX._unique_guid(
+                XLSX.Random.Xoshiro(1),
+                Set([XLSX._unique_guid(XLSX.Random.Xoshiro(1), Set{String}())]),
+            )
             foreach(rm, ("uid.xlsx", "uid2.xlsx", "uid3.xlsx"))
         end
     end
@@ -101,44 +118,55 @@
             s[1:3, 1:4] = reshape(collect(1:12), 3, 4)
             XLSX.addsheet!(xf, "Other")
             XLSX.setFormula(s, "E1", "=Sheet1!A1+Other!A1")
-            XLSX.setConditionalFormat(s, "B1:B3", :expression; formula="AND(Sheet1!\$M\$2>0, Other!\$A\$1>0, C1=\"abc\")")
+            XLSX.setConditionalFormat(
+                s,
+                "B1:B3",
+                :expression;
+                formula="AND(Sheet1!\$M\$2>0, Other!\$A\$1>0, C1=\"abc\")",
+            )
             _add_list_validation!(s, "D1", "Sheet1!\$A\$1:\$A\$3")
             XLSX.addDefinedName(s, "tot", "=SUM(Sheet1!\$A:\$A)")
 
             c = XLSX.copysheet!(s, "Copy")
             wb = XLSX.get_workbook(xf)
             # string literals are kept as written; the rest of a CF formula is uppercased
-            @test _sheet_xml_texts(s, "formula") == ["(AND(SHEET1!\$M\$2>0, OTHER!\$A\$1>0, C1=\"abc\"))"]
+            @test _sheet_xml_texts(s, "formula") ==
+                ["(AND(SHEET1!\$M\$2>0, OTHER!\$A\$1>0, C1=\"abc\"))"]
             for (ws, sh) in ((s, "Sheet1"), (c, "Copy"))
                 @test XLSX.getFormula(ws, "E1") == "=$(sh)!A1+Other!A1"
                 @test _sheet_xml_texts(ws, "formula1") == ["$(sh)!\$A\$1:\$A\$3"]
                 @test XLSX.get_defined_name_value(ws, "tot") == "=SUM($(sh)!\$A:\$A)"
             end
-            @test _sheet_xml_texts(c, "formula") == ["(AND(Copy!\$M\$2>0, OTHER!\$A\$1>0, C1=\"abc\"))"]
+            @test _sheet_xml_texts(c, "formula") ==
+                ["(AND(Copy!\$M\$2>0, OTHER!\$A\$1>0, C1=\"abc\"))"]
 
             path = "copy_repoint.xlsx"
             XLSX.writexlsx(path, xf; overwrite=true)
             SAVE_FILES && save_outfile(path)
             xf2 = XLSX.openxlsx(path; mode="rw")
             @test XLSX.getFormula(xf2["Copy"], "E1") == "=Copy!A1+Other!A1"
-            @test _sheet_xml_texts(xf2["Copy"], "formula") == ["(AND(Copy!\$M\$2>0, OTHER!\$A\$1>0, C1=\"abc\"))"]
+            @test _sheet_xml_texts(xf2["Copy"], "formula") ==
+                ["(AND(Copy!\$M\$2>0, OTHER!\$A\$1>0, C1=\"abc\"))"]
             @test _sheet_xml_texts(xf2["Copy"], "formula1") == ["Copy!\$A\$1:\$A\$3"]
             isfile(path) && rm(path)
         end
 
         @testset "values, defined names, borders and conditional formats are copied" begin
-
             f = XLSX.newxlsx()
             XLSX.renamesheet!(f["Sheet1"], "new_name")
             XLSX.addsheet!(f)
-            for x = 1:10, y = 1:10
+            for x in 1:10, y in 1:10
                 f["Sheet1"][x, y] = x + y
                 f["new_name"][x, y] = x * y
             end
             XLSX.addDefinedName(f["new_name"], "new_name_range", "A1:B10")
             XLSX.addDefinedName(f["Sheet1"], "Sheet1_range", "C1:D10")
-            XLSX.setBorder(f["new_name"], "A1:D10"; allsides=["style" => "thin", "color" => "red"])
-            XLSX.setBorder(f["Sheet1"], "A1:D10"; allsides=["style" => "thin", "color" => "red"])
+            XLSX.setBorder(
+                f["new_name"], "A1:D10"; allsides=["style" => "thin", "color" => "red"]
+            )
+            XLSX.setBorder(
+                f["Sheet1"], "A1:D10"; allsides=["style" => "thin", "color" => "red"]
+            )
             XLSX.setConditionalFormat(f["new_name"], "A1:D10", :colorScale)
 
             s3 = XLSX.copysheet!(f["new_name"], "copied_sheet")
@@ -146,9 +174,12 @@
             @test s3["A1"] == 1
             @test s3[5, 5] == 25
             @test s3[10, 10] == 100
-            @test XLSX.get_workbook(s3).worksheet_names == XLSX.get_workbook(f["new_name"]).worksheet_names
-            @test XLSX.getConditionalFormats(s3) == XLSX.getConditionalFormats(f["new_name"])
-            @test XLSX.getBorder(s3, "C5").border == XLSX.getBorder(f["new_name"], "C5").border
+            @test XLSX.get_workbook(s3).worksheet_names ==
+                XLSX.get_workbook(f["new_name"]).worksheet_names
+            @test XLSX.getConditionalFormats(s3) ==
+                XLSX.getConditionalFormats(f["new_name"])
+            @test XLSX.getBorder(s3, "C5").border ==
+                XLSX.getBorder(f["new_name"], "C5").border
 
             # Check that the original sheet is unchanged
             s2 = f["new_name"]
@@ -162,20 +193,27 @@
             @test s4[5, 5] == 25
             @test s4[10, 10] == 100
 
-            @test XLSX.get_workbook(s4).worksheet_names == XLSX.get_workbook(f["new_name"]).worksheet_names
+            @test XLSX.get_workbook(s4).worksheet_names ==
+                XLSX.get_workbook(f["new_name"]).worksheet_names
             XLSX.setBorder(s4, "F1:H10"; allsides=["style" => "thin", "color" => "green"])
-            XLSX.setConditionalFormat(s4, "F1:H10", :colorScale; colorscale="redyellowgreen")
+            XLSX.setConditionalFormat(
+                s4, "F1:H10", :colorScale; colorscale="redyellowgreen"
+            )
 
             XLSX.writexlsx("copied_sheets.xlsx", f, overwrite=true)
             SAVE_FILES && save_outfile("copied_sheets.xlsx")
             f = XLSX.opentemplate("copied_sheets.xlsx")
-            @test XLSX.sheetnames(f) == ["new_name", "Sheet1", "copied_sheet", "copied_sheet (copy)"]
-            @test XLSX.get_workbook(f["copied_sheet"]).worksheet_names == XLSX.get_workbook(f["new_name"]).worksheet_names
-            @test XLSX.getConditionalFormats(f["copied_sheet (copy)"]) == XLSX.getConditionalFormats(s4)
-            @test XLSX.getBorder(f["copied_sheet (copy)"], "C5").border == XLSX.getBorder(f["new_name"], "C5").border
-            @test XLSX.getBorder(f["copied_sheet (copy)"], "G5").border == XLSX.getBorder(s4, "G5").border
+            @test XLSX.sheetnames(f) ==
+                ["new_name", "Sheet1", "copied_sheet", "copied_sheet (copy)"]
+            @test XLSX.get_workbook(f["copied_sheet"]).worksheet_names ==
+                XLSX.get_workbook(f["new_name"]).worksheet_names
+            @test XLSX.getConditionalFormats(f["copied_sheet (copy)"]) ==
+                XLSX.getConditionalFormats(s4)
+            @test XLSX.getBorder(f["copied_sheet (copy)"], "C5").border ==
+                XLSX.getBorder(f["new_name"], "C5").border
+            @test XLSX.getBorder(f["copied_sheet (copy)"], "G5").border ==
+                XLSX.getBorder(s4, "G5").border
             SAVE_FILES && save_outfile(f)
-
         end
 
         @testset "copysheet! clones and repoints c: chart parts" begin
@@ -197,13 +235,17 @@
             @test [string(r.values) for r in cp_ranges] == ["Copy!B2:B5", "Copy!C2:C5"]
 
             # Series name refs are repointed too, not just categories and values.
-            @test all(s -> startswith(s.name_ref.ref, "Copy!"), XLSX.Charts.getChartSeries(cp))
+            @test all(
+                s -> startswith(s.name_ref.ref, "Copy!"), XLSX.Charts.getChartSeries(cp)
+            )
 
             # The original is untouched — catches copynode aliasing the two trees.
             orig_ranges = XLSX.Charts.getChartRanges(orig)
             @test [string(r.categories) for r in orig_ranges] == ["Data!A2:A5", "Data!A2:A5"]
             @test [string(r.values) for r in orig_ranges] == ["Data!B2:B5", "Data!C2:C5"]
-            @test all(s -> startswith(s.name_ref.ref, "Data!"), XLSX.Charts.getChartSeries(orig))
+            @test all(
+                s -> startswith(s.name_ref.ref, "Data!"), XLSX.Charts.getChartSeries(orig)
+            )
 
             # The cache is deliberately left alone, so the copy still reads.
             @test XLSX.Charts.getChartData(cp) isa XLSX.DataTable
@@ -212,8 +254,7 @@
             g = XLSX.writexlsx("mytest.xlsx", f; overwrite=true)
             h = XLSX.readxlsx(g)
             cp2 = only(filter(c -> c.sheet == "Copy", XLSX.Charts.getCharts(h)))
-            @test [string(r.values) for r in XLSX.Charts.getChartRanges(cp2)] ==
-                ["Copy!B2:B5", "Copy!C2:C5"]
+            @test [string(r.values) for r in XLSX.Charts.getChartRanges(cp2)] == ["Copy!B2:B5", "Copy!C2:C5"]
             SAVE_FILES && save_outfile(f)
         end
 
@@ -267,7 +308,9 @@
             cb = XLSX.Charts.getChartDataBlocks(copy)
 
             # the original is untouched: its two blocks still share one name
-            @test ob[1].dimensions[1].formula == ob[2].dimensions[1].formula == "_xlchart.v1.18"
+            @test ob[1].dimensions[1].formula ==
+                ob[2].dimensions[1].formula ==
+                "_xlchart.v1.18"
 
             # the copy's two blocks share one name too, and it is a new one
             shared = cb[1].dimensions[1].formula
@@ -295,19 +338,24 @@
             @test length(charts) == 4
             @test allunique(c.path for c in charts)
             @test count(c -> c.sheet == "Copy", charts) == 2
-            @test issetequal((XLSX.Charts.getChartType(c) for c in charts if c.sheet == "Copy"),
-                [:waterfall, :barChart])
+            @test issetequal(
+                (XLSX.Charts.getChartType(c) for c in charts if c.sheet == "Copy"),
+                [:waterfall, :barChart],
+            )
 
             # Stems are handled per family: chart1 -> chart2, chartEx1 -> chartEx2.
-            @test issetequal((c.name for c in charts),
-                ["chart1", "chart2", "chartEx1", "chartEx2"])
+            @test issetequal(
+                (c.name for c in charts), ["chart1", "chart2", "chartEx1", "chartEx2"]
+            )
 
             # Anchors come across with the drawing.
             @test issetequal((c.from for c in charts), ["F1", "F17"])
 
             # Both the c: and the cx: chart are repointed at the copy.
             bar = only(filter(c -> c.sheet == "Copy" && c isa XLSX.Charts.Chart, charts))
-            @test all(r -> startswith(string(r.values), "Copy!"), XLSX.Charts.getChartRanges(bar))
+            @test all(
+                r -> startswith(string(r.values), "Copy!"), XLSX.Charts.getChartRanges(bar)
+            )
 
             wf = only(filter(c -> c.sheet == "Copy" && c isa XLSX.Charts.ChartEx, charts))
             @test all(r -> startswith(string(r), "Copy!"), XLSX.Charts.getChartRanges(wf))
@@ -336,10 +384,14 @@
             # The originals are unchanged; the new ones point at the copy.
             added = setdiff(Set(dn.name for dn in after), Set(dn.name for dn in before))
             @test added == Set(["_xlchart.v2.0", "_xlchart.v2.1"])
-            @test all(dn -> startswith(string(dn.value), "Copy!"),
-                filter(dn -> dn.name in added, after))
-            @test all(dn -> startswith(string(dn.value), "Data!"),
-                filter(dn -> dn.name ∉ added, after))
+            @test all(
+                dn -> startswith(string(dn.value), "Copy!"),
+                filter(dn -> dn.name in added, after),
+            )
+            @test all(
+                dn -> startswith(string(dn.value), "Data!"),
+                filter(dn -> dn.name ∉ added, after),
+            )
             SAVE_FILES && save_outfile(f)
         end
 
@@ -384,7 +436,9 @@
             s[1:3, 1:4] = reshape(collect(1:12), 3, 4)
             XLSX.addsheet!(xf, "Gone")
             XLSX.addsheet!(xf, "MyGone")
-            XLSX.setConditionalFormat(s, "B1:B3", :expression; formula="AND(Gone!\$A\$1>0, MyGone!A1>0)")
+            XLSX.setConditionalFormat(
+                s, "B1:B3", :expression; formula="AND(Gone!\$A\$1>0, MyGone!A1>0)"
+            )
             _add_list_validation!(s, "D1", "Gone!\$A\$1:\$A\$3")
             XLSX.addDefinedName(xf, "twice", "=Gone!\$A\$1*2")
             XLSX.addDefinedName(s, "local", "=SUM(Gone!A1:A3, Sheet1!A1)")
@@ -403,7 +457,6 @@
         end
 
         @testset "deleting sheets, and formulas that referred to them" begin
-
             new_filename = "template_with_new_sheet.xlsx"
             big_sheetname = "aaaaaaaaaabbbbbbbbbbccccccccccd"
             f0 = XLSX.open_empty_template()
@@ -426,15 +479,55 @@
             @test_throws XLSX.XLSXError XLSX.deletesheet!(f, "empty") # Already deleted.
             @test_throws XLSX.XLSXError XLSX.deletesheet!(f, "nosuchsheet") # Never there.
             s2 = XLSX.addsheet!(f, "this_now")
-            @test XLSX.sheetnames(f) == ["general", "table3", "table4", "table", "table2", "table5", "table6", "table7", "lookup", "header_error", "named_ranges_2", "named_ranges", "this_now"]
+            @test XLSX.sheetnames(f) == [
+                "general",
+                "table3",
+                "table4",
+                "table",
+                "table2",
+                "table5",
+                "table6",
+                "table7",
+                "lookup",
+                "header_error",
+                "named_ranges_2",
+                "named_ranges",
+                "this_now",
+            ]
             XLSX.writexlsx(new_filename, f, overwrite=true)
             SAVE_FILES && save_outfile(new_filename)
 
             f = XLSX.opentemplate(new_filename)
-            @test XLSX.sheetnames(f) == ["general", "table3", "table4", "table", "table2", "table5", "table6", "table7", "lookup", "header_error", "named_ranges_2", "named_ranges", "this_now"]
+            @test XLSX.sheetnames(f) == [
+                "general",
+                "table3",
+                "table4",
+                "table",
+                "table2",
+                "table5",
+                "table6",
+                "table7",
+                "lookup",
+                "header_error",
+                "named_ranges_2",
+                "named_ranges",
+                "this_now",
+            ]
             XLSX.deletesheet!(f, "named_ranges")
             XLSX.deletesheet!(f["general"])
-            @test XLSX.sheetnames(f) == ["table3", "table4", "table", "table2", "table5", "table6", "table7", "lookup", "header_error", "named_ranges_2", "this_now"]
+            @test XLSX.sheetnames(f) == [
+                "table3",
+                "table4",
+                "table",
+                "table2",
+                "table5",
+                "table6",
+                "table7",
+                "lookup",
+                "header_error",
+                "named_ranges_2",
+                "this_now",
+            ]
             XLSX.writexlsx(new_filename, f, overwrite=true)
             SAVE_FILES && save_outfile(new_filename)
             dtable = XLSX.readtable(new_filename, "table4", "F:G")
@@ -443,7 +536,18 @@
             test_data = Any[Any["C3", missing], Any[missing, "D4"]]
             check_test_data(data, test_data)
             @test XLSX.deletesheet!(f, 1) === f
-            @test XLSX.sheetnames(f) == ["table4", "table", "table2", "table5", "table6", "table7", "lookup", "header_error", "named_ranges_2", "this_now"]
+            @test XLSX.sheetnames(f) == [
+                "table4",
+                "table",
+                "table2",
+                "table5",
+                "table6",
+                "table7",
+                "lookup",
+                "header_error",
+                "named_ranges_2",
+                "this_now",
+            ]
             XLSX.writexlsx(new_filename, f, overwrite=true)
             SAVE_FILES && save_outfile(new_filename)
             dtable = XLSX.readtable(new_filename, "table4", "F:G")
@@ -461,7 +565,9 @@
             SAVE_FILES && save_outfile(f)
             f = XLSX.openxlsx(joinpath(data_directory, "deletesheet.xlsx"), mode="rw")
             XLSX.deletesheet!(f[1])
-            @test XLSX.getcell(f[1], "A1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A1"), "e", "", "#REF!", "", true)
+            @test XLSX.getcell(f[1], "A1") == XLSX.Cell(
+                XLSX.get_workbook(f), XLSX.CellRef("A1"), "e", "", "#REF!", "", true
+            )
             @test XLSX.getFormula(f[1], "A1") == "=#REF!+#REF!"
             SAVE_FILES && save_outfile(f)
 
@@ -470,50 +576,88 @@
             # XLSX.jl cannot currently create formula references that refer to other sheets, so we have to manually 
             # insert them into the workbook's formula cache to test. Excel cannot read such a workbook and deletes these 
             # formulas on opening. Tests are for completeness only
-            f=XLSX.openxlsx("renamedelete.xlsx", mode="w")
-            s=f[1]
+            f = XLSX.openxlsx("renamedelete.xlsx", mode="w")
+            s = f[1]
             s[1:10, 1] = collect(1:10)
             XLSX.addsheet!(f)
-            s2=f[2]
-            s2["A1:B4"]=""
+            s2 = f[2]
+            s2["A1:B4"] = ""
             XLSX.setFormula(s2, "A1", "=Sheet1!A1+10")
             XLSX._updatecell!(s2, XLSX.CellRef("B1"); formula=true)
             XLSX._updatecell!(s2, XLSX.CellRef("B2"); formula=true)
             XLSX._updatecell!(s2, XLSX.CellRef("B3"); formula=true)
             XLSX._updatecell!(s2, XLSX.CellRef("B4"); formula=true)
-            w=XLSX.get_workbook(s2)
-            w.formulas[XLSX.SheetCellRef("Sheet2!B1")] = XLSX.ReferencedFormula("=Sheet1!A1+10", 0, "B1:B4", nothing)
+            w = XLSX.get_workbook(s2)
+            w.formulas[XLSX.SheetCellRef("Sheet2!B1")] = XLSX.ReferencedFormula(
+                "=Sheet1!A1+10", 0, "B1:B4", nothing
+            )
             w.formulas[XLSX.SheetCellRef("Sheet2!B2")] = XLSX.FormulaReference(0, nothing)
             w.formulas[XLSX.SheetCellRef("Sheet2!B3")] = XLSX.FormulaReference(0, nothing)
             w.formulas[XLSX.SheetCellRef("Sheet2!B4")] = XLSX.FormulaReference(0, nothing)
 
             XLSX.deletesheet!(s)
             @test XLSX.hassheet(f, "Sheet1") == false
-            @test XLSX.getcell(s2, "A1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A1"), "e", "", "#REF!", "", true)
-            @test XLSX.getcell(s2, "B1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B1"), "e", "", "#REF!", "", true)
-            @test XLSX.getcell(s2, "B2") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B2"), "e", "", "#REF!", "", true)
-            @test XLSX.getcell(s2, "B4") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B4"), "e", "", "#REF!", "", true)
+            @test XLSX.getcell(s2, "A1") == XLSX.Cell(
+                XLSX.get_workbook(f), XLSX.CellRef("A1"), "e", "", "#REF!", "", true
+            )
+            @test XLSX.getcell(s2, "B1") == XLSX.Cell(
+                XLSX.get_workbook(f), XLSX.CellRef("B1"), "e", "", "#REF!", "", true
+            )
+            @test XLSX.getcell(s2, "B2") == XLSX.Cell(
+                XLSX.get_workbook(f), XLSX.CellRef("B2"), "e", "", "#REF!", "", true
+            )
+            @test XLSX.getcell(s2, "B4") == XLSX.Cell(
+                XLSX.get_workbook(f), XLSX.CellRef("B4"), "e", "", "#REF!", "", true
+            )
             @test XLSX.getFormula(s2, "A1") == "=#REF!+10"
             @test XLSX.getFormula(s2, "B1") == "=#REF!+10"
             @test XLSX.getFormula(s2, "B2") == "=#REF!+10"
             @test XLSX.getFormula(s2, "B4") == "=#REF!+10"
-            @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A1")) == XLSX.Formula("=#REF!+10", nothing, nothing, nothing)
-            @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("B1")) == XLSX.ReferencedFormula("=#REF!+10", 0, "B1:B4", nothing)
-            @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("B2")) == XLSX.FormulaReference(0, nothing)
-            @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("B4")) == XLSX.FormulaReference(0, nothing)
+            @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A1")) ==
+                XLSX.Formula("=#REF!+10", nothing, nothing, nothing)
+            @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("B1")) ==
+                XLSX.ReferencedFormula("=#REF!+10", 0, "B1:B4", nothing)
+            @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("B2")) ==
+                XLSX.FormulaReference(0, nothing)
+            @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("B4")) ==
+                XLSX.FormulaReference(0, nothing)
             SAVE_FILES && save_outfile(f)
-
         end
 
         @testset "deletesheet! keeps the active tab on the same sheet" begin
             xf = XLSX.newxlsx("A")
             XLSX.addsheet!(xf, "B")
             XLSX.addsheet!(xf, "C")
-            active(x) = parse(Int, XLSX.XML.attributes(first(XLSX.elements_with_tag(first(XLSX.elements_with_tag(
-                XLSX.xml_root_element(XLSX.xmlroot(x, "xl/workbook.xml")), "bookViews")), "workbookView")))["activeTab"])
+            active(x) = parse(
+                Int,
+                XLSX.XML.attributes(
+                    first(
+                        XLSX.elements_with_tag(
+                            first(
+                                XLSX.elements_with_tag(
+                                    XLSX.xml_root_element(
+                                        XLSX.xmlroot(x, "xl/workbook.xml")
+                                    ),
+                                    "bookViews",
+                                ),
+                            ),
+                            "workbookView",
+                        ),
+                    ),
+                )["activeTab"],
+            )
             XLSX.xmlroot(xf, "xl/workbook.xml")                                    # ensure loaded
-            wv = first(XLSX.elements_with_tag(first(XLSX.elements_with_tag(
-                XLSX.xml_root_element(XLSX.xmlroot(xf, "xl/workbook.xml")), "bookViews")), "workbookView"))
+            wv = first(
+                XLSX.elements_with_tag(
+                    first(
+                        XLSX.elements_with_tag(
+                            XLSX.xml_root_element(XLSX.xmlroot(xf, "xl/workbook.xml")),
+                            "bookViews",
+                        ),
+                    ),
+                    "workbookView",
+                ),
+            )
             wv["activeTab"] = "2"                                                  # C is active
             XLSX.deletesheet!(xf, "A")
             @test active(xf) == 1                                                  # still C
@@ -523,7 +667,6 @@
         end
 
         @testset "deletesheet! invalidates chart references" begin
-
             @testset "c: chart becomes #REF!, cache kept" begin
                 xf = XLSX.openxlsx(joinpath(data_directory, "Chartsheet.xlsx"); mode="rw")
                 XLSX.addsheet!(xf, "Keep")
@@ -549,27 +692,43 @@
             @testset "chartEx chart loses the reference" begin
                 # chartex_kinds.xlsx with the treemap moved to a chartsheet in Excel,
                 # so deleting its data sheet leaves the chart behind.
-                xf = XLSX.openxlsx(joinpath(data_directory, "chartex_chartsheet.xlsx"); mode="rw")
-                others = filter(c -> XLSX.Charts.getChartType(c) !== :treemap, XLSX.getCharts(xf))
+                xf = XLSX.openxlsx(
+                    joinpath(data_directory, "chartex_chartsheet.xlsx"); mode="rw"
+                )
+                others = filter(
+                    c -> XLSX.Charts.getChartType(c) !== :treemap, XLSX.getCharts(xf)
+                )
                 before = Dict(c.name => string.(XLSX.getChartRanges(c)) for c in others)
 
                 XLSX.deletesheet!(xf, "treemap")
 
-                c = only(filter(c -> XLSX.Charts.getChartType(c) === :treemap, XLSX.getCharts(xf)))
+                c = only(
+                    filter(
+                        c -> XLSX.Charts.getChartType(c) === :treemap, XLSX.getCharts(xf)
+                    ),
+                )
                 root = XLSX.Charts.chart_root(c)
                 @test isempty(_chart_f_texts(root))
                 strdim = only(_chart_elements(root, "strDim"))
                 numdim = only(_chart_elements(root, "numDim"))
                 @test length(_chart_elements(strdim, "lvl")) == 2                      # one per hierarchy level
                 @test length(_chart_elements(numdim, "lvl")) == 1
-                @test all(l -> XLSX.get_attr(l, "ptCount") == "0",
-                    vcat(_chart_elements(strdim, "lvl"), _chart_elements(numdim, "lvl")))
-                @test isnothing(XLSX.first_element_with_tag(only(_chart_elements(root, "series")), "tx"))
+                @test all(
+                    l -> XLSX.get_attr(l, "ptCount") == "0",
+                    vcat(_chart_elements(strdim, "lvl"), _chart_elements(numdim, "lvl")),
+                )
+                @test isnothing(
+                    XLSX.first_element_with_tag(only(_chart_elements(root, "series")), "tx")
+                )
                 @test all(isnothing, XLSX.getChartRanges(c))
 
                 wb = XLSX.get_workbook(xf)
-                @test !any(v -> v.value isa XLSX.DefinedNameRangeTypes && v.value.sheet == "treemap",
-                    values(wb.workbook_names))
+                @test !any(
+                    v ->
+                        v.value isa XLSX.DefinedNameRangeTypes &&
+                        v.value.sheet == "treemap",
+                    values(wb.workbook_names),
+                )
 
                 # charts plotting other sheets are untouched
                 for d in filter(d -> haskey(before, d.name), XLSX.getCharts(xf))
@@ -580,7 +739,11 @@
                 XLSX.writexlsx(f, xf; overwrite=true)
                 SAVE_FILES && save_outfile(xf)
                 yf = XLSX.openxlsx(f; mode="rw")
-                d = only(filter(d -> XLSX.Charts.getChartType(d) === :treemap, XLSX.getCharts(yf)))
+                d = only(
+                    filter(
+                        d -> XLSX.Charts.getChartType(d) === :treemap, XLSX.getCharts(yf)
+                    ),
+                )
                 @test all(isnothing, XLSX.getChartRanges(d))
                 SAVE_FILES && save_outfile(yf)
                 isfile(f) && rm(f)
@@ -595,14 +758,22 @@
         @testset "deletesheet! invalidates direct chartEx references (as addChartEx writes)" begin
             xf = XLSX.newxlsx("Data")
             ws = xf["Data"]
-            rows = [("Region", "Country", "Sales"),
-                ("Europe", "France", 30), ("Europe", "Germany", 45), ("Europe", "Spain", 20),
-                ("Asia", "Japan", 50), ("Asia", "India", 35),
-                ("Americas", "USA", 60), ("Americas", "Brazil", 25)]
+            rows = [
+                ("Region", "Country", "Sales"),
+                ("Europe", "France", 30),
+                ("Europe", "Germany", 45),
+                ("Europe", "Spain", 20),
+                ("Asia", "Japan", 50),
+                ("Asia", "India", 35),
+                ("Americas", "USA", 60),
+                ("Americas", "Brazil", 25),
+            ]
             for (i, r) in enumerate(rows), (j, v) in enumerate(r)
                 ws[i, j] = v
             end
-            XLSX.Charts.addChartEx(xf, :treemap, "Data!C2:C8"; categories="Data!A2:B8", name_ref="Data!C1")
+            XLSX.Charts.addChartEx(
+                xf, :treemap, "Data!C2:C8"; categories="Data!A2:B8", name_ref="Data!C1"
+            )
             XLSX.addsheet!(xf, "Keep")
             XLSX.deletesheet!(xf, "Data")
 
@@ -611,7 +782,9 @@
             @test isempty(_chart_f_texts(root))
             @test length(_chart_elements(only(_chart_elements(root, "strDim")), "lvl")) == 2
             @test length(_chart_elements(only(_chart_elements(root, "numDim")), "lvl")) == 1
-            @test isnothing(XLSX.first_element_with_tag(only(_chart_elements(root, "series")), "tx"))
+            @test isnothing(
+                XLSX.first_element_with_tag(only(_chart_elements(root, "series")), "tx")
+            )
             @test all(isnothing, XLSX.getChartRanges(c))
             SAVE_FILES && save_outfile(xf)
         end
@@ -637,8 +810,12 @@
             @test isempty(XLSX.Charts.getCharts(f))
 
             # The chartEx cluster and the drawing must all go.
-            for p in ("xl/charts/chartEx1.xml", "xl/charts/style1.xml",
-                "xl/charts/colors1.xml", "xl/drawings/drawing1.xml")
+            for p in (
+                "xl/charts/chartEx1.xml",
+                "xl/charts/style1.xml",
+                "xl/charts/colors1.xml",
+                "xl/drawings/drawing1.xml",
+            )
                 @test !haskey(f.data, p)
             end
             @test isempty(XLSX.Charts.chartex_parts(f))
@@ -653,40 +830,46 @@
 
     @testset "renamesheet!" begin
         @testset "renaming sheets" begin
-
-            f=XLSX.openxlsx("renamedelete.xlsx", mode="w")
-            s=f[1]
+            f = XLSX.openxlsx("renamedelete.xlsx", mode="w")
+            s = f[1]
             s[1:10, 1] = collect(1:10)
             XLSX.addsheet!(f, "newsheet")
             s2 = f["newsheet"]
             XLSX.setFormula(s2, "A1", "=Sheet1!A1+10")
             XLSX.setFormula(s2, "B1:B3", "=A1+10")
 
-            @test XLSX.getcell(s2, "A1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A1"), "", "", "", "", true)
+            @test XLSX.getcell(s2, "A1") ==
+                XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A1"), "", "", "", "", true)
             @test XLSX.getFormula(s2, "A1") == "=Sheet1!A1+10"
-            @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A1")) == XLSX.Formula("=Sheet1!A1+10", nothing, nothing, nothing)
+            @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A1")) ==
+                XLSX.Formula("=Sheet1!A1+10", nothing, nothing, nothing)
 
             w = XLSX.get_workbook(s2)
-            w.formulas[XLSX.SheetCellRef("newsheet!B1")] = XLSX.ReferencedFormula("=A1+10", 0, "B1:B3", nothing)
+            w.formulas[XLSX.SheetCellRef("newsheet!B1")] = XLSX.ReferencedFormula(
+                "=A1+10", 0, "B1:B3", nothing
+            )
             w.formulas[XLSX.SheetCellRef("newsheet!B2")] = XLSX.FormulaReference(0, nothing)
             w.formulas[XLSX.SheetCellRef("newsheet!B3")] = XLSX.FormulaReference(0, nothing)
 
             XLSX.renamesheet!(s2, "Sheet4")
             @test s2.name == "Sheet4"
-            @test XLSX.getcell(s2, "A1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A1"), "", "", "", "", true)
+            @test XLSX.getcell(s2, "A1") ==
+                XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A1"), "", "", "", "", true)
             @test XLSX.getFormula(s2, "A1") == "=Sheet1!A1+10"
-            @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A1")) == XLSX.Formula("=Sheet1!A1+10", nothing, nothing, nothing)
+            @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A1")) ==
+                XLSX.Formula("=Sheet1!A1+10", nothing, nothing, nothing)
             @test XLSX.getFormula(s2, "B1") == "=A1+10"
             @test XLSX.getFormula(s2, "B2") == "=A2+10"
             @test XLSX.getFormula(s2, "B3") == "=A3+10"
 
             XLSX.renamesheet!(s, "Sheet3")
             @test s.name == "Sheet3"
-            @test XLSX.getcell(s2, "A1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A1"), "", "", "", "", true)
+            @test XLSX.getcell(s2, "A1") ==
+                XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A1"), "", "", "", "", true)
             @test XLSX.getFormula(s2, "A1") == "=Sheet3!A1+10"
-            @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A1")) == XLSX.Formula("=Sheet3!A1+10", nothing, nothing, nothing)
+            @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A1")) ==
+                XLSX.Formula("=Sheet3!A1+10", nothing, nothing, nothing)
             SAVE_FILES && save_outfile(f)
-
         end
 
         @testset "renaming a sheet repoints chart references" begin
@@ -695,7 +878,9 @@
             xf = XLSX.openxlsx(path; mode="rw")
             XLSX.renamesheet!(xf["Data"], "Sales")
             c = only(XLSX.Charts.getCharts(xf))
-            @test all(r -> startswith(string(r.values), "Sales!"), XLSX.Charts.getChartRanges(c))
+            @test all(
+                r -> startswith(string(r.values), "Sales!"), XLSX.Charts.getChartRanges(c)
+            )
             SAVE_FILES && save_outfile(xf)
             isfile(path) && rm(path)
         end
@@ -708,7 +893,9 @@
             XLSX.addsheet!(xf, "Other")
             other = xf["Other"]
             other[1:3, 1] = [1, 2, 3]
-            XLSX.setConditionalFormat(other, "A1:A3", :expression; formula="AND(Sheet1!\$M\$3>0, MySheet1!A1>0)")
+            XLSX.setConditionalFormat(
+                other, "A1:A3", :expression; formula="AND(Sheet1!\$M\$3>0, MySheet1!A1>0)"
+            )
             XLSX.addDefinedName(xf, "total", "=SUM(Sheet1!\$A:\$A)")
 
             _add_list_validation!(other, "B1", "Sheet1!\$A\$1:\$A\$3")
@@ -720,7 +907,8 @@
             @test formulas(s) == ["('My Data'!\$M\$2>0)"]
             @test formulas(other) == ["(AND('My Data'!\$M\$3>0, MYSHEET1!A1>0))"]   # `MySheet1!` is another sheet
             @test formula1(other) == ["'My Data'!\$A\$1:\$A\$3"]
-            @test XLSX.get_defined_name_value(XLSX.get_workbook(xf), "total") == "=SUM('My Data'!\$A:\$A)"
+            @test XLSX.get_defined_name_value(XLSX.get_workbook(xf), "total") ==
+                "=SUM('My Data'!\$A:\$A)"
 
             path = "cf_rename.xlsx"
             XLSX.writexlsx(path, xf; overwrite=true)
@@ -732,11 +920,17 @@
         end
 
         @testset "chart reference repointing matches whole sheet names" begin
-            @test XLSX._repoint_ref_string("Data!\$A\$1:\$A\$5", "Data!", "Sales!") == "Sales!\$A\$1:\$A\$5"
-            @test XLSX._repoint_ref_string("MyData!\$A\$1", "Data!", "Sales!") == "MyData!\$A\$1"
-            @test XLSX._repoint_ref_string("(Data!\$A\$1,Data!\$C\$1)", "Data!", "Sales!") == "(Sales!\$A\$1,Sales!\$C\$1)"
-            @test XLSX._repoint_ref_string("'My Sheet'!\$B\$2", "'My Sheet'!", "Sales!") == "Sales!\$B\$2"
-            @test XLSX._repoint_ref_string("[1]Data!\$A\$1", "Data!", "Sales!") == "[1]Data!\$A\$1"
+            @test XLSX._repoint_ref_string("Data!\$A\$1:\$A\$5", "Data!", "Sales!") ==
+                "Sales!\$A\$1:\$A\$5"
+            @test XLSX._repoint_ref_string("MyData!\$A\$1", "Data!", "Sales!") ==
+                "MyData!\$A\$1"
+            @test XLSX._repoint_ref_string(
+                "(Data!\$A\$1,Data!\$C\$1)", "Data!", "Sales!"
+            ) == "(Sales!\$A\$1,Sales!\$C\$1)"
+            @test XLSX._repoint_ref_string("'My Sheet'!\$B\$2", "'My Sheet'!", "Sales!") ==
+                "Sales!\$B\$2"
+            @test XLSX._repoint_ref_string("[1]Data!\$A\$1", "Data!", "Sales!") ==
+                "[1]Data!\$A\$1"
         end
 
         @testset "rename! alias, and the Workbook forms of the content-type helpers" begin
@@ -749,9 +943,13 @@
             @test sh.name == "Alias"
             wb = XLSX.get_workbook(xf)
             XLSX.add_override!(wb, "/xl/dummy.xml", "application/xml")
-            @test occursin("/xl/dummy.xml", XLSX.XML.write(XLSX.xmlroot(xf, "[Content_Types].xml")))
+            @test occursin(
+                "/xl/dummy.xml", XLSX.XML.write(XLSX.xmlroot(xf, "[Content_Types].xml"))
+            )
             XLSX.remove_override!(wb, "/xl/dummy.xml")
-            @test !occursin("/xl/dummy.xml", XLSX.XML.write(XLSX.xmlroot(xf, "[Content_Types].xml")))
+            @test !occursin(
+                "/xl/dummy.xml", XLSX.XML.write(XLSX.xmlroot(xf, "[Content_Types].xml"))
+            )
             SAVE_FILES && save_outfile(xf)
         end
     end
@@ -765,10 +963,14 @@
             r = ZipReader(zipbytes)
             wbxml = String(zip_readentry(r, "xl/workbook.xml"))
             wbrels = String(zip_readentry(r, "xl/_rels/workbook.xml.rels"))
-            sheet_rid = Dict(m.captures[1] => m.captures[2]
-                             for m in eachmatch(r"<sheet name=\"([^\"]+)\"[^>]*r:id=\"(rId\d+)\"", wbxml))
-            rid_target = Dict(m.captures[1] => m.captures[2]
-                              for m in eachmatch(r"<Relationship Id=\"(rId\d+)\"[^>]*Target=\"([^\"]+)\"", wbrels))
+            sheet_rid = Dict(
+                m.captures[1] => m.captures[2] for
+                m in eachmatch(r"<sheet name=\"([^\"]+)\"[^>]*r:id=\"(rId\d+)\"", wbxml)
+            )
+            rid_target = Dict(
+                m.captures[1] => m.captures[2] for m in
+                eachmatch(r"<Relationship Id=\"(rId\d+)\"[^>]*Target=\"([^\"]+)\"", wbrels)
+            )
             return "xl/" * rid_target[sheet_rid[sheetname]]
         end
 
@@ -788,7 +990,9 @@
 
             @test !("xl/tables/table1.xml" in names)
             @test !("xl/worksheets/_rels/sheet1.xml.rels" in names)
-            @test !occursin("tables/table1.xml", String(zip_readentry(r, "[Content_Types].xml")))
+            @test !occursin(
+                "tables/table1.xml", String(zip_readentry(r, "[Content_Types].xml"))
+            )
 
             XLSX.openxlsx(p) do xf2
                 @test XLSX.sheetnames(xf2) == ["Sheet1"]
@@ -874,7 +1078,12 @@
 
                 if copy_rels_path in names
                     copy_rels_xml = String(zip_readentry(r, copy_rels_path))
-                    dt = match(Regex("<Relationship Id=\"$(m.captures[1])\"[^>]*Target=\"([^\"]+)\""), copy_rels_xml)
+                    dt = match(
+                        Regex(
+                            "<Relationship Id=\"$(m.captures[1])\"[^>]*Target=\"([^\"]+)\""
+                        ),
+                        copy_rels_xml,
+                    )
                     @test dt !== nothing
                     if dt !== nothing
                         new_drawing_path = "xl/" * replace(dt.captures[1], "../" => "")
@@ -894,7 +1103,6 @@
             end
             isfile(p) && rm(p)
         end
-
     end
 
     @testset "editing a template: renaming, editing cells and adding sheets" begin
@@ -942,13 +1150,17 @@
     end
 
     @testset "renaming and adding sheets updates docProps/app.xml (issue #428)" begin # issue #428
-
         function parse_heading_pairs(app_xml::String)
             m = match(r"<HeadingPairs>(.*?)</HeadingPairs>"s, app_xml)
             m === nothing && return Tuple{String,Int}[]
             inner = m.captures[1]
-            labels = [c.captures[1] for c in eachmatch(r"<vt:lpstr>([^<]*)</vt:lpstr>", inner)]
-            counts = [parse(Int, c.captures[1]) for c in eachmatch(r"<vt:i4>([^<]*)</vt:i4>", inner)]
+            labels = [
+                c.captures[1] for c in eachmatch(r"<vt:lpstr>([^<]*)</vt:lpstr>", inner)
+            ]
+            counts = [
+                parse(Int, c.captures[1]) for
+                c in eachmatch(r"<vt:i4>([^<]*)</vt:i4>", inner)
+            ]
             return collect(zip(labels, counts))
         end
 
@@ -956,7 +1168,9 @@
             m = match(r"<TitlesOfParts>(.*?)</TitlesOfParts>"s, app_xml)
             m === nothing && return String[]
             inner = m.captures[1]
-            return [c.captures[1] for c in eachmatch(r"<vt:lpstr>([^<]*)</vt:lpstr>", inner)]
+            return [
+                c.captures[1] for c in eachmatch(r"<vt:lpstr>([^<]*)</vt:lpstr>", inner)
+            ]
         end
 
         @testset "plain worksheets: rename + add updates HeadingPairs and TitlesOfParts" begin
@@ -999,7 +1213,7 @@
             SAVE_FILES && save_outfile(p)
 
             app = String(zip_readentry(ZipReader(read(p)), "docProps/app.xml"))
-            pairs  = parse_heading_pairs(app)
+            pairs = parse_heading_pairs(app)
             titles = parse_titles_of_parts(app)
 
             ws_idx = findfirst(pr -> pr[1] == "Worksheets", pairs)
@@ -1020,22 +1234,27 @@
             @test titles[end] == "Chart1"
 
             XLSX.openxlsx(p) do xf2
-                @test issetequal(XLSX.sheetnames(xf2), ["RenamedData", "ExtraData", "Chart1"])
+                @test issetequal(
+                    XLSX.sheetnames(xf2), ["RenamedData", "ExtraData", "Chart1"]
+                )
             end
 
             isfile(p) && rm(p)
         end
-
     end
 end
 
 @testset "copysheet! shared formula ids" begin
-    f = XLSX.newxlsx("S"); s = f[1]
+    f = XLSX.newxlsx("S")
+    s = f[1]
     s["A1:A4"] = 1
     XLSX.setFormula(s, "B1:B4", "=A1+1")
     c = XLSX.copysheet!(s, "C")
     XLSX.setFormula(c, "D1:D4", "=A1*3")
-    ids = [f.id for (k, f) in f.workbook.formulas if k.sheet == "C" && f isa XLSX.ReferencedFormula]
+    ids = [
+        f.id for
+        (k, f) in f.workbook.formulas if k.sheet == "C" && f isa XLSX.ReferencedFormula
+    ]
     @test allunique(ids)
     SAVE_FILES && save_outfile(f)
 end
@@ -1050,8 +1269,22 @@ end
         end
         return xf
     end
-    book_view(x, key) = parse(Int, XLSX.XML.attributes(first(XLSX.elements_with_tag(first(XLSX.elements_with_tag(
-        XLSX.xml_root_element(XLSX.xmlroot(x, "xl/workbook.xml")), "bookViews")), "workbookView")))[key])
+    book_view(x, key) = parse(
+        Int,
+        XLSX.XML.attributes(
+            first(
+                XLSX.elements_with_tag(
+                    first(
+                        XLSX.elements_with_tag(
+                            XLSX.xml_root_element(XLSX.xmlroot(x, "xl/workbook.xml")),
+                            "bookViews",
+                        ),
+                    ),
+                    "workbookView",
+                ),
+            ),
+        )[key],
+    )
 
     @testset "before and after, by name, position and Worksheet" begin
         xf = abc()
@@ -1122,8 +1355,17 @@ end
     @testset "active tab and first sheet stay on the same sheet" begin
         xf = abc()
         XLSX.xmlroot(xf, "xl/workbook.xml")
-        wv = first(XLSX.elements_with_tag(first(XLSX.elements_with_tag(
-            XLSX.xml_root_element(XLSX.xmlroot(xf, "xl/workbook.xml")), "bookViews")), "workbookView"))
+        wv = first(
+            XLSX.elements_with_tag(
+                first(
+                    XLSX.elements_with_tag(
+                        XLSX.xml_root_element(XLSX.xmlroot(xf, "xl/workbook.xml")),
+                        "bookViews",
+                    ),
+                ),
+                "workbookView",
+            ),
+        )
         wv["activeTab"] = "1"                                                  # B is active
         wv["firstSheet"] = "2"                                                 # C is first shown
         XLSX.movesheet!(xf, "B"; before="A")                                   # B, A, C
@@ -1144,7 +1386,11 @@ end
         p = "testfiles_movesheet_chartsheet.xlsx"
         cp(joinpath(data_directory, "Chartsheet.xlsx"), p; force=true)
         names = XLSX.openxlsx(p; mode="rw") do xf
-            ch = only(filter(n -> XLSX.is_chartsheet(XLSX.get_workbook(xf), n), XLSX.sheetnames(xf)))
+            ch = only(
+                filter(
+                    n -> XLSX.is_chartsheet(XLSX.get_workbook(xf), n), XLSX.sheetnames(xf)
+                ),
+            )
             XLSX.movesheet!(xf, ch; before=1)
             XLSX.sheetnames(xf)
         end
@@ -1187,13 +1433,16 @@ end
 
 @testset "copysheet! gives the copy its own relationships" begin
     xf = XLSX.newxlsx()
-    s  = xf[1]
-    XLSX.addHyperlink(s, "A1"; url = "https://example.com")   # the original's rId1
+    s = xf[1]
+    XLSX.addHyperlink(s, "A1"; url="https://example.com")   # the original's rId1
     XLSX.addImage(s, "C3", joinpath(data_directory, "track_start.png"))
-    XLSX.setPageSetup(s; orientation = :landscape)
+    XLSX.setPageSetup(s; orientation=:landscape)
     # as if it had printer settings, which the copy can't share
-    ps = only(n for n in XML.children(XLSX.xml_root_element(XLSX.get_worksheet_xml_document(s)))
-              if XML.nodetype(n) == XML.Element && XLSX.localname(n) == "pageSetup")
+    ps = only(
+        n for
+        n in XML.children(XLSX.xml_root_element(XLSX.get_worksheet_xml_document(s))) if
+        XML.nodetype(n) == XML.Element && XLSX.localname(n) == "pageSetup"
+    )
     ps["r:id"] = "rId99"
     cp = XLSX.copysheet!(s, "Copy")
     path = XLSX.get_relationship_target_by_id("xl", xf.workbook, cp.relationship_id)
@@ -1201,8 +1450,10 @@ end
     tops = [n for n in XML.children(root) if XML.nodetype(n) == XML.Element]
     drawing = only(n for n in tops if XLSX.localname(n) == "drawing")
     rels = XLSX.xml_root_element(xf.data[XLSX._sheet_rels_path(path)])
-    rel  = only(n for n in XLSX.elements_with_tag(rels, "Relationship")
-                if XLSX.get_attr(n, "Id") == XML.attributes(drawing)["r:id"])
+    rel = only(
+        n for n in XLSX.elements_with_tag(rels, "Relationship") if
+        XLSX.get_attr(n, "Id") == XML.attributes(drawing)["r:id"]
+    )
     @test XLSX.get_attr(rel, "Type") == XLSX.REL_DRAWING     # once the hyperlink's
     # no r:id the copy has no relationship for
     ids = Set(XLSX.get_attr(n, "Id") for n in XLSX.elements_with_tag(rels, "Relationship"))
@@ -1210,7 +1461,8 @@ end
         endswith(k, ":id") && @test v in ids
     end
     @test XLSX.getPageSetup(cp).orientation === :landscape
-    io = IOBuffer(); XLSX.writexlsx(io, xf)
+    io = IOBuffer()
+    XLSX.writexlsx(io, xf)
     @test length(XLSX.getImages(XLSX.readxlsx(IOBuffer(take!(io)))["Copy"])) == 1
     SAVE_FILES && save_outfile(xf)
 end
@@ -1219,13 +1471,31 @@ end
     xf = XLSX.newxlsx()
     XLSX.addsheet!(xf, "Two")
     p = "xl/pivotCache/pivotCacheDefinition1.xml"
-    xf.data[p] = XML.parse("<pivotCacheDefinition/>", XML.Node); xf.files[p] = true
+    xf.data[p] = XML.parse("<pivotCacheDefinition/>", XML.Node)
+    xf.files[p] = true
     sheet_path = XLSX.get_worksheet_internal_file(xf["Two"])
     rels = XLSX._sheet_rels_path(sheet_path)
-    xf.data[rels] = XLSX.empty_rels_doc(); xf.files[rels] = true
-    push!(XLSX.xml_root_element(xf.data[rels]), XML.Element("Relationship"; Id="rId1", Type="x", Target="../pivotCache/pivotCacheDefinition1.xml"))
+    xf.data[rels] = XLSX.empty_rels_doc()
+    xf.files[rels] = true
+    push!(
+        XLSX.xml_root_element(xf.data[rels]),
+        XML.Element(
+            "Relationship";
+            Id="rId1",
+            Type="x",
+            Target="../pivotCache/pivotCacheDefinition1.xml",
+        ),
+    )
     wbrels = XLSX.xml_root_element(xf.data["xl/_rels/workbook.xml.rels"])
-    push!(wbrels, XML.Element("Relationship"; Id="rId99", Type="x", Target="pivotCache/pivotCacheDefinition1.xml"))
+    push!(
+        wbrels,
+        XML.Element(
+            "Relationship";
+            Id="rId99",
+            Type="x",
+            Target="pivotCache/pivotCacheDefinition1.xml",
+        ),
+    )
     XLSX.deletesheet!(xf, "Two")
     @test haskey(xf.data, p)
 end
@@ -1243,7 +1513,8 @@ end
 @testset "a long sheet's copy name" begin
     xf = XLSX.newxlsx()
     XLSX.renamesheet!(xf[1], "a"^30)
-    c1 = XLSX.copysheet!(xf[1]); c2 = XLSX.copysheet!(xf[1])
+    c1 = XLSX.copysheet!(xf[1])
+    c2 = XLSX.copysheet!(xf[1])
     @test length(c1.name) <= 31 && length(c2.name) <= 31 && c1.name != c2.name
     @test endswith(c1.name, " (copy)") && endswith(c2.name, " (copy) 2")
 end

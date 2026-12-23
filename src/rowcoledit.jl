@@ -111,13 +111,20 @@ See also [`insertColumns`](@ref) and [`deleteRows`](@ref).
 function deleteColumns end
 
 for f in (:insertRows, :insertColumns, :deleteRows, :deleteColumns)
-    @eval $f(xf::XLSXFile, ref::AbstractString; kw...) = $f(_rowcol_sheet(xf, ref)...; kw...)
+    @eval $f(xf::XLSXFile, ref::AbstractString; kw...) =
+        $f(_rowcol_sheet(xf, ref)...; kw...)
 end
 
 insertRows(ws::Worksheet, at::Integer; count::Integer=1) = _insert!(ws, :row, at, count)
-insertRows(ws::Worksheet, at::AbstractString; kw...) = insertRows(ws, _single(_row_spans(ws, at), "row"); kw...)
-insertColumns(ws::Worksheet, at::Integer; count::Integer=1) = _insert!(ws, :column, at, count)
-insertColumns(ws::Worksheet, at::AbstractString; kw...) = insertColumns(ws, _single(_col_spans(ws, at), "column"); kw...)
+function insertRows(ws::Worksheet, at::AbstractString; kw...)
+    return insertRows(ws, _single(_row_spans(ws, at), "row"); kw...)
+end
+function insertColumns(ws::Worksheet, at::Integer; count::Integer=1)
+    return _insert!(ws, :column, at, count)
+end
+function insertColumns(ws::Worksheet, at::AbstractString; kw...)
+    return insertColumns(ws, _single(_col_spans(ws, at), "column"); kw...)
+end
 deleteRows(ws::Worksheet, rows) = _delete!(ws, :row, _row_spans(ws, rows))
 deleteColumns(ws::Worksheet, cols) = _delete!(ws, :column, _col_spans(ws, cols))
 
@@ -174,12 +181,16 @@ function _edit!(ws::Worksheet, e::RowColEdit)
     _shift_pivots!(ws, e)
     for s in wb.sheets   # formulas in conditional formats and data validations, on every sheet
         is_chartsheet(wb, s.name) && continue
-        _repoint_sheet_xml_formulas!(s, r"(?s)\A.+\z" => (t -> _shift_formula(t, e; own_sheet=s.name)))
+        _repoint_sheet_xml_formulas!(
+            s, r"(?s)\A.+\z" => (t -> _shift_formula(t, e; own_sheet=s.name))
+        )
     end
     _inherit_sparklines!(ws, e)   # after the formulas move, so the new ones' data isn't moved too
     _shift_defined_names!(wb, e)
     for mime in (MIME_CHART, MIME_CHARTEX), path in parts_with_content_type(xf, mime)
-        _rewrite_chart_formulas!(s -> _shift_formula(s, e), xml_root_element(get_xml_data(xf, path)))
+        _rewrite_chart_formulas!(
+            s -> _shift_formula(s, e), xml_root_element(get_xml_data(xf, path))
+        )
     end
     _shift_table_formulas!(xf, table_plan, e)
     _kill_structured_refs!(xf, dead_tables)
@@ -196,8 +207,11 @@ function _check_room(ws::Worksheet, e::RowColEdit)
     last_kept = _edit_max(e) - e.count
     for (r, row) in ws.cache.cells
         far = e.axis === :row ? r : maximum(_rowcolumns(row); init=0)
-        far > last_kept &&
-            throw(XLSXError("Cannot insert $(e.count) $(e.axis)s: it would push data in $(e.axis) $far past the last $(e.axis) of the sheet."))
+        far > last_kept && throw(
+            XLSXError(
+                "Cannot insert $(e.count) $(e.axis)s: it would push data in $(e.axis) $far past the last $(e.axis) of the sheet.",
+            ),
+        )
     end
     return nothing
 end
@@ -259,17 +273,24 @@ function _expand_shared_formulas!(wb::Workbook, e::RowColEdit)
     groups = Dict{Tuple{String,Int},Tuple{SheetCellRef,ReferencedFormula}}()
     for (k, f) in wb.formulas
         f isa ReferencedFormula || continue
-        (k.sheet == e.sheet || _formula_refers_to(f.formula, e.sheet, k.sheet)) && (groups[(k.sheet, f.id)] = (k, f))
+        (k.sheet == e.sheet || _formula_refers_to(f.formula, e.sheet, k.sheet)) &&
+            (groups[(k.sheet, f.id)] = (k, f))
     end
     isempty(groups) && return nothing
-    members = Dict{Tuple{String,Int},Vector{SheetCellRef}}(g => SheetCellRef[] for g in keys(groups))
+    members = Dict{Tuple{String,Int},Vector{SheetCellRef}}(
+        g => SheetCellRef[] for g in keys(groups)
+    )
     for (k, f) in wb.formulas
-        f isa FormulaReference && haskey(members, (k.sheet, f.id)) && push!(members[(k.sheet, f.id)], k)
+        f isa FormulaReference &&
+            haskey(members, (k.sheet, f.id)) &&
+            push!(members[(k.sheet, f.id)], k)
     end
     for (g, (mk, master)) in groups
         _stays_shared(mk, master, members[g], e) && continue
         for k in members[g]
-            text = shift_excel_references(master.formula, cell_offset(mk.cellref, k.cellref))
+            text = shift_excel_references(
+                master.formula, cell_offset(mk.cellref, k.cellref)
+            )
             wb.formulas[k] = Formula(text, nothing, nothing, wb.formulas[k].unhandled)
         end
         wb.formulas[mk] = Formula(master.formula, nothing, nothing, master.unhandled)
@@ -279,17 +300,23 @@ end
 
 # Whether the shared formula with master `mk` and cells `ks` is still right as a
 # shared formula after edit `e`, with its master moved.
-function _stays_shared(mk::SheetCellRef, master::ReferencedFormula, ks::Vector{SheetCellRef}, e::RowColEdit)::Bool
+function _stays_shared(
+    mk::SheetCellRef, master::ReferencedFormula, ks::Vector{SheetCellRef}, e::RowColEdit
+)::Bool
     if mk.sheet == e.sheet   # the block must move whole, keeping its shape
         block = _range_of(master.ref)
         moved = _shift_cellrange(block, e)
-        (isnothing(moved) || size(moved) != size(block) || _shift_cellref(block.start, e) != moved.start) && return false
+        (
+            isnothing(moved) ||
+            size(moved) != size(block) ||
+            _shift_cellref(block.start, e) != moved.start
+        ) && return false
     end
     new_master = _shift_formula(master.formula, e; own_sheet=mk.sheet)
     for k in ks
         o = cell_offset(mk.cellref, k.cellref)
         _shift_formula(shift_excel_references(master.formula, o), e; own_sheet=mk.sheet) ==
-            shift_excel_references(new_master, o) || return false
+        shift_excel_references(new_master, o) || return false
     end
     return true
 end
@@ -299,7 +326,8 @@ end
 function _shift_cell_formulas!(wb::Workbook, e::RowColEdit)
     moved = Dict{SheetCellRef,AbstractFormula}()
     for (k, f) in collect(wb.formulas)
-        f isa ExplicitFormula && (f.formula = _shift_formula(f.formula, e; own_sheet=k.sheet))
+        f isa ExplicitFormula &&
+            (f.formula = _shift_formula(f.formula, e; own_sheet=k.sheet))
         k.sheet == e.sheet || continue
         delete!(wb.formulas, k)
         c = _shift_cellref(k.cellref, e)
@@ -339,11 +367,19 @@ function _shift_name_value(v::DefinedNameValue, e::RowColEdit)::DefinedNameValue
     x isa DefinedNameRangeTypes && _same_sheetname(x.sheet, e.sheet) || return v
     if x isa SheetCellRef
         c = _shift_cellref(x.cellref, e)
-        return isnothing(c) ? DefinedNameValue(_REF_NAME, false, v.hidden) : DefinedNameValue(SheetCellRef(x.sheet, c), v.isabs, v.hidden)
+        return if isnothing(c)
+            DefinedNameValue(_REF_NAME, false, v.hidden)
+        else
+            DefinedNameValue(SheetCellRef(x.sheet, c), v.isabs, v.hidden)
+        end
     elseif x isa SheetCellRange
         r = _one_cell_as_ref(_shift_cellrange(x.rng, e))
         isnothing(r) && return DefinedNameValue(_REF_NAME, false, v.hidden)
-        return DefinedNameValue(r isa CellRef ? SheetCellRef(x.sheet, r) : SheetCellRange(x.sheet, r), v.isabs, v.hidden)
+        return DefinedNameValue(
+            r isa CellRef ? SheetCellRef(x.sheet, r) : SheetCellRange(x.sheet, r),
+            v.isabs,
+            v.hidden,
+        )
     end
     parts = Union{CellRef,CellRange}[]
     isabs = Bool[]
@@ -362,7 +398,14 @@ end
 function _shift_sheet_xml!(ws::Worksheet, e::RowColEdit)
     xf = get_xlsxfile(ws)
     root = _sheet_root(ws)
-    _shift_ranges_in!(root, "mergeCells", "mergeCell", "ref", e; drop = r -> !occursin(':', r) || _is_one_cell(r))
+    _shift_ranges_in!(
+        root,
+        "mergeCells",
+        "mergeCell",
+        "ref",
+        e;
+        drop=r -> !occursin(':', r) || _is_one_cell(r),
+    )
     for tag in ("conditionalFormatting",)
         _filter_elements!(root, c -> localname(c) != tag || _shift_attr!(c, "sqref", e))
     end
@@ -377,14 +420,16 @@ function _shift_sheet_xml!(ws::Worksheet, e::RowColEdit)
         _shift_ext_sqrefs!(ext, e)
     end
     frozen = _frozen_panes(root)
-    for views in XML.Node[c for c in XML.children(root) if localname(c) == "sheetViews"], v in xml_elements(views)
+    for views in XML.Node[c for c in XML.children(root) if localname(c) == "sheetViews"],
+        v in xml_elements(views)
+
         localname(v) == "sheetView" && _shift_sheet_view!(v, e)
     end
     isnothing(frozen) || _refreeze!(ws, frozen, e)
     return nothing
 end
 
-_is_one_cell(r::AbstractString) = (p = split(r, ':'); length(p) == 2 && p[1] == p[2])
+_is_one_cell(r::AbstractString) = (p=split(r, ':'); length(p) == 2 && p[1] == p[2])
 
 # Move attribute `att` of `el`, a range list; `false` if nothing of it is left.
 function _shift_attr!(el::XML.Node, att::String, e::RowColEdit)::Bool
@@ -408,7 +453,9 @@ end
 # Move the ranges in attribute `att` of each `<item>` in the root's `<block>`,
 # dropping items left with none (or, with `drop`, whose new range it rejects), and
 # the block if it is left empty. `att=""` means a column span, `min`/`max`.
-function _shift_ranges_in!(root::XML.Node, block::String, item::String, att::String, e::RowColEdit; drop=_ -> false)
+function _shift_ranges_in!(
+    root::XML.Node, block::String, item::String, att::String, e::RowColEdit; drop=_ -> false
+)
     idx = findfirst(c -> localname(c) == block, XML.children(root))
     isnothing(idx) && return nothing
     b = XML.children(root)[idx]
@@ -446,12 +493,14 @@ function _shift_ext_sqrefs!(node::XML.Node, e::RowColEdit)
             had = !isempty(xml_elements(c))
             _shift_ext_sqrefs!(c, e)
             # a sparkline group keeps its colours, so it is empty once its sparklines are gone
-            localname(c) == "sparklineGroup" && !any(k -> localname(k) == "sparklines", xml_elements(c)) && return false
+            localname(c) == "sparklineGroup" &&
+                !any(k -> localname(k) == "sparklines", xml_elements(c)) &&
+                return false
             return !had || !isempty(xml_elements(c))
         end
         el = xml_elements(c)[sq]
         new = _shift_sqref(something(XML.is_simple_value(el), ""), e)
-        isnothing(new) && (removed = true; return false)
+        isnothing(new) && (removed=true; return false)
         el[end] = XML.Text(new)
         return true
     end
@@ -504,7 +553,9 @@ function _shift_autofilter!(ws::Worksheet, root::XML.Node, e::RowColEdit)
     for s in xml_elements(af)   # a sort, with its ranges
         localname(s) == "sortState" || continue
         _shift_attr!(s, "ref", e)
-        _filter_elements!(s, c -> localname(c) != "sortCondition" || _shift_attr!(c, "ref", e))
+        _filter_elements!(
+            s, c -> localname(c) != "sortCondition" || _shift_attr!(c, "ref", e)
+        )
     end
     return nothing
 end
@@ -533,15 +584,24 @@ end
 function _shift_or_stay(ref::CellRef, e::RowColEdit)::CellRef
     c = _shift_cellref(ref, e)
     isnothing(c) || return c
-    return e.axis === :row ? CellRef(min(e.at, EXCEL_MAX_ROWS), column_number(ref)) : CellRef(row_number(ref), min(e.at, EXCEL_MAX_COLS))
+    return if e.axis === :row
+        CellRef(min(e.at, EXCEL_MAX_ROWS), column_number(ref))
+    else
+        CellRef(row_number(ref), min(e.at, EXCEL_MAX_COLS))
+    end
 end
 
 function _shift_sheet_view!(v::XML.Node, e::RowColEdit)
     for c in xml_elements(v)
         if localname(c) == "pane"
-            haskey(c, "topLeftCell") && (c["topLeftCell"] = string(_shift_or_stay(CellRef(c["topLeftCell"]), e)))
+            haskey(c, "topLeftCell") &&
+                (c["topLeftCell"] = string(_shift_or_stay(CellRef(c["topLeftCell"]), e)))
         elseif localname(c) == "selection"
-            active = haskey(c, "activeCell") ? _shift_or_stay(CellRef(c["activeCell"]), e) : nothing
+            active = if haskey(c, "activeCell")
+                _shift_or_stay(CellRef(c["activeCell"]), e)
+            else
+                nothing
+            end
             isnothing(active) || (c["activeCell"] = string(active))
             if haskey(c, "sqref") && !_shift_attr!(c, "sqref", e)
                 c["sqref"] = string(something(active, CellRef("A1")))
@@ -570,7 +630,7 @@ end
 # Freeze the sheet again after edit `e`: an edit among the frozen rows (columns)
 # freezes more or fewer, and with none left frozen, the panes go.
 function _refreeze!(ws::Worksheet, (kind, nrows, ncols), e::RowColEdit)
-    kept(n) = n == 0 ? 0 : (s = _shift_span(1, n, e); isnothing(s) ? 0 : s[2])
+    kept(n) = n == 0 ? 0 : (s=_shift_span(1, n, e); isnothing(s) ? 0 : s[2])
     e.axis === :row ? (nrows = kept(nrows)) : (ncols = kept(ncols))
     nrows == 0 && ncols == 0 ? deletePanes(ws) : _apply_pane!(ws, kind, nrows, ncols)
     return nothing

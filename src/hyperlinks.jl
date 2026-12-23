@@ -9,8 +9,7 @@
 # the cell's text, and styles it as a link only by convention.
 # ===========================================================================
 
-const REL_HYPERLINK =
-    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
+const REL_HYPERLINK = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
 
 # Excel refuses a hyperlink address longer than this.
 const EXCEL_MAX_HYPERLINK_LENGTH = 2079
@@ -20,7 +19,14 @@ const HYPERLINK_FONT_COLOR = "FF0563C1"
 
 const HyperlinkInfo = NamedTuple{
     (:sheet, :ref, :url, :location, :display, :tooltip),
-    Tuple{String, String, Union{Nothing,String}, Union{Nothing,String}, Union{Nothing,String}, Union{Nothing,String}},
+    Tuple{
+        String,
+        String,
+        Union{Nothing,String},
+        Union{Nothing,String},
+        Union{Nothing,String},
+        Union{Nothing,String},
+    },
 }
 
 # ===========================================================================
@@ -71,36 +77,55 @@ XLSX.addHyperlink(sheet, "C1:E2"; url="https://example.com/report", display="Ful
 
 See also [`getHyperlink`](@ref), [`getHyperlinks`](@ref), [`deleteHyperlink`](@ref).
 """
-addHyperlink(s::Worksheet, row::Integer, col::Integer; kw...) = addHyperlink(s, CellRef(row, col); kw...)
-addHyperlink(s::Worksheet, ref::AbstractString; kw...) = addHyperlink(s, _hyperlink_ref(ref); kw...)
-addHyperlink(s::Worksheet, ref::CellRef; kw...) = addHyperlink(s, CellRange(ref, ref); kw...)
+function addHyperlink(s::Worksheet, row::Integer, col::Integer; kw...)
+    return addHyperlink(s, CellRef(row, col); kw...)
+end
+function addHyperlink(s::Worksheet, ref::AbstractString; kw...)
+    return addHyperlink(s, _hyperlink_ref(ref); kw...)
+end
+function addHyperlink(s::Worksheet, ref::CellRef; kw...)
+    return addHyperlink(s, CellRange(ref, ref); kw...)
+end
 function addHyperlink(
     s::Worksheet,
     rng::CellRange;
-    url::Union{Nothing,AbstractString} = nothing,
-    location::Union{Nothing,AbstractString} = nothing,
-    display::Union{Nothing,AbstractString} = nothing,
-    tooltip::Union{Nothing,AbstractString} = nothing,
+    url::Union{Nothing,AbstractString}=nothing,
+    location::Union{Nothing,AbstractString}=nothing,
+    display::Union{Nothing,AbstractString}=nothing,
+    tooltip::Union{Nothing,AbstractString}=nothing,
 )
     _require_writable(s, "add a hyperlink")
     _require_worksheet(s, "add a hyperlink")
     _require_cache(s, "add a hyperlink")
-    isnothing(url) == isnothing(location) &&
-        throw(XLSXError("Give exactly one of `url` (an address outside the workbook) or `location` (a place in it)."))
+    isnothing(url) == isnothing(location) && throw(
+        XLSXError(
+            "Give exactly one of `url` (an address outside the workbook) or `location` (a place in it).",
+        ),
+    )
     target = something(url, location)
-    isempty(target) && throw(XLSXError("A hyperlink's `$(isnothing(url) ? "location" : "url")` cannot be empty."))
-    length(target) > EXCEL_MAX_HYPERLINK_LENGTH &&
-        throw(XLSXError("A hyperlink address can be at most $EXCEL_MAX_HYPERLINK_LENGTH characters long. Found $(length(target))."))
+    isempty(target) && throw(
+        XLSXError(
+            "A hyperlink's `$(isnothing(url) ? "location" : "url")` cannot be empty."
+        ),
+    )
+    length(target) > EXCEL_MAX_HYPERLINK_LENGTH && throw(
+        XLSXError(
+            "A hyperlink address can be at most $EXCEL_MAX_HYPERLINK_LENGTH characters long. Found $(length(target)).",
+        ),
+    )
 
-    xf         = get_xlsxfile(s)
+    xf = get_xlsxfile(s)
     sheet_path = _sheet_path(s)
-    r          = _hyperlink_refstring(rng)
+    r = _hyperlink_refstring(rng)
 
     for n in _hyperlink_nodes(xf, sheet_path)
         n_ref = get_attr(n, "ref")
         n_ref == r && continue   # replaced below
-        intersects(rng, _hyperlink_range(n_ref)) &&
-            throw(XLSXError("`$r` overlaps the hyperlink on `$n_ref`. Delete that hyperlink first."))
+        intersects(rng, _hyperlink_range(n_ref)) && throw(
+            XLSXError(
+                "`$r` overlaps the hyperlink on `$n_ref`. Delete that hyperlink first."
+            ),
+        )
     end
     _delete_hyperlink_node!(xf, sheet_path, r)
 
@@ -120,8 +145,14 @@ function addHyperlink(
 
     _hyperlink_cell_text!(s, rng, something(display, target))
 
-    return HyperlinkInfo((s.name, r, _str_or_nothing(url), _str_or_nothing(location),
-                          _str_or_nothing(display), _str_or_nothing(tooltip)))
+    return HyperlinkInfo((
+        s.name,
+        r,
+        _str_or_nothing(url),
+        _str_or_nothing(location),
+        _str_or_nothing(display),
+        _str_or_nothing(tooltip),
+    ))
 end
 
 """
@@ -144,7 +175,11 @@ See also [`addHyperlink`](@ref), [`getHyperlinks`](@ref).
 getHyperlink(s::Worksheet, row::Integer, col::Integer) = getHyperlink(s, CellRef(row, col))
 function getHyperlink(s::Worksheet, ref::AbstractString)
     rng = _hyperlink_ref(ref)
-    rng.start == rng.stop || throw(XLSXError("`getHyperlink` reads one cell, not a range: `$ref`. Use `getHyperlinks` for every link."))
+    rng.start == rng.stop || throw(
+        XLSXError(
+            "`getHyperlink` reads one cell, not a range: `$ref`. Use `getHyperlinks` for every link.",
+        ),
+    )
     return getHyperlink(s, rng.start)
 end
 function getHyperlink(s::Worksheet, ref::CellRef)::Union{Nothing,HyperlinkInfo}
@@ -168,21 +203,34 @@ See also [`addHyperlink`](@ref), [`getHyperlink`](@ref).
 """
 function getHyperlinks(s::Worksheet)::Vector{HyperlinkInfo}
     is_chartsheet(get_workbook(s), s.name) && return HyperlinkInfo[]
-    xf         = get_xlsxfile(s)
+    xf = get_xlsxfile(s)
     sheet_path = _sheet_path(s)
     out = HyperlinkInfo[]
     for a in _hyperlink_attributes(xf, sheet_path)
         rid = get_prefixed_attr(a, "id")
         url = isnothing(rid) ? nothing : _external_rel_target(xf, sheet_path, rid)
-        push!(out, HyperlinkInfo((s.name, get(a, "ref", ""), url, get(a, "location", nothing),
-                                  get(a, "display", nothing), get(a, "tooltip", nothing))))
+        push!(
+            out,
+            HyperlinkInfo((
+                s.name,
+                get(a, "ref", ""),
+                url,
+                get(a, "location", nothing),
+                get(a, "display", nothing),
+                get(a, "tooltip", nothing),
+            )),
+        )
     end
     return out
 end
 
 function getHyperlinks(xf::XLSXFile)::Vector{HyperlinkInfo}
     wb = get_workbook(xf)
-    return reduce(vcat, (getHyperlinks(getsheet(wb, i)) for i in 1:sheetcount(wb)); init=HyperlinkInfo[])
+    return reduce(
+        vcat,
+        (getHyperlinks(getsheet(wb, i)) for i in 1:sheetcount(wb));
+        init=HyperlinkInfo[],
+    )
 end
 
 """
@@ -197,16 +245,20 @@ The cell's value and formatting are left as they are.
 
 See also [`addHyperlink`](@ref).
 """
-deleteHyperlink(s::Worksheet, row::Integer, col::Integer) = deleteHyperlink(s, CellRef(row, col))
+function deleteHyperlink(s::Worksheet, row::Integer, col::Integer)
+    return deleteHyperlink(s, CellRef(row, col))
+end
 deleteHyperlink(s::Worksheet, ref::AbstractString) = deleteHyperlink(s, _hyperlink_ref(ref))
 deleteHyperlink(s::Worksheet, ref::CellRef) = deleteHyperlink(s, CellRange(ref, ref))
 function deleteHyperlink(s::Worksheet, rng::CellRange)::Bool
     _require_writable(s, "delete a hyperlink")
     _require_worksheet(s, "delete a hyperlink")
-    xf         = get_xlsxfile(s)
+    xf = get_xlsxfile(s)
     sheet_path = _sheet_path(s)
-    refs = [get_attr(n, "ref") for n in _hyperlink_nodes(xf, sheet_path)
-            if intersects(rng, _hyperlink_range(get_attr(n, "ref")))]
+    refs = [
+        get_attr(n, "ref") for n in _hyperlink_nodes(xf, sheet_path) if
+        intersects(rng, _hyperlink_range(get_attr(n, "ref")))
+    ]
     foreach(r -> _delete_hyperlink_node!(xf, sheet_path, r), refs)
     return !isempty(refs)
 end
@@ -218,11 +270,12 @@ end
 # A cell (`"B2"`) or a range of cells (`"A1:C3"`), as a range.
 function _hyperlink_ref(ref::AbstractString)::CellRange
     (is_valid_cellname(ref) || is_valid_cellrange(ref)) && return _range_of(ref)
-    throw(XLSXError("Invalid cell or range reference: `$ref`."))
+    return throw(XLSXError("Invalid cell or range reference: `$ref`."))
 end
 
 # A one-cell range is written as the cell, as Excel writes it.
-_hyperlink_refstring(rng::CellRange)::String = rng.start == rng.stop ? string(rng.start) : string(rng)
+_hyperlink_refstring(rng::CellRange)::String =
+    rng.start == rng.stop ? string(rng.start) : string(rng)
 
 # Give the link's text to the range's top-left cell, if it is empty, and the
 # link font to every empty cell in the range, as Excel does. Cells holding a
@@ -250,7 +303,9 @@ _str_or_nothing(x) = isnothing(x) ? nothing : String(x)
 
 # The `<hyperlink>` elements of a sheet that is open for writing.
 function _hyperlink_nodes(xf::XLSXFile, sheet_path::String)::Vector{XML.Node}
-    block = first_element_with_tag(xml_root_element(get_xml_data(xf, sheet_path)), "hyperlinks")
+    block = first_element_with_tag(
+        xml_root_element(get_xml_data(xf, sheet_path)), "hyperlinks"
+    )
     return isnothing(block) ? XML.Node[] : elements_with_tag(block, "hyperlink")
 end
 
@@ -258,7 +313,9 @@ function _ensure_hyperlinks_element!(sheet_root::XML.Node)::XML.Node
     block = first_element_with_tag(sheet_root, "hyperlinks")
     isnothing(block) || return block
     block = XML.Element(prefixed_tag(_root_prefix(sheet_root), "hyperlinks"))
-    _insert_child!(sheet_root, insert_index(sheet_root, "hyperlinks", WORKSHEET_ORDER) + 1, block)
+    _insert_child!(
+        sheet_root, insert_index(sheet_root, "hyperlinks", WORKSHEET_ORDER) + 1, block
+    )
     return block
 end
 
@@ -269,13 +326,20 @@ function _delete_hyperlink_node!(xf::XLSXFile, sheet_path::String, ref::String):
     block = first_element_with_tag(sheet_root, "hyperlinks")
     isnothing(block) && return false
     kids = XML.children(block)
-    i = findfirst(n -> XML.nodetype(n) == XML.Element && localname(n) == "hyperlink" && get_attr(n, "ref") == ref, kids)
+    i = findfirst(
+        n ->
+            XML.nodetype(n) == XML.Element &&
+            localname(n) == "hyperlink" &&
+            get_attr(n, "ref") == ref,
+        kids,
+    )
     isnothing(i) && return false
     rid = get_prefixed_attr(kids[i], "id")
     _delete_child!(block, i)
     if !isnothing(rid)
-        still_used = any(n -> get_prefixed_attr(n, "id") == rid,
-                         elements_with_tag(block, "hyperlink"))
+        still_used = any(
+            n -> get_prefixed_attr(n, "id") == rid, elements_with_tag(block, "hyperlink")
+        )
         still_used || _remove_sheet_rel!(xf, sheet_path, rid)
     end
     if isempty(elements_with_tag(block, "hyperlink"))
@@ -289,27 +353,33 @@ function _remove_sheet_rel!(xf::XLSXFile, sheet_path::String, rid::String)
     rels_path = _sheet_rels_path(sheet_path)
     haskey(xf.data, rels_path) || return nothing
     root = xml_root_element(get_xml_data(xf, rels_path))
-    i = findfirst(n -> XML.nodetype(n) == XML.Element && get_attr(n, "Id") == rid, XML.children(root))
+    i = findfirst(
+        n -> XML.nodetype(n) == XML.Element && get_attr(n, "Id") == rid, XML.children(root)
+    )
     isnothing(i) || _delete_child!(root, i)
     return nothing
 end
 
 # The `Target` of the sheet's external relationship `rid`, unresolved: it is a URL,
 # not a part of the package.
-function _external_rel_target(xf::XLSXFile, sheet_path::String, rid::String)::Union{Nothing,String}
+function _external_rel_target(
+    xf::XLSXFile, sheet_path::String, rid::String
+)::Union{Nothing,String}
     rels_path = _sheet_rels_path(sheet_path)
     haskey(xf.data, rels_path) || return nothing
-    for n in elements_with_tag(xml_root_element(get_xml_data(xf, rels_path)), "Relationship")
+    for n in
+        elements_with_tag(xml_root_element(get_xml_data(xf, rels_path)), "Relationship")
         get_attr(n, "Id") == rid && return get_attr(n, "Target")
     end
     return nothing
 end
 
 # The attributes of each `<hyperlink>` in the sheet, on a sheet open for reading only too.
-_hyperlink_attributes(xf::XLSXFile, sheet_path::String)::Vector{Dict{String,String}} =
-    [Dict{String,String}(something(XML.attributes(n), Dict{String,String}()))
-     for block in _sheet_top_elements(xf, sheet_path, ("hyperlinks",))
-     for n in elements_with_tag(block, "hyperlink")]
+_hyperlink_attributes(xf::XLSXFile, sheet_path::String)::Vector{Dict{String,String}} = [
+    Dict{String,String}(something(XML.attributes(n), Dict{String,String}())) for
+    block in _sheet_top_elements(xf, sheet_path, ("hyperlinks",)) for
+    n in elements_with_tag(block, "hyperlink")
+]
 
 # A copied sheet's `<hyperlinks>` keeps the original's `r:id`s, but the copy has
 # relationships of its own. Give each external link a relationship in the copy,
@@ -333,6 +403,7 @@ function _copy_hyperlink_rels!(xf::XLSXFile, from_sheet::String, to_sheet::Strin
             n[only(ks)] = add_external_rel!(xf, to_sheet, url, REL_HYPERLINK)
         end
     end
-    isempty(elements_with_tag(block, "hyperlink")) && _remove_sheet_element!(xf, to_sheet, "hyperlinks")
+    isempty(elements_with_tag(block, "hyperlink")) &&
+        _remove_sheet_element!(xf, to_sheet, "hyperlinks")
     return nothing
 end

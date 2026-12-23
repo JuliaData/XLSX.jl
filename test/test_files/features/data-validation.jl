@@ -1,9 +1,11 @@
 @testset "Data validation" begin
-    fresh() = (xf = XLSX.newxlsx("Data"); XLSX.addsheet!(xf, "Lists"); (xf, xf["Data"]))
+    fresh() = (xf=XLSX.newxlsx("Data"); XLSX.addsheet!(xf, "Lists"); (xf, xf["Data"]))
     sheet_root(xf, n=1) = XLSX.xml_root_element(xf.data["xl/worksheets/sheet$n.xml"])
     sheet_tags(xf, n=1) = [XLSX.localname(c) for c in XLSX.xml_elements(sheet_root(xf, n))]
-    dv_nodes(xf, n=1) = (b = XLSX.first_element_with_tag(sheet_root(xf, n), "dataValidations");
-                         isnothing(b) ? XML.Node[] : XLSX.elements_with_tag(b, "dataValidation"))
+    dv_nodes(xf, n=1) = (
+        b=XLSX.first_element_with_tag(sheet_root(xf, n), "dataValidations");
+        isnothing(b) ? XML.Node[] : XLSX.elements_with_tag(b, "dataValidation")
+    )
     function roundtrip_bytes(xf)
         io = IOBuffer()
         XLSX.writexlsx(io, xf)
@@ -12,7 +14,13 @@
 
     @testset "list from values" begin
         xf, s = fresh()
-        dv = XLSX.addDataValidation(s, "B2:B100"; values=["Yes", "No", "Say \"maybe\""], prompt="Pick one", promptTitle="Answer")
+        dv = XLSX.addDataValidation(
+            s,
+            "B2:B100";
+            values=["Yes", "No", "Say \"maybe\""],
+            prompt="Pick one",
+            promptTitle="Answer",
+        )
         @test dv.sheet == "Data"
         @test dv.range == XLSX.CellRange("B2:B100")
         @test dv.type == :list && isnothing(dv.operator)
@@ -33,7 +41,9 @@
 
     @testset "list from cells, without the drop-down" begin
         xf, s = fresh()
-        dv = XLSX.addDataValidation(s, "C2:C10"; type=:list, formula1="=Lists!\$A\$1:\$A\$12", dropdown=false)
+        dv = XLSX.addDataValidation(
+            s, "C2:C10"; type=:list, formula1="=Lists!\$A\$1:\$A\$12", dropdown=false
+        )
         @test dv.formula1 == "Lists!\$A\$1:\$A\$12"   # stored without the `=`
         @test !dv.dropdown
         @test only(dv_nodes(xf))["showDropDown"] == "1"   # OOXML's inverted flag
@@ -45,27 +55,59 @@
         a = XLSX.addDataValidation(s, "A1:A5"; type=:whole, formula1=1, formula2=10)
         @test (a.type, a.operator, a.formula1, a.formula2) == (:whole, :between, "1", "10")
         @test !haskey(dv_nodes(xf)[1], "operator")   # `between` is the default, as Excel writes it
-        b = XLSX.addDataValidation(s, "B1"; type=:decimal, operator=:lessThanOrEqual, formula1=2.5)
-        @test (b.operator, b.formula1, b.range) == (:lessThanOrEqual, "2.5", XLSX.CellRange("B1:B1"))
+        b = XLSX.addDataValidation(
+            s, "B1"; type=:decimal, operator=:lessThanOrEqual, formula1=2.5
+        )
+        @test (b.operator, b.formula1, b.range) ==
+            (:lessThanOrEqual, "2.5", XLSX.CellRange("B1:B1"))
         @test dv_nodes(xf)[2]["sqref"] == "B1"
-        c = XLSX.addDataValidation(s, "C1"; type=:date, operator=:greaterThan, formula1=Date(2025, 1, 1))
+        c = XLSX.addDataValidation(
+            s, "C1"; type=:date, operator=:greaterThan, formula1=Date(2025, 1, 1)
+        )
         @test c.formula1 == "45658"
-        d = XLSX.addDataValidation(s, "D1"; type=:time, operator=:notBetween, formula1=Time(9), formula2=Time(17, 30))
+        d = XLSX.addDataValidation(
+            s,
+            "D1";
+            type=:time,
+            operator=:notBetween,
+            formula1=Time(9),
+            formula2=Time(17, 30),
+        )
         @test (d.formula1, d.formula2) == ("0.375", string(17.5 / 24))
-        e = XLSX.addDataValidation(s, "E1"; type=:textLength, operator=:lessThan, formula1="=B1")
+        e = XLSX.addDataValidation(
+            s, "E1"; type=:textLength, operator=:lessThan, formula1="=B1"
+        )
         @test e.formula1 == "B1"
-        f = XLSX.addDataValidation(s, "F1"; type=:date, operator=:equal, formula1=DateTime(2025, 1, 1, 12))
+        f = XLSX.addDataValidation(
+            s, "F1"; type=:date, operator=:equal, formula1=DateTime(2025, 1, 1, 12)
+        )
         @test f.formula1 == "45658.5"
         SAVE_FILES && save_outfile(xf)
     end
 
     @testset "custom and any" begin
         xf, s = fresh()
-        c = XLSX.addDataValidation(s, "F2:F50"; type=:custom, formula1="=ISNUMBER(F2)", error="Numbers only",
-                                   errorTitle="Oops", errorStyle=:warning)
-        @test (c.type, c.formula1, c.error, c.errorTitle, c.errorStyle) == (:custom, "ISNUMBER(F2)", "Numbers only", "Oops", :warning)
-        a = XLSX.addDataValidation(s, "G1"; type=:any, prompt="Type your name", showErrorMessage=false, allowBlank=false)
-        @test (a.type, a.operator, a.formula1, a.prompt) == (:any, nothing, nothing, "Type your name")
+        c = XLSX.addDataValidation(
+            s,
+            "F2:F50";
+            type=:custom,
+            formula1="=ISNUMBER(F2)",
+            error="Numbers only",
+            errorTitle="Oops",
+            errorStyle=:warning,
+        )
+        @test (c.type, c.formula1, c.error, c.errorTitle, c.errorStyle) ==
+            (:custom, "ISNUMBER(F2)", "Numbers only", "Oops", :warning)
+        a = XLSX.addDataValidation(
+            s,
+            "G1";
+            type=:any,
+            prompt="Type your name",
+            showErrorMessage=false,
+            allowBlank=false,
+        )
+        @test (a.type, a.operator, a.formula1, a.prompt) ==
+            (:any, nothing, nothing, "Type your name")
         @test !a.showErrorMessage && !a.allowBlank
         @test !haskey(dv_nodes(xf)[2], "type")
         @test isempty(XLSX.xml_elements(dv_nodes(xf)[2]))
@@ -73,18 +115,22 @@
 
     @testset "range forms" begin
         xf, s = fresh()
-        @test XLSX.addDataValidation(s, "D:E"; type=:whole, formula1=0, operator=:greaterThan).range ==
-              XLSX.CellRange(XLSX.CellRef(1, 4), XLSX.CellRef(XLSX.EXCEL_MAX_ROWS, 5))
+        @test XLSX.addDataValidation(
+            s, "D:E"; type=:whole, formula1=0, operator=:greaterThan
+        ).range == XLSX.CellRange(XLSX.CellRef(1, 4), XLSX.CellRef(XLSX.EXCEL_MAX_ROWS, 5))
         nc = XLSX.addDataValidation(xf, "Data!G5:G6,Data!J5:J6"; values=["a"]).range
         @test nc isa XLSX.NonContiguousRange
         @test dv_nodes(xf)[2]["sqref"] == "G5:G6 J5:J6"
-        @test XLSX.addDataValidation(s, XLSX.CellRef("K1"); values=["b"]).range == XLSX.CellRange("K1:K1")
-        @test XLSX.addDataValidation(xf, "Data!L1:L2"; values=["c"]).range == XLSX.CellRange("L1:L2")
+        @test XLSX.addDataValidation(s, XLSX.CellRef("K1"); values=["b"]).range ==
+            XLSX.CellRange("K1:K1")
+        @test XLSX.addDataValidation(xf, "Data!L1:L2"; values=["c"]).range ==
+            XLSX.CellRange("L1:L2")
         XLSX.addDefinedName(s, "Inputs", "M1:M4")
-        @test XLSX.addDataValidation(s, "Inputs"; values=["d"]).range == XLSX.CellRange("M1:M4")
+        @test XLSX.addDataValidation(s, "Inputs"; values=["d"]).range ==
+            XLSX.CellRange("M1:M4")
         xf2, s2 = fresh()
         @test XLSX.addDataValidation(s2, "3:3"; type=:any, prompt="p").range ==
-              XLSX.CellRange(XLSX.CellRef(3, 1), XLSX.CellRef(3, XLSX.EXCEL_MAX_COLS))
+            XLSX.CellRange(XLSX.CellRef(3, 1), XLSX.CellRef(3, XLSX.EXCEL_MAX_COLS))
         @test only(dv_nodes(xf2))["sqref"] == "A3:XFD3"
         @test_throws XLSX.XLSXError XLSX.addDataValidation(s, "Lists!A1"; values=["e"])
         @test_throws XLSX.XLSXError XLSX.addDataValidation(s, "notarange"; values=["e"])
@@ -170,15 +216,24 @@
         XLSX.addDataValidation(s, "C1"; values=["b"])
         @test XLSX.first_element_with_tag(sheet_root(xf), "dataValidations")["count"] == "2"
         tags = sheet_tags(xf)
-        @test findfirst(==("conditionalFormatting"), tags) < findfirst(==("dataValidations"), tags) <
-              findfirst(==("hyperlinks"), tags) < findfirst(==("pageMargins"), tags)
+        @test findfirst(==("conditionalFormatting"), tags) <
+            findfirst(==("dataValidations"), tags) <
+            findfirst(==("hyperlinks"), tags) <
+            findfirst(==("pageMargins"), tags)
     end
 
     @testset "round trip, read-only, with and without the cache" begin
         xf, s = fresh()
         s["A1"] = 7
         XLSX.addDataValidation(s, "B2:B5"; values=["Yes", "No"], prompt="?")
-        XLSX.addDataValidation(s, "C:C"; type=:decimal, operator=:greaterThan, formula1=0, errorStyle=:information)
+        XLSX.addDataValidation(
+            s,
+            "C:C";
+            type=:decimal,
+            operator=:greaterThan,
+            formula1=0,
+            errorStyle=:information,
+        )
         expected = XLSX.getDataValidations(s)
         bytes = roundtrip_bytes(xf)
         for enable_cache in (true, false)
@@ -187,8 +242,12 @@
             @test XLSX.getDataValidations(r) == expected
             @test r["Data"]["A1"] == 7
         end
-        @test_throws XLSX.XLSXError XLSX.addDataValidation(XLSX.readxlsx(IOBuffer(bytes))["Data"], "D1"; values=["x"])
-        @test_throws XLSX.XLSXError XLSX.deleteDataValidation(XLSX.readxlsx(IOBuffer(bytes))["Data"], :)
+        @test_throws XLSX.XLSXError XLSX.addDataValidation(
+            XLSX.readxlsx(IOBuffer(bytes))["Data"], "D1"; values=["x"]
+        )
+        @test_throws XLSX.XLSXError XLSX.deleteDataValidation(
+            XLSX.readxlsx(IOBuffer(bytes))["Data"], :,
+        )
         SAVE_FILES && save_outfile(xf)
     end
 
@@ -208,7 +267,8 @@
         # Read from a file opened for reading only
         bytes = roundtrip_bytes(xf)
         @test XLSX.getDataValidations(XLSX.readxlsx(IOBuffer(bytes))) == dvs
-        @test XLSX.getDataValidations(XLSX.openxlsx(IOBuffer(bytes); enable_cache=false)) == dvs
+        @test XLSX.getDataValidations(XLSX.openxlsx(IOBuffer(bytes); enable_cache=false)) ==
+            dvs
 
         # Overlap is checked against them too
         @test_throws XLSX.XLSXError XLSX.addDataValidation(s, "B3"; values=["new"])

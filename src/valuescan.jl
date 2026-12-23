@@ -85,7 +85,8 @@ end
 
 const _NO_RANGE = 0:-1
 
-@inline _byte(s::SubString{String}, i::Int) = 1 <= i <= ncodeunits(s) ? (@inbounds codeunit(s, i)) : 0x00
+@inline _byte(s::SubString{String}, i::Int) =
+    1 <= i <= ncodeunits(s) ? (@inbounds codeunit(s, i)) : 0x00
 @inline _is_space(b::UInt8) = b == 0x20 || b == 0x0a || b == 0x09 || b == 0x0d
 
 # The index of the next byte `b` from `i`, or 0.
@@ -118,7 +119,8 @@ end
 # Whether the local name (after any prefix, as `localname` reads it) of `tag` is `lit`.
 @inline function _scan_name_is(s::SubString{String}, tag::_ScanTag, lit::String)
     for i in tag.name
-        @inbounds codeunit(s, i) == UInt8(':') && return _scan_eq(s, i+1:last(tag.name), lit)
+        @inbounds codeunit(s, i) == UInt8(':') &&
+            return _scan_eq(s, (i + 1):last(tag.name), lit)
     end
     return _scan_eq(s, tag.name, lit)
 end
@@ -136,15 +138,23 @@ end
 # The text of `range`, empty when the attribute is absent. Ranges end at the byte before
 # an ASCII delimiter, which may be inside a character: the text ends at that character.
 @inline _scan_text(s::SubString{String}, range::UnitRange{Int}) =
-    isempty(range) ? SubString(s, 1, 0) : SubString(s, first(range), prevind(s, last(range) + 1))
+    if isempty(range)
+        SubString(s, 1, 0)
+    else
+        SubString(s, first(range), prevind(s, last(range) + 1))
+    end
 
 # The attribute at `j` in a start tag: where its name and value are, and the index after it.
-@inline function _scan_attribute(s::SubString{String}, j::Int)::Tuple{UnitRange{Int},UnitRange{Int},Int}
+@inline function _scan_attribute(
+    s::SubString{String}, j::Int
+)::Tuple{UnitRange{Int},UnitRange{Int},Int}
     k = j
-    while (b = _byte(s, j); !(_is_space(b) || b == UInt8('=') || b == UInt8('>') || b == 0x00))
+    while (
+        b=_byte(s, j); !(_is_space(b) || b == UInt8('=') || b == UInt8('>') || b == 0x00)
+    )
         j += 1
     end
-    key = k:j-1
+    key = k:(j - 1)
     j = _skip_spaces(s, j)
     (isempty(key) || _byte(s, j) != UInt8('=')) && throw(_ScanFallback())
     j = _skip_spaces(s, j + 1)
@@ -152,20 +162,22 @@ end
     (q == UInt8('"') || q == UInt8('\'')) || throw(_ScanFallback())
     e = _scan_find(s, q, j + 1)
     e == 0 && throw(_ScanFallback())
-    return key, j+1:e-1, e + 1
+    return key, (j + 1):(e - 1), e + 1
 end
 
 # Whether the start tag's attributes end at `j`, with `>` or `/>`.
 @inline _scan_attributes_end(s::SubString{String}, j::Int) =
-    (b = _byte(s, j); b == UInt8('>') || b == UInt8('/'))
+    (b=_byte(s, j); b == UInt8('>') || b == UInt8('/'))
 
 # The start tag whose `<` is at `i`.
 function _scan_tag(s::SubString{String}, i::Int)::_ScanTag
     j = i + 1
-    while (b = _byte(s, j); !(_is_space(b) || b == UInt8('>') || b == UInt8('/') || b == 0x00))
+    while (
+        b=_byte(s, j); !(_is_space(b) || b == UInt8('>') || b == UInt8('/') || b == 0x00)
+    )
         j += 1
     end
-    name = i+1:j-1
+    name = (i + 1):(j - 1)
     isempty(name) && throw(_ScanFallback())
     r = t = st = cm = vm = _NO_RANGE
     while true
@@ -174,7 +186,15 @@ function _scan_tag(s::SubString{String}, i::Int)::_ScanTag
         key, val, j = _scan_attribute(s, j)
         if length(key) == 1
             c = codeunit(s, first(key))
-            c == UInt8('r') ? (r = val) : c == UInt8('t') ? (t = val) : c == UInt8('s') ? (st = val) : nothing
+            if c == UInt8('r')
+                (r = val)
+            elseif c == UInt8('t')
+                (t = val)
+            elseif c == UInt8('s')
+                (st = val)
+            else
+                nothing
+            end
         elseif _scan_eq(s, key, "cm")
             cm = val
         elseif _scan_eq(s, key, "vm")
@@ -188,9 +208,15 @@ end
 
 # The index of the last byte of the comment, CDATA section or processing instruction at `i`.
 function _scan_markup_end(s::SubString{String}, i::Int)::Int
-    close = startswith(SubString(s, i), "<!--") ? "-->" :
-            startswith(SubString(s, i), "<![CDATA[") ? "]]>" :
-            _byte(s, i + 1) == UInt8('?') ? "?>" : throw(_ScanFallback())
+    close = if startswith(SubString(s, i), "<!--")
+        "-->"
+    elseif startswith(SubString(s, i), "<![CDATA[")
+        "]]>"
+    elseif _byte(s, i + 1) == UInt8('?')
+        "?>"
+    else
+        throw(_ScanFallback())
+    end
     found = findnext(close, s, i + 2)
     found === nothing && throw(_ScanFallback())
     return last(found)
@@ -245,7 +271,11 @@ end
 
 # The text of `<sheetData>`; an unterminated one is left to the cursor, which reads what is there.
 _scan_sheetdata_text(sheetdata::XML.LazyNode)::SubString{String} =
-    try XML.sourcetext(sheetdata) catch e; e isa ErrorException ? throw(_ScanFallback()) : rethrow() end
+    try
+        XML.sourcetext(sheetdata)
+    catch e
+        e isa ErrorException ? throw(_ScanFallback()) : rethrow()
+    end
 
 # Call `f(ctag)` for each `<c>` in the `<row>` whose start tag is `tag`, stepping over
 # anything else; `f` returns the index of the cell's last byte. Returns the index of the
@@ -270,28 +300,47 @@ end
 
 # Whether the wanted attributes of a `<c>` are read as written (see `_scan_plain_attr`).
 @inline _scan_plain_cell(s::SubString{String}, ctag::_ScanTag) =
-    _scan_plain_attr(s, ctag.r) && _scan_plain_attr(s, ctag.t) && _scan_plain_attr(s, ctag.s) &&
-    _scan_plain_attr(s, ctag.cm) && _scan_plain_attr(s, ctag.vm)
+    _scan_plain_attr(s, ctag.r) &&
+    _scan_plain_attr(s, ctag.t) &&
+    _scan_plain_attr(s, ctag.s) &&
+    _scan_plain_attr(s, ctag.cm) &&
+    _scan_plain_attr(s, ctag.vm)
 
 # `_cell_attributes` of a `<c>` that passed `_scan_plain_cell`.
 @inline _scan_cell_attributes(s::SubString{String}, ctag::_ScanTag) =
-    _cell_attribute_values(_scan_text(s, ctag.r), _scan_text(s, ctag.t), _scan_text(s, ctag.s),
-                           _scan_text(s, ctag.cm), _scan_text(s, ctag.vm))
+    _cell_attribute_values(
+        _scan_text(s, ctag.r),
+        _scan_text(s, ctag.t),
+        _scan_text(s, ctag.s),
+        _scan_text(s, ctag.cm),
+        _scan_text(s, ctag.vm),
+    )
 
 # The datatype and value of the `<c>` whose start tag is `ctag`, given its `t`, number
 # style and `vm`, as `_cursor_cell_contents` reads them; the index of its last byte; and
 # whether it has a formula, as the cursor walk flags one. The index is 0 for a cell outside
 # the fast path, and for one with a formula when `formulas_by_xml`, which is then left
 # undecoded.
-function _scan_cell_value(s::SubString{String}, ctag::_ScanTag, wb::Workbook, t::SubString{String},
-                          num_style::Int, vm::UInt32, formulas_by_xml::Bool)::Tuple{CellValueType,UInt64,Int,Bool}
+function _scan_cell_value(
+    s::SubString{String},
+    ctag::_ScanTag,
+    wb::Workbook,
+    t::SubString{String},
+    num_style::Int,
+    vm::UInt32,
+    formulas_by_xml::Bool,
+)::Tuple{CellValueType,UInt64,Int,Bool}
     inline = t == "inlineStr"
     text, stop, has_f = _scan_cell_text(s, ctag, inline)
     (stop == 0 || (has_f && formulas_by_xml)) && return CT_EMPTY, UInt64(0), 0, has_f
-    datatype, value = isempty(text) ? (CT_EMPTY, UInt64(0)) :
+    datatype, value = if isempty(text)
+        (CT_EMPTY, UInt64(0))
         # as `_inline_string` adds a plain `<is>`: by its text, as `add_to_sst!` keeps it
-        inline ? (CT_STRING, reinterpret(UInt64, Int64(add_shared_string!(wb, text)))) :
+    elseif inline
+        (CT_STRING, reinterpret(UInt64, Int64(add_shared_string!(wb, text))))
+    else
         process_tv(wb, t, text, num_style)
+    end
     datatype, value = _rich_value(datatype, value, vm)
     return datatype, value, stop, has_f
 end
@@ -301,7 +350,9 @@ end
 # `<f>` the cursor walk flags (not in an inline string's cell). The text is that of its
 # one `<v>`, or for an inline string (`inline`), as the cursor walk reads it, of the one
 # `<t>` in its first `<is>`; any `<f>` is skipped.
-function _scan_cell_text(s::SubString{String}, ctag::_ScanTag, inline::Bool)::Tuple{SubString{String},Int,Bool}
+function _scan_cell_text(
+    s::SubString{String}, ctag::_ScanTag, inline::Bool
+)::Tuple{SubString{String},Int,Bool}
     text = SubString(s, 1, 0)
     ctag.empty && return text, ctag.stop, false
     seen = has_f = false
@@ -330,12 +381,16 @@ end
 # The text of the element whose start tag is `tag` and the index of its last byte, or 0
 # for an element holding anything but text, or, with `plain`, text XML.jl would change
 # (a reference or a CR).
-function _scan_text_element(s::SubString{String}, tag::_ScanTag, plain::Bool)::Tuple{SubString{String},Int}
+function _scan_text_element(
+    s::SubString{String}, tag::_ScanTag, plain::Bool
+)::Tuple{SubString{String},Int}
     tag.empty && return SubString(s, 1, 0), tag.stop
     e = _scan_find(s, UInt8('<'), tag.stop + 1)
     (e == 0 || _byte(s, e + 1) != UInt8('/')) && return SubString(s, 1, 0), 0
     text = SubString(s, tag.stop + 1, prevind(s, e))
-    plain && (_scan_find(text, UInt8('&'), 1) != 0 || _scan_find(text, 0x0d, 1) != 0) && return text, 0
+    plain &&
+        (_scan_find(text, UInt8('&'), 1) != 0 || _scan_find(text, 0x0d, 1) != 0) &&
+        return text, 0
     return text, _scan_find(s, UInt8('>'), e)
 end
 
@@ -407,7 +462,9 @@ function Base.iterate(itr::ValueRowIterator, st::_ScanState)
     row <= st.last_row && throw(_RowsNotAscending())
     st.last_row = row
     firstcol, kinds, raws = _new_row_cells(itr.cols, st.width)
-    stop, has_cells = _scan_each_cell(ctag -> _scan_cell!(kinds, raws, firstcol, itr, s, ctag), s, tag)
+    stop, has_cells = _scan_each_cell(
+        ctag -> _scan_cell!(kinds, raws, firstcol, itr, s, ctag), s, tag
+    )
     st.pos = stop + 1
     st.width = length(kinds)
     return ValueRow(itr.ws, row, firstcol, kinds, raws, has_cells), st
@@ -415,14 +472,23 @@ end
 
 # Read the `<c>` whose start tag is `ctag` into the row, if in the iterator's columns;
 # returns the index of its last byte.
-function _scan_cell!(kinds::Vector{UInt8}, raws::Vector{UInt64}, firstcol::Int, itr::ValueRowIterator,
-                     s::SubString{String}, ctag::_ScanTag)::Int
-    _scan_plain_cell(s, ctag) || return _scan_cell_by_xml!(kinds, raws, firstcol, itr, s, ctag)
+function _scan_cell!(
+    kinds::Vector{UInt8},
+    raws::Vector{UInt64},
+    firstcol::Int,
+    itr::ValueRowIterator,
+    s::SubString{String},
+    ctag::_ScanTag,
+)::Int
+    _scan_plain_cell(s, ctag) ||
+        return _scan_cell_by_xml!(kinds, raws, firstcol, itr, s, ctag)
     ref, _, t, _, num_style, _, vm = _scan_cell_attributes(s, ctag)
     col = column_number(ref)
     cols = itr.cols
     (isnothing(cols) || col in cols) || return _scan_element_end(s, ctag)
-    datatype, value, stop, _ = _scan_cell_value(s, ctag, get_workbook(itr.ws), t, num_style, vm, false)
+    datatype, value, stop, _ = _scan_cell_value(
+        s, ctag, get_workbook(itr.ws), t, num_style, vm, false
+    )
     stop == 0 && return _scan_cell_by_xml!(kinds, raws, firstcol, itr, s, ctag)
     _set_cell!(kinds, raws, firstcol, col, datatype, value)
     return stop
@@ -430,14 +496,22 @@ end
 
 # Read the `<c>` whose start tag is `ctag` with XML.jl, as the cursor walk reads it;
 # returns the index of its last byte.
-function _scan_cell_by_xml!(kinds::Vector{UInt8}, raws::Vector{UInt64}, firstcol::Int, itr::ValueRowIterator,
-                            s::SubString{String}, ctag::_ScanTag)::Int
+function _scan_cell_by_xml!(
+    kinds::Vector{UInt8},
+    raws::Vector{UInt64},
+    firstcol::Int,
+    itr::ValueRowIterator,
+    s::SubString{String},
+    ctag::_ScanTag,
+)::Int
     c, stop = _scan_cell_cursor(s, ctag)
     attrs = _cell_attributes(c)
     col = column_number(first(attrs))
     if isnothing(itr.cols) || col in itr.cols
         ws = itr.ws
-        datatype, value, _ = _cursor_cell_contents(c, attrs, ws, get_workbook(ws), itr.sst_pfx, _NO_FORMULAS, false)
+        datatype, value, _ = _cursor_cell_contents(
+            c, attrs, ws, get_workbook(ws), itr.sst_pfx, _NO_FORMULAS, false
+        )
         _set_cell!(kinds, raws, firstcol, col, datatype, value)
     end
     return stop
@@ -474,7 +548,13 @@ function _scan_fill_rows!(fill::_CacheFill, sheetdata::XML.LazyNode)
     while true
         tag, _ = _scan_next_tag(s, pos)
         tag === nothing && return nothing                       # `</sheetData>`
-        pos = (_scan_name_is(s, tag, "row") ? _scan_fill_row!(fill, s, tag) : _scan_element_end(s, tag)) + 1
+        pos = (
+            if _scan_name_is(s, tag, "row")
+                _scan_fill_row!(fill, s, tag)
+            else
+                _scan_element_end(s, tag)
+            end
+        ) + 1
     end
 end
 
@@ -485,7 +565,7 @@ function _scan_fill_row!(fill::_CacheFill, s::SubString{String}, tag::_ScanTag):
     stop, _ = _scan_each_cell(s, tag) do ctag
         cell, cell_stop = _scan_cache_cell(fill, s, ctag)
         _add_filled_cell!(fill, rowcells, cell)
-        cell_stop
+        return cell_stop
     end
     _push_filled_row!(fill, row_num, row_ht, rowcells, unhandled)
     return stop
@@ -512,18 +592,27 @@ function _scan_row_attributes(s::SubString{String}, tag::_ScanTag, wsname::Strin
             unhandled[String(k)] = String(v)
         end
     end
-    return _row_number_from(r_val, wsname), (isnothing(ht_val) ? nothing : parse(Float64, ht_val)), unhandled
+    return _row_number_from(r_val, wsname),
+    (isnothing(ht_val) ? nothing : parse(Float64, ht_val)),
+    unhandled
 end
 
 # The `Cell` of the `<c>` whose start tag is `ctag`, as `_cursor_cell` reads it, and the
 # index of its last byte. When formulas are loaded, a cell with an `<f>` is read by XML.jl,
 # which records the formula.
-function _scan_cache_cell(fill::_CacheFill, s::SubString{String}, ctag::_ScanTag)::Tuple{Cell,Int}
+function _scan_cache_cell(
+    fill::_CacheFill, s::SubString{String}, ctag::_ScanTag
+)::Tuple{Cell,Int}
     if _scan_plain_cell(s, ctag)
         ref, _, t, style, num_style, meta, vm = _scan_cell_attributes(s, ctag)
-        datatype, value, stop, has_f = _scan_cell_value(s, ctag, fill.wb, t, num_style, vm, fill.load_formulas)
+        datatype, value, stop, has_f = _scan_cell_value(
+            s, ctag, fill.wb, t, num_style, vm, fill.load_formulas
+        )
         stop == 0 || return Cell(ref, value, style, meta, datatype, has_f), stop
     end
     c, stop = _scan_cell_cursor(s, ctag)
-    return _cursor_cell(c, fill.ws, fill.wb, fill.sst_pfx, fill.local_formulas, fill.load_formulas), stop
+    return _cursor_cell(
+        c, fill.ws, fill.wb, fill.sst_pfx, fill.local_formulas, fill.load_formulas
+    ),
+    stop
 end

@@ -832,8 +832,11 @@ function setConditionalFormat end
 function _text_rule_operator!(allkws::Dict{Symbol,Any}, type::Symbol)
     type === :containsText && return nothing
     if haskey(allkws, :operator)
-        string(allkws[:operator]) == string(type) || throw(XLSXError(
-            "`operator=$(allkws[:operator])` conflicts with the conditional format type `:$type`. Omit `operator`: the type sets it."))
+        string(allkws[:operator]) == string(type) || throw(
+            XLSXError(
+                "`operator=$(allkws[:operator])` conflicts with the conditional format type `:$type`. Omit `operator`: the type sets it.",
+            ),
+        )
     else
         allkws[:operator] = string(type)
     end
@@ -842,12 +845,20 @@ end
 
 # The address forms differ only in how the cells are given (a range, or rows and
 # columns), so one dispatcher serves both, with the address as a tuple.
-setConditionalFormat(f, r, type::Symbol; kw...)    = _set_conditional_format(f, (r,), type; kw...)
-setConditionalFormat(f, r, c, type::Symbol; kw...) = _set_conditional_format(f, (r, c), type; kw...)
+function setConditionalFormat(f, r, type::Symbol; kw...)
+    return _set_conditional_format(f, (r,), type; kw...)
+end
+function setConditionalFormat(f, r, c, type::Symbol; kw...)
+    return _set_conditional_format(f, (r, c), type; kw...)
+end
 
 function _set_conditional_format(f, at::Tuple, type::Symbol; kw...)
     _allkws = Dict{Symbol,Any}(k => v for (k, v) in kw)
-    haskey(_allkws, :priority) && throw(XLSXError("Invalid keyword argument: `priority`. Conditional format rules are prioritised in the order they are applied."))
+    haskey(_allkws, :priority) && throw(
+        XLSXError(
+            "Invalid keyword argument: `priority`. Conditional format rules are prioritised in the order they are applied.",
+        ),
+    )
     setter = if type == :colorScale
         setCfColorScale
     elseif type == :cellIs
@@ -861,7 +872,14 @@ function _set_conditional_format(f, at::Tuple, type::Symbol; kw...)
     elseif type ∈ (:containsText, :notContainsText, :beginsWith, :endsWith)
         _text_rule_operator!(_allkws, type)
         setCfContainsText
-    elseif type ∈ (:containsBlanks, :notContainsBlanks, :containsErrors, :notContainsErrors, :duplicateValues, :uniqueValues)
+    elseif type ∈ (
+        :containsBlanks,
+        :notContainsBlanks,
+        :containsErrors,
+        :notContainsErrors,
+        :duplicateValues,
+        :uniqueValues,
+    )
         push!(_allkws, :operator => string(type))
         setCfContainsBlankErrorUniqDup
     elseif type == :expression

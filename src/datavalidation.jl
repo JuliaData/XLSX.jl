@@ -12,19 +12,56 @@
 # `SHEET_XML_FORMULA_CONTAINERS` in formula.jl).
 # ===========================================================================
 
-const DV_TYPES        = (:any, :whole, :decimal, :list, :date, :time, :textLength, :custom)
-const DV_OPERATORS    = (:between, :notBetween, :equal, :notEqual, :greaterThan, :lessThan,
-                         :greaterThanOrEqual, :lessThanOrEqual)
+const DV_TYPES = (:any, :whole, :decimal, :list, :date, :time, :textLength, :custom)
+const DV_OPERATORS = (
+    :between,
+    :notBetween,
+    :equal,
+    :notEqual,
+    :greaterThan,
+    :lessThan,
+    :greaterThanOrEqual,
+    :lessThanOrEqual,
+)
 const DV_ERROR_STYLES = (:stop, :warning, :information)
-const DV_MAX_TITLE    = 32    # characters Excel allows in `promptTitle` and `errorTitle`
-const DV_MAX_MESSAGE  = 255   # ... in `prompt` and `error`, and in a list's own items
+const DV_MAX_TITLE = 32    # characters Excel allows in `promptTitle` and `errorTitle`
+const DV_MAX_MESSAGE = 255   # ... in `prompt` and `error`, and in a list's own items
 
 const DataValidationInfo = NamedTuple{
-    (:sheet, :range, :type, :operator, :formula1, :formula2, :allowBlank, :dropdown,
-     :showInputMessage, :promptTitle, :prompt, :showErrorMessage, :errorTitle, :error, :errorStyle),
-    Tuple{String, Union{CellRange,NonContiguousRange}, Symbol, Union{Nothing,Symbol},
-          Union{Nothing,String}, Union{Nothing,String}, Bool, Bool,
-          Bool, Union{Nothing,String}, Union{Nothing,String}, Bool, Union{Nothing,String}, Union{Nothing,String}, Symbol},
+    (
+        :sheet,
+        :range,
+        :type,
+        :operator,
+        :formula1,
+        :formula2,
+        :allowBlank,
+        :dropdown,
+        :showInputMessage,
+        :promptTitle,
+        :prompt,
+        :showErrorMessage,
+        :errorTitle,
+        :error,
+        :errorStyle,
+    ),
+    Tuple{
+        String,
+        Union{CellRange,NonContiguousRange},
+        Symbol,
+        Union{Nothing,Symbol},
+        Union{Nothing,String},
+        Union{Nothing,String},
+        Bool,
+        Bool,
+        Bool,
+        Union{Nothing,String},
+        Union{Nothing,String},
+        Bool,
+        Union{Nothing,String},
+        Union{Nothing,String},
+        Symbol,
+    },
 }
 
 # ===========================================================================
@@ -131,31 +168,36 @@ for F in (:addDataValidation, :deleteDataValidation)
             $F(ws, CellRange(CellRef(1, r.start), CellRef(EXCEL_MAX_ROWS, r.stop)); kw...)
         $F(ws::Worksheet, r::RowRange; kw...) =
             $F(ws, CellRange(CellRef(r.start, 1), CellRef(r.stop, EXCEL_MAX_COLS)); kw...)
-        $F(ws::Worksheet, r::SheetCellRef; kw...) = do_sheet_names_match(ws, r) && $F(ws, r.cellref; kw...)
-        $F(ws::Worksheet, r::SheetCellRange; kw...) = do_sheet_names_match(ws, r) && $F(ws, r.rng; kw...)
-        $F(ws::Worksheet, r::SheetColumnRange; kw...) = do_sheet_names_match(ws, r) && $F(ws, r.colrng; kw...)
-        $F(ws::Worksheet, r::SheetRowRange; kw...) = do_sheet_names_match(ws, r) && $F(ws, r.rowrng; kw...)
-        $F(ws::Worksheet, ::Colon; kw...) = $F(ws, CellRange(CellRef(1, 1), CellRef(EXCEL_MAX_ROWS, EXCEL_MAX_COLS)); kw...)
+        $F(ws::Worksheet, r::SheetCellRef; kw...) =
+            do_sheet_names_match(ws, r) && $F(ws, r.cellref; kw...)
+        $F(ws::Worksheet, r::SheetCellRange; kw...) =
+            do_sheet_names_match(ws, r) && $F(ws, r.rng; kw...)
+        $F(ws::Worksheet, r::SheetColumnRange; kw...) =
+            do_sheet_names_match(ws, r) && $F(ws, r.colrng; kw...)
+        $F(ws::Worksheet, r::SheetRowRange; kw...) =
+            do_sheet_names_match(ws, r) && $F(ws, r.rowrng; kw...)
+        $F(ws::Worksheet, ::Colon; kw...) =
+            $F(ws, CellRange(CellRef(1, 1), CellRef(EXCEL_MAX_ROWS, EXCEL_MAX_COLS)); kw...)
     end
 end
 
 function addDataValidation(
     ws::Worksheet,
     rng::CfRange;
-    type::Union{Nothing,Symbol} = nothing,
-    operator::Union{Nothing,Symbol} = nothing,
-    formula1 = nothing,
-    formula2 = nothing,
-    values::Union{Nothing,AbstractVector} = nothing,
-    allowBlank::Bool = true,
-    dropdown::Union{Nothing,Bool} = nothing,
-    showInputMessage::Bool = true,
-    promptTitle::Union{Nothing,AbstractString} = nothing,
-    prompt::Union{Nothing,AbstractString} = nothing,
-    showErrorMessage::Bool = true,
-    errorTitle::Union{Nothing,AbstractString} = nothing,
-    error::Union{Nothing,AbstractString} = nothing,
-    errorStyle::Symbol = :stop,
+    type::Union{Nothing,Symbol}=nothing,
+    operator::Union{Nothing,Symbol}=nothing,
+    formula1=nothing,
+    formula2=nothing,
+    values::Union{Nothing,AbstractVector}=nothing,
+    allowBlank::Bool=true,
+    dropdown::Union{Nothing,Bool}=nothing,
+    showInputMessage::Bool=true,
+    promptTitle::Union{Nothing,AbstractString}=nothing,
+    prompt::Union{Nothing,AbstractString}=nothing,
+    showErrorMessage::Bool=true,
+    errorTitle::Union{Nothing,AbstractString}=nothing,
+    error::Union{Nothing,AbstractString}=nothing,
+    errorStyle::Symbol=:stop,
 )::DataValidationInfo
     _require_writable(ws, "add a data validation")
     _require_worksheet(ws, "add a data validation")
@@ -163,41 +205,77 @@ function addDataValidation(
 
     # --- what is allowed
     isnothing(type) && !isnothing(values) && (type = :list)
-    isnothing(type) && throw(XLSXError("Give the kind of value allowed as `type`: one of $(join(DV_TYPES, ", "))."))
-    type in DV_TYPES || throw(XLSXError("Invalid `type` `:$type`. Must be one of $(join(DV_TYPES, ", "))."))
+    isnothing(type) && throw(
+        XLSXError(
+            "Give the kind of value allowed as `type`: one of $(join(DV_TYPES, ", "))."
+        ),
+    )
+    type in DV_TYPES ||
+        throw(XLSXError("Invalid `type` `:$type`. Must be one of $(join(DV_TYPES, ", "))."))
     if !isnothing(values)
-        type === :list || throw(XLSXError("`values` gives the items of a `:list` validation, not a `:$type` one."))
-        isnothing(formula1) || throw(XLSXError("Give a list's items as `values` or as `formula1`, not both."))
+        type === :list || throw(
+            XLSXError(
+                "`values` gives the items of a `:list` validation, not a `:$type` one."
+            ),
+        )
+        isnothing(formula1) ||
+            throw(XLSXError("Give a list's items as `values` or as `formula1`, not both."))
         formula1 = _dv_list_literal(values)
     end
     f1 = _dv_formula_text(ws, formula1, "formula1")
     f2 = _dv_formula_text(ws, formula2, "formula2")
 
     if type === :any
-        (isnothing(f1) && isnothing(f2) && isnothing(operator)) ||
-            throw(XLSXError("An `:any` validation allows any value, so it takes no `formula1`, `formula2` or `operator`."))
+        (isnothing(f1) && isnothing(f2) && isnothing(operator)) || throw(
+            XLSXError(
+                "An `:any` validation allows any value, so it takes no `formula1`, `formula2` or `operator`.",
+            ),
+        )
     elseif type in (:list, :custom)
-        isnothing(f1) && throw(XLSXError("A `:$type` validation needs `formula1`$(type === :list ? " or `values`" : "")."))
-        isnothing(operator) || throw(XLSXError("A `:$type` validation takes no `operator`."))
+        isnothing(f1) && throw(
+            XLSXError(
+                "A `:$type` validation needs `formula1`$(type === :list ? " or `values`" : "").",
+            ),
+        )
+        isnothing(operator) ||
+            throw(XLSXError("A `:$type` validation takes no `operator`."))
         isnothing(f2) || throw(XLSXError("A `:$type` validation takes no `formula2`."))
     else
         operator = something(operator, :between)
-        operator in DV_OPERATORS ||
-            throw(XLSXError("Invalid `operator` `:$operator`. Must be one of $(join(DV_OPERATORS, ", "))."))
+        operator in DV_OPERATORS || throw(
+            XLSXError(
+                "Invalid `operator` `:$operator`. Must be one of $(join(DV_OPERATORS, ", ")).",
+            ),
+        )
         isnothing(f1) && throw(XLSXError("A `:$type` validation needs `formula1`."))
         two = operator in (:between, :notBetween)
-        two && isnothing(f2) && throw(XLSXError("Operator `:$operator` needs `formula2` as well as `formula1`."))
-        !two && !isnothing(f2) && throw(XLSXError("Operator `:$operator` takes `formula1` only, not `formula2`."))
+        two &&
+            isnothing(f2) &&
+            throw(
+                XLSXError("Operator `:$operator` needs `formula2` as well as `formula1`.")
+            )
+        !two &&
+            !isnothing(f2) &&
+            throw(XLSXError("Operator `:$operator` takes `formula1` only, not `formula2`."))
     end
-    isnothing(dropdown) || type === :list ||
+    isnothing(dropdown) ||
+        type === :list ||
         throw(XLSXError("`dropdown` applies to a `:list` validation, not a `:$type` one."))
 
     # --- messages
-    errorStyle in DV_ERROR_STYLES ||
-        throw(XLSXError("Invalid `errorStyle` `:$errorStyle`. Must be one of $(join(DV_ERROR_STYLES, ", "))."))
-    for (k, v, n) in (("promptTitle", promptTitle, DV_MAX_TITLE), ("errorTitle", errorTitle, DV_MAX_TITLE),
-                      ("prompt", prompt, DV_MAX_MESSAGE), ("error", error, DV_MAX_MESSAGE))
-        isnothing(v) || length(v) <= n ||
+    errorStyle in DV_ERROR_STYLES || throw(
+        XLSXError(
+            "Invalid `errorStyle` `:$errorStyle`. Must be one of $(join(DV_ERROR_STYLES, ", ")).",
+        ),
+    )
+    for (k, v, n) in (
+        ("promptTitle", promptTitle, DV_MAX_TITLE),
+        ("errorTitle", errorTitle, DV_MAX_TITLE),
+        ("prompt", prompt, DV_MAX_MESSAGE),
+        ("error", error, DV_MAX_MESSAGE),
+    )
+        isnothing(v) ||
+            length(v) <= n ||
             throw(XLSXError("`$k` may be at most $n characters long. Found $(length(v))."))
     end
 
@@ -205,11 +283,18 @@ function addDataValidation(
     xf = get_xlsxfile(ws)
     sheet_path = _sheet_path(ws)
     for dv in getDataValidations(ws)
-        _dv_overlap(dv.range, rng) &&
-            throw(XLSXError("`$(_cf_sqref_user(rng))` overlaps `$(_cf_sqref_user(dv.range))`, which already has a data validation. Delete that first."))
+        _dv_overlap(dv.range, rng) && throw(
+            XLSXError(
+                "`$(_cf_sqref_user(rng))` overlaps `$(_cf_sqref_user(dv.range))`, which already has a data validation. Delete that first.",
+            ),
+        )
     end
 
-    el = XML.Element(prefixed_tag(_root_prefix(xml_root_element(get_xml_data(xf, sheet_path))), "dataValidation"))
+    el = XML.Element(
+        prefixed_tag(
+            _root_prefix(xml_root_element(get_xml_data(xf, sheet_path))), "dataValidation"
+        ),
+    )
     type === :any || (el["type"] = string(type))
     errorStyle === :stop || (el["errorStyle"] = string(errorStyle))
     isnothing(operator) || operator === :between || (el["operator"] = string(operator))
@@ -257,8 +342,10 @@ function deleteDataValidation(ws::Worksheet, rng::CfRange)::Int
             # `<extLst>` with that if nothing is left in it.
             if localname(parent) == "ext"
                 ext_lst = first_element_with_tag(root, "extLst")
-                isempty(xml_elements(parent)) && _filter_children!(c -> c !== parent, ext_lst)
-                isempty(xml_elements(ext_lst)) && _filter_children!(c -> c !== ext_lst, root)
+                isempty(xml_elements(parent)) &&
+                    _filter_children!(c -> c !== parent, ext_lst)
+                isempty(xml_elements(ext_lst)) &&
+                    _filter_children!(c -> c !== ext_lst, root)
             end
         end
     end
@@ -289,9 +376,15 @@ See also [`addDataValidation`](@ref), [`getDataValidation`](@ref).
 function getDataValidations(ws::Worksheet)::Vector{DataValidationInfo}
     is_chartsheet(get_workbook(ws), ws.name) && return DataValidationInfo[]
     out = DataValidationInfo[]
-    for el in _sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("dataValidations", "extLst"))
+    for el in _sheet_top_elements(
+        get_xlsxfile(ws), _sheet_path(ws), ("dataValidations", "extLst")
+    )
         holder = XML.Node[el]
-        localname(el) == "extLst" && (holder = XML.Node[b for e in xml_elements(el) for b in elements_with_tag(e, "dataValidations")])
+        localname(el) == "extLst" && (
+            holder = XML.Node[
+                b for e in xml_elements(el) for b in elements_with_tag(e, "dataValidations")
+            ]
+        )
         for block in holder, d in elements_with_tag(block, "dataValidation")
             isnothing(_dv_sqref(d)) || push!(out, _dv_info(ws, d))
         end
@@ -301,7 +394,11 @@ end
 
 function getDataValidations(xf::XLSXFile)::Vector{DataValidationInfo}
     wb = get_workbook(xf)
-    return reduce(vcat, (getDataValidations(getsheet(wb, i)) for i in 1:sheetcount(wb)); init=DataValidationInfo[])
+    return reduce(
+        vcat,
+        (getDataValidations(getsheet(wb, i)) for i in 1:sheetcount(wb));
+        init=DataValidationInfo[],
+    )
 end
 
 """
@@ -313,8 +410,12 @@ Return the data validation that applies to the given cell, as
 
 See also [`addDataValidation`](@ref).
 """
-getDataValidation(ws::Worksheet, row::Integer, col::Integer) = getDataValidation(ws, CellRef(row, col))
-getDataValidation(ws::Worksheet, ref::AbstractString) = getDataValidation(ws, _single_cellref(ref, "Data validations are looked up for"))
+function getDataValidation(ws::Worksheet, row::Integer, col::Integer)
+    return getDataValidation(ws, CellRef(row, col))
+end
+function getDataValidation(ws::Worksheet, ref::AbstractString)
+    return getDataValidation(ws, _single_cellref(ref, "Data validations are looked up for"))
+end
 function getDataValidation(ws::Worksheet, ref::CellRef)::Union{Nothing,DataValidationInfo}
     cell = CellRange(ref, ref)
     for dv in getDataValidations(ws)
@@ -331,31 +432,51 @@ _cf_sqref_user(rng) = replace(_cf_sqref(rng), ' ' => ',')
 
 _dv_area(a) = a isa CellRef ? CellRange(a, a) : a
 # One area of an `sqref`: a single cell as Excel writes it, `B2` rather than `B2:B2`.
-_dv_area_string(a) = (r = _dv_area(a); r.start == r.stop ? string(r.start) : string(r))
-_dv_overlap(a::CfRange, b::CfRange) =
-    any(intersects(_dv_area(x), _dv_area(y)) for x in _cf_areas(a) for y in _cf_areas(b))
+_dv_area_string(a) = (r=_dv_area(a); r.start == r.stop ? string(r.start) : string(r))
+function _dv_overlap(a::CfRange, b::CfRange)
+    return any(
+        intersects(_dv_area(x), _dv_area(y)) for x in _cf_areas(a) for y in _cf_areas(b)
+    )
+end
 # Every area of `inner` lies inside one of the areas of `outer`.
-_dv_within(inner::CfRange, outer::CfRange) =
-    all(any(issubset(_dv_area(x), _dv_area(y)) for y in _cf_areas(outer)) for x in _cf_areas(inner))
+function _dv_within(inner::CfRange, outer::CfRange)
+    return all(
+        any(issubset(_dv_area(x), _dv_area(y)) for y in _cf_areas(outer)) for
+        x in _cf_areas(inner)
+    )
+end
 
 function _dv_list_literal(values::AbstractVector)::String
     isempty(values) && throw(XLSXError("A list needs at least one item in `values`."))
     items = String[string(v) for v in values]
     for s in items
-        occursin(',', s) && throw(XLSXError("A list item may not contain a comma: `$s`. Put the items in cells and give their range as `formula1`."))
+        occursin(',', s) && throw(
+            XLSXError(
+                "A list item may not contain a comma: `$s`. Put the items in cells and give their range as `formula1`.",
+            ),
+        )
     end
     joined = join(items, ",")
-    length(joined) > DV_MAX_MESSAGE && throw(XLSXError(
-        "A list given as `values` may be at most $DV_MAX_MESSAGE characters long, commas included. Found $(length(joined)). " *
-        "Put the items in cells and give their range as `formula1`."))
+    length(joined) > DV_MAX_MESSAGE && throw(
+        XLSXError(
+            "A list given as `values` may be at most $DV_MAX_MESSAGE characters long, commas included. Found $(length(joined)). " *
+            "Put the items in cells and give their range as `formula1`.",
+        ),
+    )
     return "\"" * replace(joined, "\"" => "\"\"") * "\""
 end
 
 _dv_formula_text(::Worksheet, ::Nothing, ::String) = nothing
 _dv_formula_text(::Worksheet, ::Bool, k::String) = throw(XLSXError("`$k` can't be a Bool."))
-_dv_formula_text(::Worksheet, v::Real, ::String) = string(isinteger(v) && abs(v) < 1e15 ? Int64(v) : float(v))
-_dv_formula_text(ws::Worksheet, v::Dates.Date, ::String) = string(date_to_excel_value(v, isdate1904(ws)))
-_dv_formula_text(ws::Worksheet, v::Dates.DateTime, ::String) = string(datetime_to_excel_value(v, isdate1904(ws)))
+function _dv_formula_text(::Worksheet, v::Real, ::String)
+    return string(isinteger(v) && abs(v) < 1e15 ? Int64(v) : float(v))
+end
+function _dv_formula_text(ws::Worksheet, v::Dates.Date, ::String)
+    return string(date_to_excel_value(v, isdate1904(ws)))
+end
+function _dv_formula_text(ws::Worksheet, v::Dates.DateTime, ::String)
+    return string(datetime_to_excel_value(v, isdate1904(ws)))
+end
 _dv_formula_text(::Worksheet, v::Dates.Time, ::String) = string(time_to_excel_value(v))
 function _dv_formula_text(::Worksheet, v::AbstractString, k::String)
     s = strip(v)
@@ -363,13 +484,20 @@ function _dv_formula_text(::Worksheet, v::AbstractString, k::String)
     isempty(s) && throw(XLSXError("`$k` can't be empty."))
     return String(s)
 end
-_dv_formula_text(::Worksheet, v, k::String) =
-    throw(XLSXError("`$k` must be a number, a date or time, or a string holding a reference or formula. Got a $(typeof(v))."))
+function _dv_formula_text(::Worksheet, v, k::String)
+    return throw(
+        XLSXError(
+            "`$k` must be a number, a date or time, or a string holding a reference or formula. Got a $(typeof(v)).",
+        ),
+    )
+end
 
 # The sheet's validation blocks, each with the element holding it: `<dataValidations>`
 # in `<worksheet>`, and `<x14:dataValidations>` each in an `<ext>` under `<extLst>`.
 function _dv_blocks(root::XML.Node)::Vector{Tuple{XML.Node,XML.Node}}
-    out = Tuple{XML.Node,XML.Node}[(root, b) for b in elements_with_tag(root, "dataValidations")]
+    out = Tuple{XML.Node,XML.Node}[
+        (root, b) for b in elements_with_tag(root, "dataValidations")
+    ]
     ext_lst = first_element_with_tag(root, "extLst")
     isnothing(ext_lst) && return out
     for e in xml_elements(ext_lst), b in elements_with_tag(e, "dataValidations")
@@ -410,27 +538,39 @@ function _sqref_range(ws::Worksheet, sqref::AbstractString, what::AbstractString
     areas = Union{CellRef,CellRange}[]
     for p in split(strip(sqref))
         a = _area(p)
-        isnothing(a) && throw(XLSXError("Malformed worksheet `$(ws.name)`: $what applies to `$sqref`."))
+        isnothing(a) &&
+            throw(XLSXError("Malformed worksheet `$(ws.name)`: $what applies to `$sqref`."))
         push!(areas, is_valid_cellname(p) ? a.start : a)   # a single cell kept as one
     end
     length(areas) == 1 && return _dv_area(only(areas))
     return NonContiguousRange(ws.name, areas)
 end
-_dv_range(ws::Worksheet, sqref::AbstractString) = _sqref_range(ws, sqref, "a data validation")
+function _dv_range(ws::Worksheet, sqref::AbstractString)
+    return _sqref_range(ws, sqref, "a data validation")
+end
 
 _dv_flag(d::XML.Node, k::String) = get_attr(d, k) in ("1", "true")
-_dv_text(d::XML.Node, k::String) = (v = get_attr(d, k); isempty(v) ? nothing : v)
+_dv_text(d::XML.Node, k::String) = (v=get_attr(d, k); isempty(v) ? nothing : v)
 
 function _dv_info(ws::Worksheet, d::XML.Node)::DataValidationInfo
     t = Symbol(get_attr(d, "type", "none"))
     t === :none && (t = :any)
     op = t in (:any, :list, :custom) ? nothing : Symbol(get_attr(d, "operator", "between"))
     return DataValidationInfo((
-        ws.name, _dv_range(ws, _dv_sqref(d)), t, op,
-        _dv_formula(d, "formula1"), _dv_formula(d, "formula2"),
-        _dv_flag(d, "allowBlank"), !_dv_flag(d, "showDropDown"),
-        _dv_flag(d, "showInputMessage"), _dv_text(d, "promptTitle"), _dv_text(d, "prompt"),
-        _dv_flag(d, "showErrorMessage"), _dv_text(d, "errorTitle"), _dv_text(d, "error"),
+        ws.name,
+        _dv_range(ws, _dv_sqref(d)),
+        t,
+        op,
+        _dv_formula(d, "formula1"),
+        _dv_formula(d, "formula2"),
+        _dv_flag(d, "allowBlank"),
+        !_dv_flag(d, "showDropDown"),
+        _dv_flag(d, "showInputMessage"),
+        _dv_text(d, "promptTitle"),
+        _dv_text(d, "prompt"),
+        _dv_flag(d, "showErrorMessage"),
+        _dv_text(d, "errorTitle"),
+        _dv_text(d, "error"),
         Symbol(get_attr(d, "errorStyle", "stop")),
     ))
 end

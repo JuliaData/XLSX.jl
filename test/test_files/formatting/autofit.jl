@@ -72,7 +72,9 @@ end
 
     # fonts: a family not in the table is measured as its nearest name, or as Calibri
     @test XLSX._font_widths("Calibri Light", false) === XLSX._font_widths("calibri", false)
-    @test XLSX._font_widths("Aptos Narrow Display", false) === XLSX._font_widths("aptos narrow", false)
+    @test XLSX._font_widths("Aptos Narrow Display", false) ===
+        XLSX._font_widths("aptos narrow", false)
     @test XLSX._font_widths("Comic Sans MS", true) === XLSX._font_widths("Calibri", true)
-    @test XLSX._char_em(XLSX._font_widths("Calibri", false), '中') ≈ 2 * XLSX._char_em(XLSX._font_widths("Calibri", false), '0')
+    @test XLSX._char_em(XLSX._font_widths("Calibri", false), '中') ≈
+        2 * XLSX._char_em(XLSX._font_widths("Calibri", false), '0')
 end

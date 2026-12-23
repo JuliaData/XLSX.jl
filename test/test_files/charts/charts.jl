@@ -18,9 +18,13 @@
             @test occursin("chart1", repr(c))
             @test occursin("series", repr(MIME"text/plain"(), c))
             @test occursin("ChartSeries", repr(XLSX.Charts.getChartSeries(c)[1]))
-            @test occursin("pts", repr(MIME"text/plain"(), XLSX.Charts.getChartSeries(c)[1].values))
+            @test occursin(
+                "pts", repr(MIME"text/plain"(), XLSX.Charts.getChartSeries(c)[1].values)
+            )
             @test occursin("pts", sprint(show, XLSX.Charts.getChartSeries(c)[1].values))
-            @test occursin("categories", repr(MIME"text/plain"(), XLSX.Charts.getChartSeries(c)[1]))
+            @test occursin(
+                "categories", repr(MIME"text/plain"(), XLSX.Charts.getChartSeries(c)[1])
+            )
 
             charts = XLSX.Charts.getCharts(f)
             @test length(charts) == 1
@@ -95,7 +99,8 @@
             @test length(ws_charts) == 1
             @test ws_charts[1].path == c.path
 
-            @test XLSX.Charts.getChartData(f, "chart1").column_labels == XLSX.Charts.getChartData(c).column_labels
+            @test XLSX.Charts.getChartData(f, "chart1").column_labels ==
+                XLSX.Charts.getChartData(c).column_labels
         end
 
         @testset "metadata only" begin  # chart_basic.xlsx
@@ -104,12 +109,21 @@
 
             # Metadata survives; values do not.
             @test XLSX.Charts.getChartTitle(c) == "Revenue by Region"
-            @test [s.name for s in XLSX.Charts.getChartSeries(c; read_cached_values=false)] == ["2024", "2025"]   # names come from c:tx regardless
-            @test XLSX.Charts.getChartSeries(c; read_cached_values=false)[1].values.ref == "Data!\$B\$2:\$B\$5"
-            @test XLSX.Charts.getChartSeries(c; read_cached_values=false)[1].values.format_code == "General"
-            @test XLSX.Charts.getChartSeries(c; read_cached_values=false)[1].values.ptCount == 4
-            @test isempty(XLSX.Charts.getChartSeries(c; read_cached_values=false)[1].values.data)
-            @test isempty(XLSX.Charts.getChartSeries(c; read_cached_values=false)[1].categories.data)
+            @test [
+                s.name for s in XLSX.Charts.getChartSeries(c; read_cached_values=false)
+            ] == ["2024", "2025"]   # names come from c:tx regardless
+            @test XLSX.Charts.getChartSeries(c; read_cached_values=false)[1].values.ref ==
+                "Data!\$B\$2:\$B\$5"
+            @test XLSX.Charts.getChartSeries(c; read_cached_values=false)[1].values.format_code ==
+                "General"
+            @test XLSX.Charts.getChartSeries(c; read_cached_values=false)[1].values.ptCount ==
+                4
+            @test isempty(
+                XLSX.Charts.getChartSeries(c; read_cached_values=false)[1].values.data
+            )
+            @test isempty(
+                XLSX.Charts.getChartSeries(c; read_cached_values=false)[1].categories.data
+            )
 
             # Reading options belong to the accessors, not the chart, so the data table
             # is always available.
@@ -148,7 +162,8 @@
             @test length(XLSX.geterror(v)) == length(v.data)
 
             # Categories are complete even where values are not.
-            @test XLSX.Charts.getChartSeries(c)[1].categories.data == ["a", "b", "c", "d", "e"]
+            @test XLSX.Charts.getChartSeries(c)[1].categories.data ==
+                ["a", "b", "c", "d", "e"]
         end
 
         @testset "combo chart" begin  # chart_combo.xlsx
@@ -163,8 +178,16 @@
             # Series are collected across both groups, with `order` continuing rather
             # than restarting per group.
             @test length(XLSX.Charts.getChartSeries(c; read_cached_values=false)) == 2
-            @test sort([s.order for s in XLSX.Charts.getChartSeries(c; read_cached_values=false)]) == [0, 1]
-            @test issetequal([s.charttype for s in XLSX.Charts.getChartSeries(c; read_cached_values=false)], [:barChart, :lineChart])
+            @test sort([
+                s.order for s in XLSX.Charts.getChartSeries(c; read_cached_values=false)
+            ]) == [0, 1]
+            @test issetequal(
+                [
+                    s.charttype for
+                    s in XLSX.Charts.getChartSeries(c; read_cached_values=false)
+                ],
+                [:barChart, :lineChart],
+            )
 
             dt = XLSX.Charts.getChartData(c)
             @test length(dt.column_labels) == 3   # shared categories + two series
@@ -283,7 +306,8 @@
             c = charts[1]
             @test c.sheet == "Data"
             @test XLSX.Charts.getChartTypes(c) == [:barChart]
-            @test XLSX.Charts.getChartSeries(c)[1].categories.data == ["North", "South", "East", "West"]
+            @test XLSX.Charts.getChartSeries(c)[1].categories.data ==
+                ["North", "South", "East", "West"]
             @test XLSX.Charts.getChartSeries(c)[1].values.data == [10.0, 20.0, 15.0, 5.0]
         end
 
@@ -329,7 +353,13 @@
             @test XLSX.Charts.getChartKind(rmc) === nothing     # addChartEx makes no region map
             # survives a round trip
             f = "regionmap_rt.xlsx"
-            XLSX.writexlsx(f, XLSX.openxlsx(joinpath(data_directory, "chartex_regionmap.xlsx"); mode="rw"); overwrite=true)
+            XLSX.writexlsx(
+                f,
+                XLSX.openxlsx(
+                    joinpath(data_directory, "chartex_regionmap.xlsx"); mode="rw"
+                );
+                overwrite=true,
+            )
             SAVE_FILES && save_outfile(f)
             @test only(XLSX.getCharts(XLSX.readxlsx(f))) isa XLSX.Charts.ChartEx
             isfile(f) && rm(f)
@@ -349,11 +379,18 @@
 
             # No c:cat at all - Excel plots against an implicit index and caches
             # nothing for it - and no c:tx, so the series are unnamed.
-            @test all(s -> isnothing(s.categories), XLSX.Charts.getChartSeries(c; read_cached_values=false))
-            @test all(s -> isnothing(s.name), XLSX.Charts.getChartSeries(c; read_cached_values=false))
+            @test all(
+                s -> isnothing(s.categories),
+                XLSX.Charts.getChartSeries(c; read_cached_values=false),
+            )
+            @test all(
+                s -> isnothing(s.name),
+                XLSX.Charts.getChartSeries(c; read_cached_values=false),
+            )
 
             @test XLSX.Charts.getChartSeries(c)[1].values.data == collect(1.0:10.0)
-            @test XLSX.Charts.getChartSeries(c)[2].values.data == [1.0, 10.0, 5.0, 2.0, 3.0, 45.0, 6.0, 8.0, 7.0, 2.0]
+            @test XLSX.Charts.getChartSeries(c)[2].values.data ==
+                [1.0, 10.0, 5.0, 2.0, 3.0, 45.0, 6.0, 8.0, 7.0, 2.0]
 
             # No categories, so no leading column, and positional series labels.
             dt = XLSX.Charts.getChartData(c)
@@ -364,8 +401,10 @@
             # its relationships (regression test for get_external_workbook_path,
             # which previously ignored the externalBook r:id).
             c = XLSX.Charts.getCharts(f)[1]
-            @test XLSX.Charts.getChartSeries(c; get_external_refs=true)[1].values.ref == "[Test2.xlsx]Feuil1!\$A\$1:\$A\$10"
-            @test XLSX.Charts.getChartSeries(c; get_external_refs=true)[1].values.data == XLSX.Charts.getChartSeries(c)[1].values.data   # unchanged by materialising
+            @test XLSX.Charts.getChartSeries(c; get_external_refs=true)[1].values.ref ==
+                "[Test2.xlsx]Feuil1!\$A\$1:\$A\$10"
+            @test XLSX.Charts.getChartSeries(c; get_external_refs=true)[1].values.data ==
+                XLSX.Charts.getChartSeries(c)[1].values.data   # unchanged by materialising
         end
 
         @testset "chart cache agrees with external link cache" begin  # chart_external.xlsx
@@ -382,9 +421,11 @@
                 sheet = XLSX.first_element_with_tag(dataset, "sheetData")
                 out = Float64[]
                 for row in XML.children(sheet)
-                    XML.nodetype(row) == XML.Element && XLSX.localname(row) == "row" || continue
+                    XML.nodetype(row) == XML.Element && XLSX.localname(row) == "row" ||
+                        continue
                     for cell in XML.children(row)
-                        XML.nodetype(cell) == XML.Element && XLSX.localname(cell) == "cell" || continue
+                        XML.nodetype(cell) == XML.Element &&
+                        XLSX.localname(cell) == "cell" || continue
                         startswith(XLSX.get_attr(cell, "r"), col) || continue
                         push!(out, parse(Float64, XLSX.child_text(cell, "v")))
                     end
@@ -431,8 +472,10 @@
             c = XLSX.Charts.getCharts(f)[1]
             @test XLSX.Charts.getChartSchema(c) === :c
             @test XLSX.Charts.sheetname(c) == c.sheet
-            @test XLSX.Charts.getLegendShapeProps(c) isa Union{Nothing,XLSX.Charts.DrawingShapeProps}
-            @test XLSX.Charts.getChartTitleShapeProps(c) isa Union{Nothing,XLSX.Charts.DrawingShapeProps}
+            @test XLSX.Charts.getLegendShapeProps(c) isa
+                Union{Nothing,XLSX.Charts.DrawingShapeProps}
+            @test XLSX.Charts.getChartTitleShapeProps(c) isa
+                Union{Nothing,XLSX.Charts.DrawingShapeProps}
             g = first(XLSX.Charts.getChartGroups(c))
             @test isnothing(XLSX.Charts.getGroupSeriesLines(c, g))   # a bar chart without c:serLines
 
@@ -442,12 +485,17 @@
 
             @test XLSX.Charts._show_color(XLSX.Charts.SchemeColor(:accent1)) == "accent1"
             pfx = Dict(XLSX.Charts.NS_A => "a")
-            @test XLSX.localname(XLSX.Charts._color_node_from(XLSX.Charts.SchemeColor(:accent1), pfx)) == "schemeClr"
+            @test XLSX.localname(
+                XLSX.Charts._color_node_from(XLSX.Charts.SchemeColor(:accent1), pfx)
+            ) == "schemeClr"
             @test XLSX.localname(XLSX.Charts._color_node_from("FF0000", pfx)) == "srgbClr"
             @test XLSX.Charts._check("bar", (:bar, :col), "direction") === :bar
 
             sh = XLSX.newxlsx()[1]
-            @test occursin("\$A\$1:\$A\$2", XLSX.Charts._chart_f(sh, XLSX.NonContiguousRange("Sheet1!A1:A2,Sheet1!C1")))
+            @test occursin(
+                "\$A\$1:\$A\$2",
+                XLSX.Charts._chart_f(sh, XLSX.NonContiguousRange("Sheet1!A1:A2,Sheet1!C1")),
+            )
             @test_throws XLSX.XLSXError XLSX.Charts._chart_f(sh, 42)
 
             xf = XLSX.opentemplate(joinpath(data_directory, "chart_kinds.xlsx"))
@@ -461,7 +509,9 @@
 
     @testset "chart ranges" begin
         @testset "chart_range" begin
-            cr(ref) = XLSX.Charts.chart_range(XLSX.Charts.ChartRef(:num, ref, nothing, 0, Any[], Dict{Int,UInt64}()))
+            cr(ref) = XLSX.Charts.chart_range(
+                XLSX.Charts.ChartRef(:num, ref, nothing, 0, Any[], Dict{Int,UInt64}())
+            )
 
             @test cr(nothing) === nothing
             @test XLSX.Charts.chart_range(nothing) === nothing
@@ -471,8 +521,10 @@
             @test cr("Sheet1!A1:A5") isa XLSX.SheetCellRange
             @test cr("Sheet1!\$A\$1") isa XLSX.SheetCellRef
             @test cr("Sheet1!A:C") isa XLSX.SheetColumnRange
-            @test cr("(Sheet1!\$A\$1:\$A\$3,Sheet1!\$C\$1:\$C\$3)") isa XLSX.NonContiguousRange
-            @test cr("Sheet1!\$A\$1:\$A\$3,Sheet1!\$C\$1:\$C\$3") isa XLSX.NonContiguousRange
+            @test cr("(Sheet1!\$A\$1:\$A\$3,Sheet1!\$C\$1:\$C\$3)") isa
+                XLSX.NonContiguousRange
+            @test cr("Sheet1!\$A\$1:\$A\$3,Sheet1!\$C\$1:\$C\$3") isa
+                XLSX.NonContiguousRange
         end
 
         @testset "row-range source (ChartRange union)" begin
@@ -483,9 +535,17 @@
             @test XLSX.Charts.chart_range(rr("Sheet1!\$A:\$C")) isa XLSX.SheetColumnRange
 
             # the conversion that used to throw
-            s = XLSX.Charts.ChartSeries(0, 0, :barChart, "S", nothing,
-                rr("Sheet1!\$2:\$2"), rr("Sheet1!\$3:\$3"), nothing,
-                XML.Element("c:ser"))
+            s = XLSX.Charts.ChartSeries(
+                0,
+                0,
+                :barChart,
+                "S",
+                nothing,
+                rr("Sheet1!\$2:\$2"),
+                rr("Sheet1!\$3:\$3"),
+                nothing,
+                XML.Element("c:ser"),
+            )
             ranges = XLSX.Charts._chart_ranges([s])
             @test ranges[1].categories isa XLSX.SheetRowRange
             @test ranges[1].values isa XLSX.SheetRowRange
@@ -501,9 +561,15 @@
         end
 
         @testset "literal series" begin
-            lit(tag, pts) = XLSX.XML.parse("""<c:val xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:$tag><c:ptCount val="$(length(pts))"/>""" *
-                join("<c:pt idx=\"$(i-1)\"><c:v>$p</c:v></c:pt>" for (i, p) in enumerate(pts)) *
-                "</c:$tag></c:val>", XLSX.XML.Node)
+            lit(tag, pts) = XLSX.XML.parse(
+                """<c:val xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:$tag><c:ptCount val="$(length(pts))"/>""" *
+                join(
+                    "<c:pt idx=\"$(i-1)\"><c:v>$p</c:v></c:pt>" for
+                    (i, p) in enumerate(pts)
+                ) *
+                "</c:$tag></c:val>",
+                XLSX.XML.Node,
+            )
             root(d) = first(XLSX.XML.eachelement(d))
 
             n = XLSX.Charts.parse_chart_ref(root(lit("numLit", [1, 2.5])))
@@ -516,7 +582,9 @@
             @test s.kind === :strLit
             @test s.data == ["a", "b"]
 
-            m = XLSX.Charts.parse_chart_ref(root(lit("numLit", [1, 2])); read_cached_values=false)
+            m = XLSX.Charts.parse_chart_ref(
+                root(lit("numLit", [1, 2])); read_cached_values=false
+            )
             @test isempty(m.data)
             @test m.ptCount == 2
         end
@@ -545,7 +613,9 @@
 
             # identify the two charts by type rather than by part name
             charts = XLSX.Charts.getCharts(f)
-            bub = charts[findfirst(c -> :bubbleChart in XLSX.Charts.getChartTypes(c), charts)]
+            bub = charts[findfirst(
+                c -> :bubbleChart in XLSX.Charts.getChartTypes(c), charts
+            )]
             pie = charts[findfirst(c -> :pieChart in XLSX.Charts.getChartTypes(c), charts)]
 
             # --- (x, name) form -----------------------------------------------------
@@ -586,7 +656,6 @@
             i = findfirst(x -> x.chart == bub.name, all_f)
             @test !isnothing(i)
             @test all_f[i].ranges == rb
-
         end
 
         @testset "mixed c: and cx: on one sheet" begin
@@ -635,40 +704,87 @@
             # chart_templates_new.xlsx has the later kinds on one sheet, in this order.
             fx = joinpath(data_directory, "chart_kinds.xlsx")
             nx = joinpath(data_directory, "chart_templates_new.xlsx")
-            later = (:percentstacked, :percentstackedbar, :stackedline, :percentstackedline,
-                     :stackedlinemarkers, :percentstackedlinemarkers, :stackedarea,
-                     :percentstackedarea, :filledradar, :combo)
-            raw  = XLSX.ZipArchives.ZipReader(read(fx))
+            later = (
+                :percentstacked,
+                :percentstackedbar,
+                :stackedline,
+                :percentstackedline,
+                :stackedlinemarkers,
+                :percentstackedlinemarkers,
+                :stackedarea,
+                :percentstackedarea,
+                :filledradar,
+                :combo,
+            )
+            raw = XLSX.ZipArchives.ZipReader(read(fx))
             rawn = XLSX.ZipArchives.ZipReader(read(nx))
             bysheet = Dict(c.sheet => c for c in XLSX.Charts.getCharts(XLSX.readxlsx(fx)))
             for (kind, t) in pairs(XLSX.Charts.C_KINDS)
-                excel = t.template in later ?
-                    XLSX.ZipArchives.zip_readentry(rawn, "xl/charts/chart$(findfirst(==(t.template), later)).xml", String) :
-                    XLSX.ZipArchives.zip_readentry(raw, bysheet[String(t.template)].path, String)
+                excel = if t.template in later
+                    XLSX.ZipArchives.zip_readentry(
+                        rawn,
+                        "xl/charts/chart$(findfirst(==(t.template), later)).xml",
+                        String,
+                    )
+                else
+                    XLSX.ZipArchives.zip_readentry(
+                        raw, bysheet[String(t.template)].path, String
+                    )
+                end
                 @test excel == XLSX.Charts.CHART_KIND_TEMPLATES[t.template]
                 @test haskey(XLSX.Charts.CHART_STYLE_TEMPLATES, t.style)
             end
 
             # Excel's own style part for each later kind is the one bundled for its id.
             for (i, tmpl) in enumerate(later)
-                kind = only(k for (k, t) in pairs(XLSX.Charts.C_KINDS) if t.template === tmpl)
-                rels = XLSX.ZipArchives.zip_readentry(rawn, "xl/charts/_rels/chart$i.xml.rels", String)
+                kind = only(
+                    k for (k, t) in pairs(XLSX.Charts.C_KINDS) if t.template === tmpl
+                )
+                rels = XLSX.ZipArchives.zip_readentry(
+                    rawn, "xl/charts/_rels/chart$i.xml.rels", String
+                )
                 style = match(r"style\d+\.xml", rels).match
                 @test XLSX.ZipArchives.zip_readentry(rawn, "xl/charts/$style", String) ==
-                      XLSX.Charts.CHART_STYLE_TEMPLATES[XLSX.Charts.C_KINDS[kind].style]
+                    XLSX.Charts.CHART_STYLE_TEMPLATES[XLSX.Charts.C_KINDS[kind].style]
             end
         end
 
         @testset "a chart's kind is read from its plot group" begin
             for (fx, expected) in (
-                    ("chart_kinds.xlsx", Dict("radar" => :radar, "bubble" => :bubble, "scatter" => :scatter,
-                        "doughnut" => :doughnut, "pie" => :pie, "area" => :area, "linemarkers" => :lineMarkers,
-                        "line" => :line, "stacked" => :stackedColumn, "bar" => :bar, "column" => :column,
-                        "stackedbar" => :stackedBar)),                  # a stacked bar once read as :bar
-                    ("chart_templates_new.xlsx", Dict("chart$i.xml" => k for (i, k) in enumerate((
-                        :percentStackedColumn, :percentStackedBar, :stackedLine, :percentStackedLine,
-                        :stackedLineMarkers, :percentStackedLineMarkers, :stackedArea, :percentStackedArea,
-                        :filledRadar)))))
+                (
+                    "chart_kinds.xlsx",
+                    Dict(
+                        "radar" => :radar,
+                        "bubble" => :bubble,
+                        "scatter" => :scatter,
+                        "doughnut" => :doughnut,
+                        "pie" => :pie,
+                        "area" => :area,
+                        "linemarkers" => :lineMarkers,
+                        "line" => :line,
+                        "stacked" => :stackedColumn,
+                        "bar" => :bar,
+                        "column" => :column,
+                        "stackedbar" => :stackedBar,
+                    ),
+                ),                  # a stacked bar once read as :bar
+                (
+                    "chart_templates_new.xlsx",
+                    Dict(
+                        "chart$i.xml" => k for (i, k) in enumerate((
+                            :percentStackedColumn,
+                            :percentStackedBar,
+                            :stackedLine,
+                            :percentStackedLine,
+                            :stackedLineMarkers,
+                            :percentStackedLineMarkers,
+                            :stackedArea,
+                            :percentStackedArea,
+                            :filledRadar,
+                        ))
+                    ),
+                ),
+            )
                 for c in XLSX.Charts.getCharts(XLSX.readxlsx(joinpath(data_directory, fx)))
                     key = fx == "chart_kinds.xlsx" ? c.sheet : basename(c.path)
                     haskey(expected, key) || continue
@@ -679,7 +795,7 @@
         end
 
         @testset "getChartKind" begin
-            C  = XLSX.Charts
+            C = XLSX.Charts
             xf = XLSX.newxlsx()
             ws = xf[1]
             ws["A1"] = ["" "North" "South"; "Q1" 1 2; "Q2" 3 4; "Q3" 5 6; "Q4" 7 8]
@@ -687,36 +803,47 @@
             # and a chart made from what it reads is of the same kind.
             kinds = collect(keys(C.C_KINDS))
             for (i, kind) in enumerate(kinds)
-                c = C.addChart(ws, kind; anchor = "H$(20i):O$(20i + 15)")
+                c = C.addChart(ws, kind; anchor="H$(20i):O$(20i + 15)")
                 @test C.getChartKind(c) === kind
             end
             f = "getchartkind_rt.xlsx"
-            XLSX.writexlsx(f, xf; overwrite = true)
-            xf2 = XLSX.openxlsx(f; mode = "rw")
+            XLSX.writexlsx(f, xf; overwrite=true)
+            xf2 = XLSX.openxlsx(f; mode="rw")
             ws2 = xf2[1]
             back = C.getCharts(ws2)
             @test issetequal(C.getChartKind.(back), kinds)
             for (i, c) in enumerate(back)
                 k = C.getChartKind(c)
-                @test C.getChartKind(C.addChart(ws2, k; anchor = "Z$(20i):AF$(20i + 15)")) === k
+                @test C.getChartKind(C.addChart(ws2, k; anchor="Z$(20i):AF$(20i + 15)")) ===
+                    k
             end
             isfile(f) && rm(f)
 
             # Several groups are :combo, whatever they are; no group, or a group no
             # kind has, is nothing.
-            mc = C.addChart(ws2, :column; anchor = "AH1:AO15")
-            C.addSeries(mc, "B2:B5"; categories = "A2:A5")
-            C.addSeries(mc, "C2:C5"; categories = "A2:A5")
+            mc = C.addChart(ws2, :column; anchor="AH1:AO15")
+            C.addSeries(mc, "B2:B5"; categories="A2:A5")
+            C.addSeries(mc, "C2:C5"; categories="A2:A5")
             @test C.getChartKind(C.makeCombo(mc)) === :combo
-            empty = C.addChart(ws2, :column; anchor = "AH20:AO35")
-            C.set_chart_root!(empty, C.rebuild_path(C.chart_root(empty),
-                [(C.NS_C, "chart") => "chart", (C.NS_C, "plotArea") => "plotArea"],
-                pa -> C._with_children(pa, XLSX.XML.Node[k for k in XLSX.XML.children(pa)
-                                                         if XLSX.localname(k) != "barChart"]);
-                prefixes = XLSX.ns_prefixes(C.chart_root(empty))))
+            empty = C.addChart(ws2, :column; anchor="AH20:AO35")
+            C.set_chart_root!(
+                empty,
+                C.rebuild_path(
+                    C.chart_root(empty),
+                    [(C.NS_C, "chart") => "chart", (C.NS_C, "plotArea") => "plotArea"],
+                    pa -> C._with_children(
+                        pa,
+                        XLSX.XML.Node[
+                            k for k in XLSX.XML.children(pa) if
+                            XLSX.localname(k) != "barChart"
+                        ],
+                    );
+                    prefixes=XLSX.ns_prefixes(C.chart_root(empty)),
+                ),
+            )
             @test isempty(C.getChartTypes(empty))
             @test C.getChartKind(empty) === nothing
-            g3d = XLSX.XML.Element("c:bar3DChart", XLSX.XML.Element("c:barDir"; val = "col"))
+            g3d = XLSX.XML.Element("c:bar3DChart", XLSX.XML.Element("c:barDir"; val="col"))
             @test C._group_kind(g3d) === nothing
         end
 
@@ -724,42 +851,60 @@
             # Excel's charts for the later kinds have two series, so the second
             # series' accent2 colouring is checked too.
             fixture = XLSX.readxlsx(joinpath(data_directory, "chart_templates_new.xlsx"))
-            excel   = Dict(basename(c.path) => c for c in XLSX.Charts.getCharts(fixture))
-            fmt(ser) = [XLSX.XML.write(k) for k in XLSX.XML.eachelement(ser)
-                        if !(XLSX.localname(k) in XLSX.Charts._SER_DATA_TAGS)]
-            sers(c)  = collect(XLSX.elements_with_tag(only(XLSX.Charts._group_nodes(XLSX.Charts.chart_root(c))), "ser"))
+            excel = Dict(basename(c.path) => c for c in XLSX.Charts.getCharts(fixture))
+            fmt(ser) = [
+                XLSX.XML.write(k) for k in XLSX.XML.eachelement(ser) if
+                !(XLSX.localname(k) in XLSX.Charts._SER_DATA_TAGS)
+            ]
+            sers(c) = collect(
+                XLSX.elements_with_tag(
+                    only(XLSX.Charts._group_nodes(XLSX.Charts.chart_root(c))), "ser"
+                ),
+            )
             xf = XLSX.newxlsx()
             ws = xf[1]
             ws["A1"] = ["" "North" "South"; "Q1" 1 2; "Q2" 3 4; "Q3" 5 6; "Q4" 7 8]
-            for (i, kind) in enumerate((:percentStackedColumn, :percentStackedBar, :stackedLine,
-                                        :percentStackedLine, :stackedLineMarkers, :percentStackedLineMarkers,
-                                        :stackedArea, :percentStackedArea, :filledRadar))
-                c = XLSX.Charts.addChart(ws, kind; anchor = "H$(20i):O$(20i + 15)")
-                XLSX.Charts.addSeries(c, "B2:B5"; categories = "A2:A5", name_ref = "B1")
-                XLSX.Charts.addSeries(c, "C2:C5"; categories = "A2:A5", name_ref = "C1")
+            for (i, kind) in enumerate((
+                :percentStackedColumn,
+                :percentStackedBar,
+                :stackedLine,
+                :percentStackedLine,
+                :stackedLineMarkers,
+                :percentStackedLineMarkers,
+                :stackedArea,
+                :percentStackedArea,
+                :filledRadar,
+            ))
+                c = XLSX.Charts.addChart(ws, kind; anchor="H$(20i):O$(20i + 15)")
+                XLSX.Charts.addSeries(c, "B2:B5"; categories="A2:A5", name_ref="B1")
+                XLSX.Charts.addSeries(c, "C2:C5"; categories="A2:A5", name_ref="C1")
                 @test XLSX.Charts._chart_kind(c) === kind
                 @test fmt.(sers(c)) == fmt.(sers(excel["chart$i.xml"]))
             end
 
             # Markers give a stacked line the formatting of the kind with markers.
-            sl = XLSX.Charts.addChart(ws, :stackedLine; anchor = "Q2:X16")
-            XLSX.Charts.addSeries(sl, "B2:B5"; markers = true)
+            sl = XLSX.Charts.addChart(ws, :stackedLine; anchor="Q2:X16")
+            XLSX.Charts.addSeries(sl, "B2:B5"; markers=true)
             @test fmt(only(sers(sl))) == fmt(first(sers(excel["chart5.xml"])))   # Stacked Line with Markers
             # Filled radar and stacked area series have no markers or smoothing.
-            fr = XLSX.Charts.addChart(ws, :filledRadar; anchor = "Q20:X34")
-            @test_throws XLSX.XLSXError XLSX.Charts.addSeries(fr, "B2:B5"; markers = true)
-            sa = XLSX.Charts.addChart(ws, :stackedArea; anchor = "Q40:X54")
-            @test_throws XLSX.XLSXError XLSX.Charts.addSeries(sa, "B2:B5"; smooth = true)
+            fr = XLSX.Charts.addChart(ws, :filledRadar; anchor="Q20:X34")
+            @test_throws XLSX.XLSXError XLSX.Charts.addSeries(fr, "B2:B5"; markers=true)
+            sa = XLSX.Charts.addChart(ws, :stackedArea; anchor="Q40:X54")
+            @test_throws XLSX.XLSXError XLSX.Charts.addSeries(sa, "B2:B5"; smooth=true)
             SAVE_FILES && save_outfile(xf)
         end
 
         @testset "combo charts" begin
             C = XLSX.Charts
-            fmt(ser)   = [XLSX.XML.write(k) for k in XLSX.XML.eachelement(ser)
-                          if !(XLSX.localname(k) in C._SER_DATA_TAGS)]
+            fmt(ser) = [
+                XLSX.XML.write(k) for k in XLSX.XML.eachelement(ser) if
+                !(XLSX.localname(k) in C._SER_DATA_TAGS)
+            ]
             allsers(c) = [s for (_, s) in C._series_nodes(C.chart_root(c))]
-            excel(file, part) = only(c for c in C.getCharts(XLSX.readxlsx(joinpath(data_directory, file)))
-                                     if basename(c.path) == part)
+            excel(file, part) = only(
+                c for c in C.getCharts(XLSX.readxlsx(joinpath(data_directory, file))) if
+                basename(c.path) == part
+            )
             inserted = excel("chart_templates_new.xlsx", "chart10.xml")  # Insert → Combo, two series
             markered = excel("chart_combo_changes.xlsx", "chart4.xml")   # its line made Line with Markers
 
@@ -767,52 +912,61 @@
             strs(p) = XLSX.XML.write.(first(p))
             @test strs(C._series_pattern(:combo, 1)) == strs(C._series_pattern(:column))
             @test strs(C._series_pattern(:combo, 2)) ==
-                  replace.(strs(C._series_pattern(:line)), "accent1" => "accent2")
+                replace.(strs(C._series_pattern(:line)), "accent1" => "accent2")
             @test last(C._series_pattern(:combo, 2)) == "accent2"
 
             xf = XLSX.newxlsx()
             ws = xf[1]
-            ws["A1"] = ["" "North" "South" "East"; "Q1" 4 7 20; "Q2" 5 8 30; "Q3" 6 9 25; "Q4" 7 10 35]
-            c = C.addChart(ws, :combo; anchor = "H2:O16")
+            ws["A1"] = [
+                "" "North" "South" "East";
+                "Q1" 4 7 20;
+                "Q2" 5 8 30;
+                "Q3" 6 9 25;
+                "Q4" 7 10 35
+            ]
+            c = C.addChart(ws, :combo; anchor="H2:O16")
             @test C.getChartType(c) === :combo
             @test C.getChartKind(c) === :combo
             @test isempty(C.getChartSeries(c))
-            C.addSeries(c, "B2:B5"; categories = "A2:A5", name_ref = "B1", group = :column)
-            C.addSeries(c, "C2:C5"; categories = "A2:A5", name_ref = "C1", group = :line)
+            C.addSeries(c, "B2:B5"; categories="A2:A5", name_ref="B1", group=:column)
+            C.addSeries(c, "C2:C5"; categories="A2:A5", name_ref="C1", group=:line)
             @test fmt.(allsers(c)) == fmt.(allsers(inserted))
             @test [s.charttype for s in C.getChartSeries(c)] == [:barChart, :lineChart]
 
             # The line is on the secondary axes; idx, order and colour count the whole chart.
             groups = C.getChartGroups(c)
-            @test [a.axid for a in C.getSeriesAxes(c, 2)] == groups[2].axids != groups[1].axids
+            @test [a.axid for a in C.getSeriesAxes(c, 2)] ==
+                groups[2].axids !=
+                groups[1].axids
             @test any(a -> a.kind === :valAx && a.pos === :r, C.getSeriesAxes(c, 2))
-            C.addSeries(c, "D2:D5"; categories = "A2:A5", group = :line)
-            @test [(s.idx, s.order, s.charttype) for s in C.getChartSeries(c)] ==
-                  [(0, 0, :barChart), (1, 1, :lineChart), (2, 2, :lineChart)]
+            C.addSeries(c, "D2:D5"; categories="A2:A5", group=:line)
+            @test [(s.idx, s.order, s.charttype) for s in C.getChartSeries(c)] == [(0, 0, :barChart), (1, 1, :lineChart), (2, 2, :lineChart)]
             @test occursin("\"accent3\"", XLSX.XML.write(allsers(c)[3]))
 
             # Markers give the line Excel's Line with Markers formatting in a combo.
-            m = C.addChart(ws, :combo; anchor = "H20:O34")
-            C.addSeries(m, "B2:B5"; categories = "A2:A5", name_ref = "B1", group = :column)
-            C.addSeries(m, "C2:C5"; categories = "A2:A5", name_ref = "C1", group = :line, markers = true)
+            m = C.addChart(ws, :combo; anchor="H20:O34")
+            C.addSeries(m, "B2:B5"; categories="A2:A5", name_ref="B1", group=:column)
+            C.addSeries(
+                m, "C2:C5"; categories="A2:A5", name_ref="C1", group=:line, markers=true
+            )
             @test fmt.(allsers(m)) == fmt.(allsers(markered))
 
             # `group` is required on a combo, refused elsewhere, and must name one group.
-            col = C.addChart(ws, :column; anchor = "Q2:X16")
+            col = C.addChart(ws, :column; anchor="Q2:X16")
             @test_throws XLSX.XLSXError C.addSeries(c, "B2:B5")
-            @test_throws XLSX.XLSXError C.addSeries(c, "B2:B5"; group = :bar)
-            @test_throws XLSX.XLSXError C.addSeries(col, "B2:B5"; group = :column)
+            @test_throws XLSX.XLSXError C.addSeries(c, "B2:B5"; group=:bar)
+            @test_throws XLSX.XLSXError C.addSeries(col, "B2:B5"; group=:column)
             # The column group takes the options of a :column chart.
-            @test_throws XLSX.XLSXError C.addSeries(c, "B2:B5"; group = :column, markers = true)
-            @test_throws XLSX.XLSXError C.addSeries(c, "B2:B5"; group = :column, smooth = true)
+            @test_throws XLSX.XLSXError C.addSeries(c, "B2:B5"; group=:column, markers=true)
+            @test_throws XLSX.XLSXError C.addSeries(c, "B2:B5"; group=:column, smooth=true)
             @test length(C.getChartSeries(c)) == 3
 
             # A combo chart Excel made takes a series in either group.
-            g  = XLSX.opentemplate(joinpath(data_directory, "chart_combo.xlsx"))
+            g = XLSX.opentemplate(joinpath(data_directory, "chart_combo.xlsx"))
             ec = C.getCharts(g)[1]
-            ref = C.getChartSeries(ec; read_cached_values = false)[1].values.ref   # absolute, as read
-            C.addSeries(ec, ref; group = :line, name = "Extra")
-            s = C.getChartSeries(ec; read_cached_values = false)
+            ref = C.getChartSeries(ec; read_cached_values=false)[1].values.ref   # absolute, as read
+            C.addSeries(ec, ref; group=:line, name="Extra")
+            s = C.getChartSeries(ec; read_cached_values=false)
             @test length(s) == 3
             @test allunique(x.idx for x in s) && allunique(x.order for x in s)
             @test count(x -> x.charttype === :lineChart, s) == 2
@@ -824,24 +978,40 @@
             # A plot area with its data, series identities and axis ids left out:
             # what Excel's Change Chart Type decides.
             function plot(c)
-                pa = XLSX.first_element_with_tag(XLSX.first_element_with_tag(C.chart_root(c), "chart"), "plotArea")
-                s  = XLSX.XML.write(pa)
-                s  = replace(s, r"<c:(tx|cat|val)>.*?</c:\1>"s => "")
-                s  = replace(s, r"<c:extLst>\s*<c:ext uri=\"\{C3380CC4[^\"]*\"[^>]*>\s*<c16:uniqueId[^>]*/>\s*</c:ext>\s*</c:extLst>"s => "")
-                s  = replace(s, r"(axId|crossAx) val=\"\d+\"" => s"\1 val=\"N\"")
+                pa = XLSX.first_element_with_tag(
+                    XLSX.first_element_with_tag(C.chart_root(c), "chart"), "plotArea"
+                )
+                s = XLSX.XML.write(pa)
+                s = replace(s, r"<c:(tx|cat|val)>.*?</c:\1>"s => "")
+                s = replace(
+                    s,
+                    r"<c:extLst>\s*<c:ext uri=\"\{C3380CC4[^\"]*\"[^>]*>\s*<c16:uniqueId[^>]*/>\s*</c:ext>\s*</c:extLst>"s => "",
+                )
+                s = replace(s, r"(axId|crossAx) val=\"\d+\"" => s"\1 val=\"N\"")
                 return replace(s, r"\n(\s*\n)+" => "\n")          # the lines the above emptied
             end
-            excel(file) = Dict(basename(c.path) => c for c in C.getCharts(XLSX.readxlsx(joinpath(data_directory, file))))
+            excel(file) = Dict(
+                basename(c.path) => c for
+                c in C.getCharts(XLSX.readxlsx(joinpath(data_directory, file)))
+            )
             changed = excel("chart_combo_changes.xlsx")
-            custom  = excel("chart_combo_custom.xlsx")
+            custom = excel("chart_combo_custom.xlsx")
 
             xf = XLSX.newxlsx()
             ws = xf[1]
-            ws["A1"] = ["" "North" "South" "East"; "Q1" 4 7 20; "Q2" 5 8 30; "Q3" 6 9 25; "Q4" 7 10 35]
-            function chart(kind, row; cols = "BCD")
-                c = C.addChart(ws, kind; anchor = "H$row:O$(row + 14)")
+            ws["A1"] = [
+                "" "North" "South" "East";
+                "Q1" 4 7 20;
+                "Q2" 5 8 30;
+                "Q3" 6 9 25;
+                "Q4" 7 10 35
+            ]
+            function chart(kind, row; cols="BCD")
+                c = C.addChart(ws, kind; anchor="H$row:O$(row + 14)")
                 for col in cols
-                    C.addSeries(c, "$(col)2:$(col)5"; categories = "A2:A5", name_ref = "$(col)1")
+                    C.addSeries(
+                        c, "$(col)2:$(col)5"; categories="A2:A5", name_ref="$(col)1"
+                    )
                 end
                 return c
             end
@@ -859,11 +1029,11 @@
                 @test length(unique(a.axid for a in C.getChartAxes(c))) == 4
             end
             # With two series, the second is the line.
-            two = chart(:column, 100; cols = "BC")
+            two = chart(:column, 100; cols="BC")
             C.makeCombo(two)
             @test plot(two) == plot(custom["chart2.xml"])
             # Afterwards it takes series in either group.
-            C.addSeries(two, "D2:D5"; categories = "A2:A5", group = :line)
+            C.addSeries(two, "D2:D5"; categories="A2:A5", group=:line)
             @test [s.idx for s in C.getChartSeries(two)] == [0, 1, 2]
 
             # A customised chart keeps its title, axis title and series formatting;
@@ -882,14 +1052,17 @@
             @test C.getLabelFlag(cc, 3, :value) === true
             vals = C.getChartAxes(cc, :value)
             @test length(vals) == 2 && occursin(">Units<", XLSX.XML.write(vals[1].raw))
-            fmt(ser) = [XLSX.XML.write(k) for k in XLSX.XML.eachelement(ser)
-                        if !(XLSX.localname(k) in (C._SER_DATA_TAGS..., "dLbls"))]
-            lser(c) = only(XLSX.elements_with_tag(C._group_nodes(C.chart_root(c))[2], "ser"))
+            fmt(ser) = [
+                XLSX.XML.write(k) for k in XLSX.XML.eachelement(ser) if
+                !(XLSX.localname(k) in (C._SER_DATA_TAGS..., "dLbls"))
+            ]
+            lser(c) =
+                only(XLSX.elements_with_tag(C._group_nodes(C.chart_root(c))[2], "ser"))
             @test fmt(lser(cc)) == fmt(lser(custom["chart1.xml"]))
 
             # What it refuses.
             @test_throws XLSX.XLSXError C.makeCombo(two)                 # already a combo
-            @test_throws XLSX.XLSXError C.makeCombo(chart(:column, 140; cols = "B"))
+            @test_throws XLSX.XLSXError C.makeCombo(chart(:column, 140; cols="B"))
             @test_throws XLSX.XLSXError C.makeCombo(chart(:area, 160))
             SAVE_FILES && save_outfile(xf)
         end
@@ -900,19 +1073,33 @@
             ws = xf[1]
             XLSX.renamesheet!(ws, "My Data")
             ws["A1"] = ["" "North"; "Q1" 4; "Q2" 5]
-            c = C.addChart(ws, :column; anchor = "H2:O16")
-            C.addSeries(c, "'My Data'!\$B\$2:\$B\$3"; categories = "\$A\$2:\$A\$3", name_ref = "'My Data'!\$B\$1")
+            c = C.addChart(ws, :column; anchor="H2:O16")
+            C.addSeries(
+                c,
+                "'My Data'!\$B\$2:\$B\$3";
+                categories="\$A\$2:\$A\$3",
+                name_ref="'My Data'!\$B\$1",
+            )
             s = only(C.getChartSeries(c))
             @test s.values.ref == "'My Data'!\$B\$2:\$B\$3"
-            @test s.values.data == [4, 5] && s.categories.data == ["Q1", "Q2"] && s.name == "North"
+            @test s.values.data == [4, 5] &&
+                s.categories.data == ["Q1", "Q2"] &&
+                s.name == "North"
             # A series' reference passes straight back.
-            C.addSeries(c, s.values.ref; categories = s.categories.ref)
+            C.addSeries(c, s.values.ref; categories=s.categories.ref)
             @test C.getChartSeries(c)[2].values.data == [4, 5]
             # And chartEx charts, through the same resolver.
-            x = C.addChartEx(ws, :funnel, "\$B\$2:\$B\$3"; anchor = "Q2:X16",
-                             categories = "'My Data'!\$A\$2:\$A\$3", name_ref = "\$B\$1")
+            x = C.addChartEx(
+                ws,
+                :funnel,
+                "\$B\$2:\$B\$3";
+                anchor="Q2:X16",
+                categories="'My Data'!\$A\$2:\$A\$3",
+                name_ref="\$B\$1",
+            )
             xml = XLSX.XML.write(C.chart_root(x))
-            @test occursin("!\$B\$2:\$B\$3</cx:f>", xml) && occursin("!\$A\$2:\$A\$3</cx:f>", xml)
+            @test occursin("!\$B\$2:\$B\$3</cx:f>", xml) &&
+                occursin("!\$A\$2:\$A\$3</cx:f>", xml)
             @test occursin("<cx:v>North</cx:v>", xml)
             SAVE_FILES && save_outfile(xf)
         end
@@ -924,7 +1111,8 @@
                 c isa XLSX.Charts.ChartEx || continue
                 k = XLSX.Charts.getChartType(c)
                 @test haskey(XLSX.Charts.CX_KINDS, k)
-                @test XLSX.ZipArchives.zip_readentry(raw, c.path, String) == XLSX.Charts.CHARTEX_KIND_TEMPLATES[k]
+                @test XLSX.ZipArchives.zip_readentry(raw, c.path, String) ==
+                    XLSX.Charts.CHARTEX_KIND_TEMPLATES[k]
             end
         end
     end
@@ -934,16 +1122,24 @@
             path = "chart_plumbing.xlsx"
             xf = XLSX.newxlsx("column")
             ws = xf["column"]
-            for (r, row) in enumerate((("Region", "Alpha", "Beta", "Gamma"),
-                ("North", 10, 12, 14), ("South", 20, 18, 22),
-                ("East", 15, 25, 19), ("West", 5, 9, 11)))
+            for (r, row) in enumerate((
+                ("Region", "Alpha", "Beta", "Gamma"),
+                ("North", 10, 12, 14),
+                ("South", 20, 18, 22),
+                ("East", 15, 25, 19),
+                ("West", 5, 9, 11),
+            ))
                 for (col, v) in enumerate(row)
                     ws[r, col] = v
                 end
             end
 
-            p = XLSX.Charts._add_chart_part!(ws, XLSX.Charts.CHART_KIND_TEMPLATES[:column], 201;
-                anchor=XLSX.CellRange("F2:M18"))
+            p = XLSX.Charts._add_chart_part!(
+                ws,
+                XLSX.Charts.CHART_KIND_TEMPLATES[:column],
+                201;
+                anchor=XLSX.CellRange("F2:M18"),
+            )
             @test p == "xl/charts/chart1.xml"
 
             c = only(XLSX.Charts.getCharts(xf))
@@ -981,13 +1177,16 @@
 
             # Every kind builds, and the title options work.
             for (i, kind) in enumerate(keys(XLSX.Charts.C_KINDS))
-                k = XLSX.Charts.addChart(ws, kind; anchor="O$(20i):V$(20i + 15)", title=i == 1 ? false : nothing)
+                k = XLSX.Charts.addChart(
+                    ws, kind; anchor="O$(20i):V$(20i + 15)", title=i == 1 ? false : nothing
+                )
                 @test isempty(XLSX.Charts.getChartSeries(k))
             end
             @test length(XLSX.Charts.getCharts(ws)) == 1 + length(XLSX.Charts.C_KINDS)
 
             XLSX.writexlsx(path, xf, overwrite=true)
-            @test length(XLSX.Charts.getCharts(XLSX.readxlsx(path))) == 1 + length(XLSX.Charts.C_KINDS)
+            @test length(XLSX.Charts.getCharts(XLSX.readxlsx(path))) ==
+                1 + length(XLSX.Charts.C_KINDS)
 
             SAVE_FILES && save_outfile(xf)
             isfile(path) && rm(path)
@@ -1025,7 +1224,9 @@
 
             # chartEx on a chartsheet: qualified references resolve through the workbook,
             # unqualified ones are refused before anything is written.
-            @test_throws XLSX.XLSXError XLSX.Charts.addChartEx(xf, :boxWhisker, "B2:B5"; sheetname="Bad")
+            @test_throws XLSX.XLSXError XLSX.Charts.addChartEx(
+                xf, :boxWhisker, "B2:B5"; sheetname="Bad"
+            )
             @test !("Bad" in XLSX.sheetnames(xf))
             xf["data"]["C2:C5"] = [5, 6, 2, 4]
             bw = XLSX.Charts.addChartEx(xf, :boxWhisker, "data!B2:B5"; sheetname="Box")
@@ -1065,9 +1266,9 @@
             ws["B1"] = "Alpha"
             ws["C1"] = "Beta"
             for (i, r) in enumerate(("North", "South", "East", "West"))
-                ws[i+1, 1] = r
-                ws[i+1, 2] = 10i
-                ws[i+1, 3] = 5i
+                ws[i + 1, 1] = r
+                ws[i + 1, 2] = 10i
+                ws[i + 1, 3] = 5i
             end
 
             c = XLSX.Charts.addChart(ws, :column; anchor="F2:M18")
@@ -1084,7 +1285,9 @@
             @test XLSX.Charts.getChartData(c).data[2] == [10, 20, 30, 40]
 
             XLSX.writexlsx(path, xf, overwrite=true)
-            @test length(XLSX.Charts.getChartSeries(only(XLSX.Charts.getCharts(XLSX.readxlsx(path))))) == 2
+            @test length(
+                XLSX.Charts.getChartSeries(only(XLSX.Charts.getCharts(XLSX.readxlsx(path))))
+            ) == 2
 
             SAVE_FILES && save_outfile(xf)
             isfile(path) && rm(path)
@@ -1099,8 +1302,12 @@
             ws["A3"] = 20
             c = XLSX.Charts.addChart(ws, :column; anchor="D2:K16")
             XLSX.Charts.addSeries(c, "A2:A3"; name_ref="A1")
-            plot = XLSX.first_element_with_tag(XLSX.first_element_with_tag(XLSX.Charts.chart_root(c), "chart"), "plotArea")
-            ser = only(XLSX.elements_with_tag(XLSX.first_element_with_tag(plot, "barChart"), "ser"))
+            plot = XLSX.first_element_with_tag(
+                XLSX.first_element_with_tag(XLSX.Charts.chart_root(c), "chart"), "plotArea"
+            )
+            ser = only(
+                XLSX.elements_with_tag(XLSX.first_element_with_tag(plot, "barChart"), "ser")
+            )
             tx = XLSX.first_element_with_tag(ser, "tx")
             @test [XLSX.localname(n) for n in XML.eachelement(tx)] == ["strRef"]
             @test only(XLSX.Charts.getChartSeries(c)).name == "2026"
@@ -1116,25 +1323,38 @@
             ws["C1"] = "Beta"
             ws["D1"] = "Size"
             for (i, r) in enumerate(("North", "South", "East", "West"))
-                ws[i+1, 1] = r
-                ws[i+1, 2] = 10i
-                ws[i+1, 3] = 5i
-                ws[i+1, 4] = i
+                ws[i + 1, 1] = r
+                ws[i + 1, 2] = 10i
+                ws[i + 1, 3] = 5i
+                ws[i + 1, 4] = i
             end
 
             row = 1
             for kind in keys(XLSX.Charts.C_KINDS)
-                c = XLSX.Charts.addChart(ws, kind; anchor="F$row:M$(row + 15)", title=string(kind))
+                c = XLSX.Charts.addChart(
+                    ws, kind; anchor="F$row:M$(row + 15)", title=string(kind)
+                )
                 row += 16
                 if kind === :bubble
-                    XLSX.Charts.addSeries(c, "C2:C5"; categories="B2:B5", bubble_sizes="D2:D5", name="Bubbles")
+                    XLSX.Charts.addSeries(
+                        c, "C2:C5"; categories="B2:B5", bubble_sizes="D2:D5", name="Bubbles"
+                    )
                 else
                     combo = kind === :combo
-                    XLSX.Charts.addSeries(c, "B2:B5"; categories="A2:A5", name_ref="B1",
-                                          group = combo ? :column : nothing)
-                    kind in (:pie, :doughnut) ||
-                        XLSX.Charts.addSeries(c, "C2:C5"; categories="A2:A5", name_ref="C1",
-                                              group = combo ? :line : nothing)
+                    XLSX.Charts.addSeries(
+                        c,
+                        "B2:B5";
+                        categories="A2:A5",
+                        name_ref="B1",
+                        group=combo ? :column : nothing,
+                    )
+                    kind in (:pie, :doughnut) || XLSX.Charts.addSeries(
+                        c,
+                        "C2:C5";
+                        categories="A2:A5",
+                        name_ref="C1",
+                        group=combo ? :line : nothing,
+                    )
                 end
                 s = XLSX.Charts.getChartSeries(c)
                 @test s[1].values.data == [10, 20, 30, 40] || kind === :bubble
@@ -1142,24 +1362,36 @@
                 @test length(s) == (kind in (:pie, :doughnut, :bubble) ? 1 : 2)
                 # Each series' children in schema order, smooth and the like after the data.
                 for (g, ser) in XLSX.Charts._series_nodes(XLSX.Charts.chart_root(c))
-                    order = XLSX.Charts.CHILD_ORDER[(XLSX.Charts.NS_C, XLSX.Charts.SER_TYPE[String(XLSX.localname(g))])]
-                    pos   = [findfirst(==(XLSX.localname(k)), order) for k in XLSX.XML.eachelement(ser)]
+                    order = XLSX.Charts.CHILD_ORDER[(
+                        XLSX.Charts.NS_C, XLSX.Charts.SER_TYPE[String(XLSX.localname(g))]
+                    )]
+                    pos = [
+                        findfirst(==(XLSX.localname(k)), order) for
+                        k in XLSX.XML.eachelement(ser)
+                    ]
                     @test issorted(pos)
                 end
             end
 
             # Per-point colours on a pie, one per category.
-            pie = XLSX.Charts.getCharts(ws)[findfirst(x -> XLSX.Charts.getChartType(x) === :pieChart, XLSX.Charts.getCharts(ws))]
+            pie = XLSX.Charts.getCharts(ws)[findfirst(
+                x -> XLSX.Charts.getChartType(x) === :pieChart, XLSX.Charts.getCharts(ws)
+            )]
             @test length(XLSX.Charts.getSeriesDataPoints(pie, 1)) == 4
 
             # Rejected options.
             col = XLSX.Charts.getCharts(ws)[1]
             @test_throws XLSX.XLSXError XLSX.Charts.addSeries(col, "B2:B5"; smooth=true)
-            @test_throws XLSX.XLSXError XLSX.Charts.addSeries(col, "B2:B5"; bubble_sizes="D2:D5")
-            @test_throws XLSX.XLSXError XLSX.Charts.addSeries(col, "B2:B5"; name="x", name_ref="B1")
+            @test_throws XLSX.XLSXError XLSX.Charts.addSeries(
+                col, "B2:B5"; bubble_sizes="D2:D5"
+            )
+            @test_throws XLSX.XLSXError XLSX.Charts.addSeries(
+                col, "B2:B5"; name="x", name_ref="B1"
+            )
 
             XLSX.writexlsx(path, xf, overwrite=true)
-            @test length(XLSX.Charts.getCharts(XLSX.readxlsx(path))) == length(XLSX.Charts.C_KINDS)
+            @test length(XLSX.Charts.getCharts(XLSX.readxlsx(path))) ==
+                length(XLSX.Charts.C_KINDS)
 
             SAVE_FILES && save_outfile(xf)
             isfile(path) && rm(path)
@@ -1173,15 +1405,19 @@
             ws["B1"] = "Alpha"
             ws["C1"] = "Beta"
             for (i, r) in enumerate(("North", "South", "East", "West"))
-                ws[i+1, 1] = r
-                ws[i+1, 2] = 10i
-                ws[i+1, 3] = 5i
+                ws[i + 1, 1] = r
+                ws[i + 1, 2] = 10i
+                ws[i + 1, 3] = 5i
             end
-            smooth_of(c, i) = XLSX.Charts._bool_val(last(XLSX.Charts._series_nodes(XLSX.Charts.chart_root(c))[i]), "smooth")
+            smooth_of(c, i) = XLSX.Charts._bool_val(
+                last(XLSX.Charts._series_nodes(XLSX.Charts.chart_root(c))[i]), "smooth"
+            )
 
             # Line: markers bring in the lineMarkers pattern; the default stays plain.
             c = XLSX.Charts.addChart(ws, :line; anchor="F1:M16")
-            XLSX.Charts.addSeries(c, "B2:B5"; categories="A2:A5", markers=:diamond, smooth=true)
+            XLSX.Charts.addSeries(
+                c, "B2:B5"; categories="A2:A5", markers=:diamond, smooth=true
+            )
             XLSX.Charts.addSeries(c, "C2:C5"; categories="A2:A5")
             @test XLSX.Charts.getSeriesMarker(c, 1).symbol === :diamond
             @test !isnothing(XLSX.Charts.getSeriesMarker(c, 1).shape)
@@ -1193,7 +1429,9 @@
             s = XLSX.Charts.addChart(ws, :scatter; anchor="F18:M33")
             XLSX.Charts.addSeries(s, "C2:C5"; categories="B2:B5", line=true)
             @test XLSX.Charts.getSeriesLine(s, 1).value.fill.kind === :solid
-            @test_throws XLSX.XLSXError XLSX.Charts.addSeries(s, "C2:C5"; categories="B2:B5", markers=false)
+            @test_throws XLSX.XLSXError XLSX.Charts.addSeries(
+                s, "C2:C5"; categories="B2:B5", markers=false
+            )
             XLSX.Charts.addSeries(s, "C2:C5"; categories="B2:B5", markers=false, line=true)
             @test XLSX.Charts.getSeriesMarker(s, 2).symbol === :none
 
@@ -1214,7 +1452,9 @@
             XLSX.Charts.addSeries(pie, "B2:B5"; categories="A2:A5")              # so the pie shows
             @test_throws XLSX.XLSXError XLSX.Charts.addSeries(c, "B2:B5"; markers=:nonsense)
             @test_throws XLSX.XLSXError XLSX.Charts.addSeries(c, "B2:B5"; smooth="yes")
-            @test_throws XLSX.XLSXError XLSX.Charts.addSeries(col, "B2:B5"; color="notacolor")
+            @test_throws XLSX.XLSXError XLSX.Charts.addSeries(
+                col, "B2:B5"; color="notacolor"
+            )
 
             XLSX.writexlsx(path, xf, overwrite=true)
             SAVE_FILES && save_outfile(xf)
@@ -1229,25 +1469,44 @@
             ws["B1"] = "Item"
             ws["C1"] = "Amount"
             ws["D1"] = "Beta"
-            for (i, row) in enumerate((("Europe", "France", 30, 12), ("Europe", "Spain", 20, 15),
-                ("Asia", "Japan", 50, 17), ("Asia", "India", 35, 19),
-                ("Americas", "USA", 60, 21)))
-                for (j, v) in enumerate(row); ws[i+1, j] = v; end
+            for (i, row) in enumerate((
+                ("Europe", "France", 30, 12),
+                ("Europe", "Spain", 20, 15),
+                ("Asia", "Japan", 50, 17),
+                ("Asia", "India", 35, 19),
+                ("Americas", "USA", 60, 21),
+            ))
+                for (j, v) in enumerate(row)
+                    ws[i + 1, j] = v
+                end
             end
 
             row = 1
             for kind in keys(XLSX.Charts.CX_KINDS)
-                cats = kind in (:treemap, :sunburst) ? "A2:B6" :
-                       kind === :histogram ? nothing :
-                       kind === :boxWhisker ? "A2:A6" : "B2:B6"
-                c = XLSX.Charts.addChartEx(ws, kind, "C2:C6"; anchor="F$row:M$(row + 15)",
-                    categories=cats, name_ref="C1")
+                cats = if kind in (:treemap, :sunburst)
+                    "A2:B6"
+                elseif kind === :histogram
+                    nothing
+                elseif kind === :boxWhisker
+                    "A2:A6"
+                else
+                    "B2:B6"
+                end
+                c = XLSX.Charts.addChartEx(
+                    ws,
+                    kind,
+                    "C2:C6";
+                    anchor="F$row:M$(row + 15)",
+                    categories=cats,
+                    name_ref="C1",
+                )
                 row += 16
                 @test c isa XLSX.Charts.ChartEx
                 @test XLSX.Charts.getChartType(c) === kind
                 @test XLSX.Charts.getChartKind(c) === kind
                 @test XLSX.Charts.getChartSeriesCount(c) == 1
-                kind === :pareto && @test XLSX.Charts.getSeriesLayout(c, 1; pareto=true) === :paretoLine
+                kind === :pareto &&
+                    @test XLSX.Charts.getSeriesLayout(c, 1; pareto=true) === :paretoLine
                 @test XLSX.Charts.getSeriesName(c, 1) == "Amount"
             end
 
@@ -1258,11 +1517,16 @@
 
             wf = charts[findfirst(c -> XLSX.Charts.getChartType(c) === :waterfall, charts)]
             @test_throws XLSX.XLSXError XLSX.Charts.addSeries(wf, "D2:D6")
-            @test_throws XLSX.XLSXError XLSX.Charts.addChartEx(ws, :histogram, "C2:C6"; anchor="O1:V16", categories="B2:B6")
-            @test_throws XLSX.XLSXError XLSX.Charts.addChartEx(ws, :treemap, "C2:C6"; anchor="O1:V16")
+            @test_throws XLSX.XLSXError XLSX.Charts.addChartEx(
+                ws, :histogram, "C2:C6"; anchor="O1:V16", categories="B2:B6"
+            )
+            @test_throws XLSX.XLSXError XLSX.Charts.addChartEx(
+                ws, :treemap, "C2:C6"; anchor="O1:V16"
+            )
 
             XLSX.writexlsx(path, xf, overwrite=true)
-            @test length(XLSX.Charts.getCharts(XLSX.readxlsx(path))) == length(XLSX.Charts.CX_KINDS)
+            @test length(XLSX.Charts.getCharts(XLSX.readxlsx(path))) ==
+                length(XLSX.Charts.CX_KINDS)
 
             SAVE_FILES && save_outfile(xf)
             isfile(path) && rm(path)
@@ -1271,12 +1535,13 @@
         @testset "a failed addChartEx leaves no chartsheet behind" begin
             xf = XLSX.newxlsx("data")
             @test_throws XLSX.XLSXError XLSX.Charts.addChartEx(xf, :waterfall, "B2:B6")          # unqualified
-            @test_throws XLSX.XLSXError XLSX.Charts.addChartEx(xf, :waterfall, "Nowhere!B2:B6")  # no such sheet
+            @test_throws XLSX.XLSXError XLSX.Charts.addChartEx(
+                xf, :waterfall, "Nowhere!B2:B6"
+            )  # no such sheet
             @test XLSX.sheetnames(xf) == ["data"]
             @test isempty(XLSX.Charts.getCharts(xf))
             SAVE_FILES && save_outfile(xf)
         end
-
     end
 
     @testset "chart values, handles and show" begin
@@ -1291,7 +1556,8 @@
             fa = XLSX.readxlsx(joinpath(data_directory, "chart_appearance.xlsx"))
             ca = only(filter(x -> x isa XLSX.Charts.Chart, XLSX.Charts.getCharts(fa)))
             @test XLSX.Charts.getChartAxes(ca) == XLSX.Charts.getChartAxes(ca)
-            @test XLSX.Charts.getSeriesShapeProps(ca, 1) == XLSX.Charts.getSeriesShapeProps(ca, 1)
+            @test XLSX.Charts.getSeriesShapeProps(ca, 1) ==
+                XLSX.Charts.getSeriesShapeProps(ca, 1)
             @test XLSX.Charts.getSeriesMarker(ca, 1) == XLSX.Charts.getSeriesMarker(ca, 1)
         end
 
@@ -1309,7 +1575,9 @@
             @test hash(x) == hash(y)
             @test x != XLSX.getCharts(g)[2]
             # the same part in a different file is a different chart
-            @test x != XLSX.getCharts(XLSX.readxlsx(joinpath(data_directory, "chartex_kinds.xlsx")))[1]
+            @test x != XLSX.getCharts(
+                XLSX.readxlsx(joinpath(data_directory, "chartex_kinds.xlsx"))
+            )[1]
         end
 
         @testset "a value read before a write differs from one read after" begin
@@ -1325,7 +1593,9 @@
         end
 
         @testset "ChartEx show" begin
-            x = XLSX.getCharts(XLSX.readxlsx(joinpath(data_directory, "chartex_kinds.xlsx")))[1]
+            x = XLSX.getCharts(
+                XLSX.readxlsx(joinpath(data_directory, "chartex_kinds.xlsx"))
+            )[1]
             s = sprint(show, MIME"text/plain"(), x)
             @test startswith(s, "XLSX.Charts.ChartEx \"chartEx1\"")
             @test occursin("type: waterfall", s)
@@ -1336,11 +1606,17 @@
     end
 
     @testset "deprecated and removed names" begin
-        c = XLSX.getChart(XLSX.readxlsx(joinpath(data_directory, "chart_basic.xlsx"))["Data"], "chart1")
-        @test (@test_deprecated r"getLegendPos" XLSX.Charts.getChartLegend(c)) === XLSX.Charts._legend(c)
+        c = XLSX.getChart(
+            XLSX.readxlsx(joinpath(data_directory, "chart_basic.xlsx"))["Data"], "chart1"
+        )
+        @test (@test_deprecated r"getLegendPos" XLSX.Charts.getChartLegend(c)) ===
+            XLSX.Charts._legend(c)
         cx = XLSX.getCharts(XLSX.readxlsx(joinpath(data_directory, "chartex_kinds.xlsx")))[1]
-        @test (@test_deprecated r"getDataLabelPosition" XLSX.Charts.getLabelPosition(cx, 1)) ===
-              XLSX.Charts.getDataLabelPosition(cx, 1) === :outEnd
+        @test (@test_deprecated r"getDataLabelPosition" XLSX.Charts.getLabelPosition(
+                cx, 1
+            )) ===
+            XLSX.Charts.getDataLabelPosition(cx, 1) ===
+            :outEnd
         # deprecated in v0.13, and now gone
         for f in (:title, :charttypes, :series)
             @test_throws Exception getproperty(c, f)
@@ -1362,26 +1638,35 @@ end
     xf = XLSX.newxlsx()
     ws = xf[1]
     ws["A1:A2"] = [true; false;;]
-    c = C.addChart(ws, :column; anchor = "D2:K16")
+    c = C.addChart(ws, :column; anchor="D2:K16")
     C.addSeries(c, "A1:A2")
     @test only(C.getChartSeries(c)).values.data == [1, 0]
 end
 
 @testset "a chart in a group of shapes" begin
-    C  = XLSX.Charts
+    C = XLSX.Charts
     xf = XLSX.newxlsx()
     ws = xf[1]
     ws["A1"] = ["X" "Y"; 1 10; 2 20]
-    c = C.addChart(ws, :column; anchor = "D2:K16")
-    C.addSeries(c, "B2:B3"; categories = "A2:A3")
+    c = C.addChart(ws, :column; anchor="D2:K16")
+    C.addSeries(c, "B2:B3"; categories="A2:A3")
     # Group the frame, as Excel does when it is grouped with a shape.
-    dpath  = XLSX._drawing_path_for_sheet(xf, XLSX.get_worksheet_internal_file(ws))
+    dpath = XLSX._drawing_path_for_sheet(xf, XLSX.get_worksheet_internal_file(ws))
     anchor = first(XLSX.xml_elements(XLSX.xml_root_element(xf.data[dpath])))
-    kids   = XML.children(anchor)
-    i      = findfirst(k -> XML.nodetype(k) == XML.Element && XLSX.localname(k) == "graphicFrame", kids)
-    kids[i] = XML.Element("xdr:grpSp",
-        XML.Element("xdr:nvGrpSpPr", XML.Element("xdr:cNvPr"; id = "9", name = "Group 1"), XML.Element("xdr:cNvGrpSpPr")),
-        XML.Element("xdr:grpSpPr"), kids[i])
+    kids = XML.children(anchor)
+    i = findfirst(
+        k -> XML.nodetype(k) == XML.Element && XLSX.localname(k) == "graphicFrame", kids
+    )
+    kids[i] = XML.Element(
+        "xdr:grpSp",
+        XML.Element(
+            "xdr:nvGrpSpPr",
+            XML.Element("xdr:cNvPr"; id="9", name="Group 1"),
+            XML.Element("xdr:cNvGrpSpPr"),
+        ),
+        XML.Element("xdr:grpSpPr"),
+        kids[i],
+    )
     charts = C.getCharts(ws)
     @test length(charts) == 1                        # once invisible inside the group
     @test_throws XLSX.XLSXError C.deleteChart(only(charts))   # its anchor holds the group
@@ -1389,11 +1674,11 @@ end
 end
 
 @testset "a ChartEx handle after its chart is deleted" begin
-    C   = XLSX.Charts
+    C = XLSX.Charts
     tmp = "cx_stale.xlsx"
     cp(joinpath(data_directory, "chartex_layouts.xlsx"), tmp; force=true)
     xf = XLSX.openxlsx(tmp; mode="rw")
-    w  = first(filter(x -> x isa C.ChartEx, C.getCharts(xf)))
+    w = first(filter(x -> x isa C.ChartEx, C.getCharts(xf)))
     C.deleteChart(w)
     @test_throws XLSX.XLSXError C.getChartTitleTextProps(w)   # once a KeyError
     rm(tmp; force=true)
@@ -1401,14 +1686,18 @@ end
 
 @testset "chart label and rId errors" begin
     C = XLSX.Charts
-    lbls = XML.parse("""<c:dLbls xmlns:c="$(C.NS_C)"><c:delete val="1"/></c:dLbls>""", XML.Node)[1]
-    @test_throws XLSX.XLSXError C._dlbls_flags_off(lbls, (C.NS_C, "dLbls"), Dict(C.NS_C => "c"))
+    lbls = XML.parse(
+        """<c:dLbls xmlns:c="$(C.NS_C)"><c:delete val="1"/></c:dLbls>""", XML.Node
+    )[1]
+    @test_throws XLSX.XLSXError C._dlbls_flags_off(
+        lbls, (C.NS_C, "dLbls"), Dict(C.NS_C => "c")
+    )
     xf = XLSX.newxlsx()
     two = XLSX.addsheet!(xf, "Two")
     for ws in (xf[1], two)
         ws["A1"] = ["X" "Y"; 1 10; 2 20]
-        c = C.addChart(ws, :column; anchor = "D2:K16")
-        C.addSeries(c, "B2:B3"; categories = "A2:A3")
+        c = C.addChart(ws, :column; anchor="D2:K16")
+        C.addSeries(c, "B2:B3"; categories="A2:A3")
     end
     rid = only(C.getCharts(two)).rId
     @test_throws XLSX.XLSXError C.getChart(xf, rid)

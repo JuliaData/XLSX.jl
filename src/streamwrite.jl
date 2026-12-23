@@ -52,8 +52,20 @@ mutable struct StreamWriter
     streamed::Vector{Int}           # numbers of the sheets written
 end
 
-Base.show(io::IO, s::StreamWriter) = print(io, "StreamWriter(", length(s.streamed), " sheets written)")
-Base.show(io::IO, sh::StreamSheet) = print(io, "StreamSheet(\"", sh.sheet.name, "\", ", sh.row, " rows written", sh.isopen ? ")" : ", closed)")
+function Base.show(io::IO, s::StreamWriter)
+    return print(io, "StreamWriter(", length(s.streamed), " sheets written)")
+end
+function Base.show(io::IO, sh::StreamSheet)
+    return print(
+        io,
+        "StreamSheet(\"",
+        sh.sheet.name,
+        "\", ",
+        sh.row,
+        " rows written",
+        sh.isopen ? ")" : ", closed)",
+    )
+end
 
 """
     streamxlsx(f, dest; overwrite=false, shared_strings=false)
@@ -92,7 +104,12 @@ julia> XLSX.streamxlsx("big.xlsx") do s
        end
 ```
 """
-function streamxlsx(f::Function, dest::Union{AbstractString,IO}; overwrite::Bool=false, shared_strings::Bool=false)
+function streamxlsx(
+    f::Function,
+    dest::Union{AbstractString,IO};
+    overwrite::Bool=false,
+    shared_strings::Bool=false,
+)
     _check_overwrite(dest, overwrite)
     xf = open_empty_template()
     # Written straight to `dest`, not made in memory first as `writexlsx` does: the
@@ -108,7 +125,7 @@ function streamxlsx(f::Function, dest::Union{AbstractString,IO}; overwrite::Bool
             finally
                 _stop_current!(s)
             end
-            _write_package!(zip, xf; streamed=s.streamed)
+            return _write_package!(zip, xf; streamed=s.streamed)
         end
         finished = true
     finally
@@ -165,16 +182,28 @@ julia> XLSX.streamxlsx("big.xlsx") do s
 ```
 """
 function addsheet!(s::StreamWriter, name::AbstractString, table; kw...)::StreamSheet
-    haskey(kw, :columns) && throw(XLSXError("`columns` can't be given with a table: its column names are the header. To write a table below other column names, use `addsheet!(s, name; columns)` and then `writerows!`."))
+    haskey(kw, :columns) && throw(
+        XLSXError(
+            "`columns` can't be given with a table: its column names are the header. To write a table below other column names, use `addsheet!(s, name; columns)` and then `writerows!`.",
+        ),
+    )
     return _stream_rows!(s, name, table, false; kw...)
 end
 
 # `nrows`, when known, is the number of rows below the header, written as the
 # sheet's `<dimension>` (which comes before the rows).
-function _stream_addsheet!(s::StreamWriter, name::AbstractString, nrows::Union{Nothing,Int};
-        columns=nothing, column_widths=nothing, column_formats=nothing,
-        freeze_header::Bool=false, as_table::Bool=false, table_name::AbstractString="",
-        table_style::Union{AbstractString,Nothing}=nothing)::StreamSheet
+function _stream_addsheet!(
+    s::StreamWriter,
+    name::AbstractString,
+    nrows::Union{Nothing,Int};
+    columns=nothing,
+    column_widths=nothing,
+    column_formats=nothing,
+    freeze_header::Bool=false,
+    as_table::Bool=false,
+    table_name::AbstractString="",
+    table_style::Union{AbstractString,Nothing}=nothing,
+)::StreamSheet
     _close_current!(s)
     xf = s.xf
     if isempty(s.streamed)   # the template's sheet
@@ -184,15 +213,27 @@ function _stream_addsheet!(s::StreamWriter, name::AbstractString, nrows::Union{N
         sheet = addsheet!(xf, name)
     end
     cols = isnothing(columns) ? nothing : String[string(c) for c in columns]
-    !isnothing(cols) && length(cols) > EXCEL_MAX_COLS &&
-        throw(XLSXError("`columns` has $(length(cols)) names, but Excel only supports up to $EXCEL_MAX_COLS columns."))
+    !isnothing(cols) &&
+        length(cols) > EXCEL_MAX_COLS &&
+        throw(
+            XLSXError(
+                "`columns` has $(length(cols)) names, but Excel only supports up to $EXCEL_MAX_COLS columns.",
+            ),
+        )
 
     table = nothing
     if as_table
-        isnothing(cols) && throw(XLSXError("`as_table=true` needs `columns`: an Excel Table needs a header row."))
+        isnothing(cols) && throw(
+            XLSXError(
+                "`as_table=true` needs `columns`: an Excel Table needs a header row."
+            ),
+        )
         _check_table_columns(cols)
         dummy = CellRange(CellRef(1, 1), CellRef(2, length(cols)))   # the rows aren't known yet
-        table = (_checked_new_table_name(sheet, table_name, dummy), isnothing(table_style) ? nothing : String(table_style))
+        table = (
+            _checked_new_table_name(sheet, table_name, dummy),
+            isnothing(table_style) ? nothing : String(table_style),
+        )
     end
 
     widths, formats = _column_settings(cols, column_widths, column_formats)
@@ -201,12 +242,17 @@ function _stream_addsheet!(s::StreamWriter, name::AbstractString, nrows::Union{N
     end
     column_styles = zeros(UInt32, isempty(formats) ? 0 : maximum(first, formats))
     for (c, fmt) in formats
-        column_styles[c] = id(get_num_style_index(sheet, _format_id(get_workbook(sheet), fmt)))
+        column_styles[c] = id(
+            get_num_style_index(sheet, _format_id(get_workbook(sheet), fmt))
+        )
     end
     freeze_header && freezePanes(sheet; nrows=1)
 
-    dimension = isnothing(nrows) || isnothing(cols) ? nothing :
+    dimension = if isnothing(nrows) || isnothing(cols)
+        nothing
+    else
         CellRange(CellRef(1, 1), CellRef(nrows + 1, max(1, length(cols))))
+    end
     head, _ = _sheet_xml_frame(sheet, dimension)
     ZipArchives.zip_newfile(s.zip, get_worksheet_internal_file(sheet); compress=true)
     write(s.zip, head)
@@ -226,8 +272,23 @@ function _stream_addsheet!(s::StreamWriter, name::AbstractString, nrows::Union{N
 
     pfx = _prefix_colon(sheet)
     ncols = isnothing(cols) ? 1 : max(1, length(cols))
-    sh = StreamSheet(sheet, s.zip, s.shared_strings, _RowWriter(sheet, pfx, ncols), pfx, IOBuffer(),
-                     cols, column_styles, table, 0, 0, pipe, free, task, true)
+    sh = StreamSheet(
+        sheet,
+        s.zip,
+        s.shared_strings,
+        _RowWriter(sheet, pfx, ncols),
+        pfx,
+        IOBuffer(),
+        cols,
+        column_styles,
+        table,
+        0,
+        0,
+        pipe,
+        free,
+        task,
+        true,
+    )
     s.current = sh
     isnothing(cols) || _write_row!(sh, i -> cols[i], length(cols); styled=false)
     return sh
@@ -237,12 +298,22 @@ end
 function _column_settings(columns, column_widths, column_formats)
     widths = Pair{Int,Float64}[]
     if column_widths isa Real
-        isnothing(columns) && throw(XLSXError("A single `column_widths` applies to every column, so it needs `columns`; give a vector of widths instead."))
+        isnothing(columns) && throw(
+            XLSXError(
+                "A single `column_widths` applies to every column, so it needs `columns`; give a vector of widths instead.",
+            ),
+        )
         append!(widths, c => Float64(column_widths) for c in eachindex(columns))
     elseif column_widths isa AbstractVector
-        append!(widths, c => Float64(w) for (c, w) in enumerate(column_widths) if !isnothing(w))
+        append!(
+            widths, c => Float64(w) for (c, w) in enumerate(column_widths) if !isnothing(w)
+        )
     elseif !isnothing(column_widths)
-        throw(XLSXError("`column_widths` must be a number or a vector of numbers, got `$(typeof(column_widths))`."))
+        throw(
+            XLSXError(
+                "`column_widths` must be a number or a vector of numbers, got `$(typeof(column_widths))`.",
+            ),
+        )
     end
 
     formats = Pair{Int,String}[]
@@ -251,17 +322,24 @@ function _column_settings(columns, column_widths, column_formats)
             push!(formats, _column_index(columns, k) => String(fmt))
         end
     elseif !isnothing(column_formats)
-        throw(XLSXError("`column_formats` must be a `Dict` from columns to number formats, got `$(typeof(column_formats))`."))
+        throw(
+            XLSXError(
+                "`column_formats` must be a `Dict` from columns to number formats, got `$(typeof(column_formats))`.",
+            ),
+        )
     end
     return widths, formats
 end
 
 function _column_index(columns, k)::Int
     if k isa Integer
-        1 <= k <= EXCEL_MAX_COLS || throw(XLSXError("Column $k is outside Excel's columns 1 to $EXCEL_MAX_COLS."))
+        1 <= k <= EXCEL_MAX_COLS ||
+            throw(XLSXError("Column $k is outside Excel's columns 1 to $EXCEL_MAX_COLS."))
         return Int(k)
     end
-    isnothing(columns) && throw(XLSXError("Column `$k` is named, but there are no column names to find it in."))
+    isnothing(columns) && throw(
+        XLSXError("Column `$k` is named, but there are no column names to find it in.")
+    )
     c = findfirst(==(string(k)), columns)
     isnothing(c) && throw(XLSXError("There is no column named `$k`."))
     return c
@@ -276,8 +354,16 @@ written as described there; a row of nothing but empty values leaves the row emp
 A `NamedTuple`'s values are written in order: its names are not matched to the
 sheet's `columns`.
 """
-writerow!(sh::StreamSheet, row::Union{Tuple,NamedTuple,AbstractVector}) = _write_row!(sh, i -> row[i], length(row))
-writerow!(::StreamSheet, row) = throw(XLSXError("`writerow!` takes a row as a tuple, `NamedTuple` or vector, got `$(typeof(row))`."))
+function writerow!(sh::StreamSheet, row::Union{Tuple,NamedTuple,AbstractVector})
+    return _write_row!(sh, i -> row[i], length(row))
+end
+function writerow!(::StreamSheet, row)
+    return throw(
+        XLSXError(
+            "`writerow!` takes a row as a tuple, `NamedTuple` or vector, got `$(typeof(row))`.",
+        ),
+    )
+end
 
 """
     writerows!(sh::StreamSheet, table)
@@ -324,12 +410,23 @@ end
 
 # Start row `sh.row + 1`, of `n` values: its number, and where it starts in `sh.io`.
 function _open_row!(sh::StreamSheet, n::Int)
-    sh.isopen || throw(XLSXError("Can't write to sheet `$(sh.sheet.name)`: it is closed. A streamed sheet is closed when the next sheet is added, and when `streamxlsx` returns."))
+    sh.isopen || throw(
+        XLSXError(
+            "Can't write to sheet `$(sh.sheet.name)`: it is closed. A streamed sheet is closed when the next sheet is added, and when `streamxlsx` returns.",
+        ),
+    )
     r = sh.row + 1
-    r > EXCEL_MAX_ROWS && throw(XLSXError("Can't write row $r: Excel only supports up to $EXCEL_MAX_ROWS rows."))
-    n > EXCEL_MAX_COLS && throw(XLSXError("Row $r has $n values, but Excel only supports up to $EXCEL_MAX_COLS columns."))
+    r > EXCEL_MAX_ROWS && throw(
+        XLSXError("Can't write row $r: Excel only supports up to $EXCEL_MAX_ROWS rows.")
+    )
+    n > EXCEL_MAX_COLS && throw(
+        XLSXError(
+            "Row $r has $n values, but Excel only supports up to $EXCEL_MAX_COLS columns.",
+        ),
+    )
     width = isnothing(sh.columns) ? n : length(sh.columns)
-    n > width && throw(XLSXError("Row $r has $n values, more than the sheet's $width columns."))
+    n > width &&
+        throw(XLSXError("Row $r has $n values, more than the sheet's $width columns."))
 
     io, w = sh.io, sh.w
     start = position(io)
@@ -359,7 +456,11 @@ end
 # Write one cell; `false` if the value leaves it empty.
 function _write_stream_cell!(sh::StreamSheet, ref::CellRef, v, styled::Bool)::Bool
     v === missing && return false
-    v isa CellImage && throw(XLSXError("Can't put a picture in cell $ref: a streamed sheet holds values only. Write it with `writetable` without `streaming=true`."))
+    v isa CellImage && throw(
+        XLSXError(
+            "Can't put a picture in cell $ref: a streamed sheet holds values only. Write it with `writetable` without `streaming=true`.",
+        ),
+    )
     io, w = sh.io, sh.w
     style = styled ? _stream_style(sh, column_number(ref), v) : UInt32(0)
     if v isa String && !sh.shared_strings
@@ -382,7 +483,9 @@ end
 
 # A column's number format, or else a date or time's default one.
 function _stream_style(sh::StreamSheet, col::Int, v)::UInt32
-    col <= length(sh.column_styles) && sh.column_styles[col] != 0 && return sh.column_styles[col]
+    col <= length(sh.column_styles) &&
+        sh.column_styles[col] != 0 &&
+        return sh.column_styles[col]
     v isa Union{Dates.Date,Dates.DateTime,Dates.Time} || return UInt32(0)
     return id(default_cell_format(sh.sheet, v))   # cached by the workbook
 end
@@ -397,7 +500,8 @@ function _flush_chunk!(sh::StreamSheet)
         wait(sh.task)   # the writing task failed: rethrow its error
     end
     # the next chunk goes in a buffer already written, if one is back
-    isready(sh.free) && (sh.io = IOBuffer(take!(sh.free); read=false, write=true, truncate=true))
+    isready(sh.free) &&
+        (sh.io = IOBuffer(take!(sh.free); read=false, write=true, truncate=true))
     return nothing
 end
 
@@ -414,7 +518,11 @@ function _close_current!(s::StreamWriter)
 
     if !isnothing(sh.table)
         name, style = sh.table
-        sh.row < 2 && throw(XLSXError("Table `$name` needs at least one row below its header: Excel does not support header-only tables."))
+        sh.row < 2 && throw(
+            XLSXError(
+                "Table `$name` needs at least one row below its header: Excel does not support header-only tables.",
+            ),
+        )
         ref = CellRange(CellRef(1, 1), CellRef(sh.row, length(sh.columns)))
         _add_table_part!(sh.sheet, ref, name, sh.columns, style, false)
     end
@@ -443,24 +551,40 @@ end
 # `(data, columnnames)` tuple or a Tables.jl table. With `table_name_from_sheet`,
 # each Excel Table (with `as_table`) is named after its sheet, as `writetable` names
 # them when writing several sheets.
-function _stream_sheets(filename::Union{AbstractString,IO}, sheets; overwrite::Bool, as_table::Bool=false,
-                        shared_strings::Bool=false, table_name_from_sheet::Bool=false, kw...)
+function _stream_sheets(
+    filename::Union{AbstractString,IO},
+    sheets;
+    overwrite::Bool,
+    as_table::Bool=false,
+    shared_strings::Bool=false,
+    table_name_from_sheet::Bool=false,
+    kw...,
+)
     return streamxlsx(filename; overwrite, shared_strings) do s
         for (sheetname, x) in sheets
             _close_current!(s)   # so the sheet's table is known when naming the next
             name = string(sheetname)
-            tkw = as_table && table_name_from_sheet ?
-                (; table_name=_table_name_from_sheet(get_workbook(s.xf), s.xf[1], name)) : (;)
+            tkw = if as_table && table_name_from_sheet
+                (; table_name=_table_name_from_sheet(get_workbook(s.xf), s.xf[1], name))
+            else
+                (;)
+            end
             _stream_table!(s, name, x; as_table, tkw..., kw...)
         end
     end
 end
 
-_stream_table!(s::StreamWriter, name::AbstractString, x::Tuple; kw...) = _stream_columns!(s, name, x...; kw...)
-_stream_table!(s::StreamWriter, name::AbstractString, x; kw...) = _stream_rows!(s, name, x, true; kw...)
+function _stream_table!(s::StreamWriter, name::AbstractString, x::Tuple; kw...)
+    return _stream_columns!(s, name, x...; kw...)
+end
+function _stream_table!(s::StreamWriter, name::AbstractString, x; kw...)
+    return _stream_rows!(s, name, x, true; kw...)
+end
 
 # `data` is a vector of columns, as `writetable!` takes it.
-function _stream_columns!(s::StreamWriter, sheetname::AbstractString, data, columnnames; kw...)
+function _stream_columns!(
+    s::StreamWriter, sheetname::AbstractString, data, columnnames; kw...
+)
     nrows = _check_table_shape(data, columnnames)
     sh = _stream_addsheet!(s, sheetname, nrows; columns=columnnames, kw...)
     ncols = length(data)
@@ -468,7 +592,12 @@ function _stream_columns!(s::StreamWriter, sheetname::AbstractString, data, colu
         # As a column table (its names don't matter: the header is written), so that
         # `Tables.eachcolumn` reads each value with its type known, rather than boxed
         # from a `Vector{Any}` of columns. Beyond 100 columns it loops, so gains nothing.
-        writerows!(sh, NamedTuple{ntuple(c -> Symbol(:c, c), ncols)}(Tuple(_as_vector(c) for c in data)))
+        writerows!(
+            sh,
+            NamedTuple{ntuple(c -> Symbol(:c, c), ncols)}(
+                Tuple(_as_vector(c) for c in data)
+            ),
+        )
     else
         for r in 1:nrows
             _write_row!(sh, c -> data[c][r], ncols)
@@ -480,13 +609,25 @@ end
 # A Tables.jl table, its names as the header, read a row at a time so it need not be
 # in memory. With `dimension`, the sheet's `<dimension>` is written when the table's
 # length is known, so no more rows may follow.
-function _stream_rows!(s::StreamWriter, sheetname::AbstractString, x, dimension::Bool; kw...)::StreamSheet
+function _stream_rows!(
+    s::StreamWriter, sheetname::AbstractString, x, dimension::Bool; kw...
+)::StreamSheet
     rows = _table_rows(x)
-    nrows = dimension && Base.IteratorSize(rows) isa Union{Base.HasLength,Base.HasShape} ? length(rows) : nothing
-    !isnothing(nrows) && nrows > EXCEL_MAX_ROWS - 1 &&
-        throw(XLSXError("The table has $nrows rows, but Excel only supports up to $(EXCEL_MAX_ROWS - 1) below its header."))
+    nrows = if dimension && Base.IteratorSize(rows) isa Union{Base.HasLength,Base.HasShape}
+        length(rows)
+    else
+        nothing
+    end
+    !isnothing(nrows) &&
+        nrows > EXCEL_MAX_ROWS - 1 &&
+        throw(
+            XLSXError(
+                "The table has $nrows rows, but Excel only supports up to $(EXCEL_MAX_ROWS - 1) below its header.",
+            ),
+        )
     sch, rows = _rows_schema(rows)
-    isnothing(sch) && throw(XLSXError("Can't write a table with no rows and no column names."))
+    isnothing(sch) &&
+        throw(XLSXError("Can't write a table with no rows and no column names."))
     names = String[string(n) for n in sch.names]
     isempty(names) && throw(XLSXError("Can't write a table with no columns."))
     sh = _stream_addsheet!(s, sheetname, nrows; columns=names, kw...)
@@ -498,12 +639,16 @@ end
 # of them (the same vectors, not copies), whose rows `Tables.eachcolumn` reads
 # with each value's type known.
 function _table_rows(x)
-    Tables.istable(x) || throw(XLSXError("$(typeof(x)) does not implement Tables.jl interface." * _shape_hint(x)))
+    Tables.istable(x) || throw(
+        XLSXError("$(typeof(x)) does not implement Tables.jl interface." * _shape_hint(x)),
+    )
     if Tables.columnaccess(x)
         cols = Tables.columns(x)
         sch = Tables.schema(cols)
         # beyond this width `eachcolumn` loops rather than unrolls, so gains nothing
-        !isnothing(sch) && length(sch.names) <= 100 && return Tables.rows(Tables.columntable(cols))
+        !isnothing(sch) &&
+            length(sch.names) <= 100 &&
+            return Tables.rows(Tables.columntable(cols))
     end
     return Tables.rows(x)
 end
@@ -517,7 +662,8 @@ function _rows_schema(rows)
     next = iterate(rows)
     isnothing(next) && return nothing, rows
     row, state = next
-    return Tables.Schema(Tables.columnnames(row), nothing), Iterators.flatten(((row,), Iterators.rest(rows, state)))
+    return Tables.Schema(Tables.columnnames(row), nothing),
+    Iterators.flatten(((row,), Iterators.rest(rows, state)))
 end
 
 function _write_rows!(sh::StreamSheet, rows, sch::Tables.Schema)
@@ -535,7 +681,7 @@ function _write_table_row!(sh::StreamSheet, sch::Tables.Schema, row, n::Int)
     r, start = _open_row!(sh, n)
     written = Ref(false)
     Tables.eachcolumn(sch, row) do v, c, _
-        written[] |= _write_stream_cell!(sh, CellRef(r, c), _as_cell_value(v), true)
+        return written[] |= _write_stream_cell!(sh, CellRef(r, c), _as_cell_value(v), true)
     end
     _close_row!(sh, r, start, written[])
     return nothing

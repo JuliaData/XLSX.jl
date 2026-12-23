@@ -79,7 +79,6 @@
 # ---------------------------------------------------------------------------
 
 @testset "ChartProps" begin
-
     f = XLSX.readxlsx(joinpath(data_directory, "chart_appearance.xlsx"))
     c = XLSX.Charts.getCharts(f)[1]
 
@@ -93,7 +92,8 @@
         a = XLSX.Charts.getSeriesShapeProps(c, 1)
         b = XLSX.Charts.getSeriesShapeProps(c, 1)
         @test a.raw === b.raw
-        @test a.raw === XLSX.first_element_with_tag(XLSX.Charts.getChartSeries(c)[1].raw, "spPr")
+        @test a.raw ===
+            XLSX.first_element_with_tag(XLSX.Charts.getChartSeries(c)[1].raw, "spPr")
 
         # Two Chart objects from two getCharts calls share their nodes.
         c2 = XLSX.Charts.getCharts(f)[1]
@@ -127,8 +127,10 @@
             f, l = XLSX.Charts.getSeriesFill(c, i), XLSX.Charts.getSeriesLine(c, i)
             @test XLSX.Charts.hasFill(f) == XLSX.Charts.hasFill(sp)
             @test XLSX.Charts.hasLine(l) == XLSX.Charts.hasLine(sp)
-            isnothing(f.value) || @test XLSX.Charts.hasFill(f.value) == XLSX.Charts.hasFill(sp)
-            isnothing(l.value) || @test XLSX.Charts.hasLine(l.value) == XLSX.Charts.hasLine(sp)
+            isnothing(f.value) ||
+                @test XLSX.Charts.hasFill(f.value) == XLSX.Charts.hasFill(sp)
+            isnothing(l.value) ||
+                @test XLSX.Charts.hasLine(l.value) == XLSX.Charts.hasLine(sp)
         end
     end
 
@@ -339,7 +341,9 @@
         @test mk.shape.fill.fgcolor.rgb == "FF0000"
 
         # idx round-trips through the 1-based lookup to the same node.
-        for i in 1:length(XLSX.Charts.getChartSeries(c)), d in XLSX.Charts.getSeriesDataPoints(c, i)
+        for i in 1:length(XLSX.Charts.getChartSeries(c)),
+            d in XLSX.Charts.getSeriesDataPoints(c, i)
+
             @test XLSX.Charts.getSeriesDataPoint(c, i, d.idx + 1).raw === d.raw
         end
     end
@@ -354,7 +358,8 @@
         r = XLSX.Charts.getSeriesDataLabel(c, 1, 1)
         @test XLSX.Charts.text_content(XLSX.Charts.getDataLabelText(c, r)) == "Best"
         @test !isnothing(XLSX.Charts.getDataLabelTextProps(c, r))
-        @test XLSX.Charts.default_run_props(XLSX.Charts.getDataLabelText(c, r)).fill.fgcolor.rgb == "00B0F0"
+        @test XLSX.Charts.default_run_props(XLSX.Charts.getDataLabelText(c, r)).fill.fgcolor.rgb ==
+            "00B0F0"
         @test isnothing(XLSX.Charts.getDataLabelOffset(c, r))
         @test isnothing(XLSX.Charts.getDataLabelPosition(c, r))
 
@@ -431,7 +436,8 @@
         cb = XLSX.Charts.getCharts(fb)[1]
 
         # A literal title, reached two ways: the accessor and parse_chart_title.
-        @test XLSX.Charts.text_content(XLSX.Charts.getChartTitleText(cb)) == "Revenue by Region"
+        @test XLSX.Charts.text_content(XLSX.Charts.getChartTitleText(cb)) ==
+            "Revenue by Region"
         @test XLSX.Charts.getChartTitle(cb) == "Revenue by Region"
         @test length(XLSX.Charts.getChartGroups(cb)) == 1
         @test isempty(XLSX.Charts.getSeriesDataPoints(cb, 1))
@@ -472,7 +478,9 @@
         @test length(e.chain) == 2 && all(s -> s.kind === :shape, e.chain)
 
         m = XLSX.Charts.getMarkerFill(c, 3, 3)
-        @test m.site.level === :point && m.site.kind === :marker && m.value.fgcolor.rgb == "FF0000"
+        @test m.site.level === :point &&
+            m.site.kind === :marker &&
+            m.value.fgcolor.rgb == "FF0000"
 
         # Series 3's own marker (diamond, size 9) has its own spPr, so it is the
         # second rung and answers when the point has none.
@@ -527,8 +535,11 @@
         # replacing an existing fill does not throw and does not duplicate
         c = XLSX.Charts.setSeriesFill(c, 3, "blue")
         sp = XLSX.Charts.getSeriesShapeProps(c, 3).raw
-        @test count(k -> XLSX.localname(k) in ("solidFill", "noFill", "gradFill", "pattFill",
-            "blipFill", "grpFill"), XML.children(sp)) == 1
+        @test count(
+            k -> XLSX.localname(k) in
+            ("solidFill", "noFill", "gradFill", "pattFill", "blipFill", "grpFill"),
+            XML.children(sp),
+        ) == 1
         @test XLSX.Charts.getSeriesFill(c, 3).value.fgcolor.rgb == "0000FF"
 
         # a theme color with transforms
@@ -624,8 +635,10 @@
 
         # everything set at once is still in schema order
         ln = XLSX.first_element_with_tag(XLSX.Charts.getSeriesShapeProps(c, 2).raw, "ln")
-        @test issorted([findfirst(==(XLSX.localname(k)), XLSX.Charts.CHILD_ORDER[(XLSX.NS_A, "ln")])
-                        for k in XML.eachelement(ln)])
+        @test issorted([
+            findfirst(==(XLSX.localname(k)), XLSX.Charts.CHILD_ORDER[(XLSX.NS_A, "ln")]) for
+            k in XML.eachelement(ln)
+        ])
 
         # :inherit removes one property and leaves the rest
         c = XLSX.Charts.setSeriesLineDash(c, 2, :inherit)
@@ -635,7 +648,9 @@
         # the sugar is one rebuild, and a bad value leaves nothing applied
         c = XLSX.Charts.setSeriesLine(c, 3; color="blue", width=1.5, dash=:dash)
         e = XLSX.Charts.getSeriesLine(c, 3)
-        @test e.value.fill.fgcolor.rgb == "0000FF" && e.value.width ≈ 1.5 && e.value.dash == :dash
+        @test e.value.fill.fgcolor.rgb == "0000FF" &&
+            e.value.width ≈ 1.5 &&
+            e.value.dash == :dash
 
         before = XML.write(XLSX.Charts.getSeriesShapeProps(c, 3).raw)
         @test_throws XLSX.XLSXError XLSX.Charts.setSeriesLine(c, 3; width=3, dash=:nonsense)
@@ -649,9 +664,13 @@
         @test !XLSX.Charts.hasLine(XLSX.Charts.getSeriesLine(c, 3))
         @test !XLSX.Charts.hasLine(XLSX.Charts.getSeriesLine(c, 3).value)
         @test !XLSX.Charts.hasLine(XLSX.Charts.getSeriesShapeProps(c, 3))          # element present, fill off
-        @test !isnothing(XLSX.first_element_with_tag(XLSX.Charts.getSeriesShapeProps(c, 3).raw, "ln"))
+        @test !isnothing(
+            XLSX.first_element_with_tag(XLSX.Charts.getSeriesShapeProps(c, 3).raw, "ln")
+        )
         c = XLSX.Charts.setSeriesLine(c, 3, :inherit)
-        @test isnothing(XLSX.first_element_with_tag(XLSX.Charts.getSeriesShapeProps(c, 3).raw, "ln"))
+        @test isnothing(
+            XLSX.first_element_with_tag(XLSX.Charts.getSeriesShapeProps(c, 3).raw, "ln")
+        )
 
         # survives a write and reopen
         c = XLSX.Charts.setSeriesLineColor(c, 1, "green")
@@ -664,7 +683,9 @@
         isfile(tmp) && rm(tmp)
 
         @testset "an unknown symbol is rejected" begin
-            local xf = XLSX.openxlsx(joinpath(data_directory, "chart_basic.xlsx"); mode="rw")
+            local xf = XLSX.openxlsx(
+                joinpath(data_directory, "chart_basic.xlsx"); mode="rw"
+            )
             local c = XLSX.getChart(xf["Data"], "chart1")
             @test_throws XLSX.XLSXError XLSX.Charts.setSeriesLine(c, 1, :bogus)       # not :none/:inherit
             SAVE_FILES && save_outfile(xf)
@@ -708,8 +729,11 @@
 
         # schema order inside c:marker
         mk = XLSX.Charts.getSeriesMarker(c, 3).raw
-        @test issorted([findfirst(==(XLSX.localname(k)), XLSX.Charts.CHILD_ORDER[(XLSX.Charts.NS_C, "marker")])
-                        for k in XML.eachelement(mk)])
+        @test issorted([
+            findfirst(
+                ==(XLSX.localname(k)), XLSX.Charts.CHILD_ORDER[(XLSX.Charts.NS_C, "marker")]
+            ) for k in XML.eachelement(mk)
+        ])
 
         # the point marker: series 3's dPt at idx 2 is point 3
         c = XLSX.Charts.setMarkerFill(c, 3, "green"; point=3)
@@ -766,7 +790,9 @@
         # compound fields
         c = XLSX.Charts.setLabelTextProp(c, 1, :fill, "red")
         @test XLSX.Charts.getLabelTextProp(c, 1, :fill).value.fgcolor.rgb == "FF0000"
-        c = XLSX.Charts.setLabelTextProp(c, 1, :fill, XLSX.Charts.SchemeColor(:accent1; lumMod=75))
+        c = XLSX.Charts.setLabelTextProp(
+            c, 1, :fill, XLSX.Charts.SchemeColor(:accent1; lumMod=75)
+        )
         @test XLSX.Charts.getLabelTextProp(c, 1, :fill).value.fgcolor.val == "accent1"
         c = XLSX.Charts.setLabelTextProp(c, 1, :line, (color="blue", width=1.5))
         l = XLSX.Charts.getLabelTextProp(c, 1, :line).value
@@ -781,12 +807,18 @@
         # underline, strike and caps take their DrawingML vocabularies — as Symbol
         # or String — plus Excel's names and, for the first two, a Bool. Anything
         # else would make a part Excel refuses, so it throws.
-        for (field, v, want) in ((:under, :dbl, :dbl), (:underline, "wavy", :wavy),
-                                 (:under, :single, :sng), (:under, true, :sng),
-                                 (:under, false, :none),
-                                 (:strike, "dblStrike", :dblStrike), (:strikethrough, true, :sngStrike),
-                                 (:strike, :none, :noStrike),
-                                 (:caps, :small, :small), (:caps, "all", :all))
+        for (field, v, want) in (
+            (:under, :dbl, :dbl),
+            (:underline, "wavy", :wavy),
+            (:under, :single, :sng),
+            (:under, true, :sng),
+            (:under, false, :none),
+            (:strike, "dblStrike", :dblStrike),
+            (:strikethrough, true, :sngStrike),
+            (:strike, :none, :noStrike),
+            (:caps, :small, :small),
+            (:caps, "all", :all),
+        )
             c = XLSX.Charts.setLabelTextProp(c, 1, field, v)
             f = get(XLSX.Charts._RUN_PROP_ALIASES, field, field)
             @test XLSX.Charts.getLabelTextProp(c, 1, f).value == want
@@ -808,7 +840,14 @@
         # defaults, so all six are written explicitly off, after c:txPr in schema order.
         dl = XLSX.first_element_with_tag(XLSX.Charts._series(c, 3).raw, "dLbls")
         @test !isnothing(dl)
-        flags = ["showLegendKey", "showVal", "showCatName", "showSerName", "showPercent", "showBubbleSize"]
+        flags = [
+            "showLegendKey",
+            "showVal",
+            "showCatName",
+            "showSerName",
+            "showPercent",
+            "showBubbleSize",
+        ]
         @test XLSX.localname.(collect(XML.eachelement(dl))) == ["txPr"; flags]
         for f in flags
             @test XML.attributes(XLSX.first_element_with_tag(dl, f))["val"] == "0"
@@ -819,8 +858,10 @@
         # would leave the edit invisible in Excel.
         c = XLSX.Charts.setLabelTextProp(c, 1, 1, :size, 20)
         lbl = XLSX.Charts.getSeriesDataLabel(c, 1, 1).raw
-        for body in (XLSX.first_element_with_tag(lbl, "txPr"),
-            XLSX.first_element_with_tag(XLSX.first_element_with_tag(lbl, "tx"), "rich"))
+        for body in (
+            XLSX.first_element_with_tag(lbl, "txPr"),
+            XLSX.first_element_with_tag(XLSX.first_element_with_tag(lbl, "tx"), "rich"),
+        )
             rp = XLSX.Charts.default_run_props(XLSX.Charts.parse_drawing_text(wb, body))
             @test rp.size ≈ 20.0
         end
@@ -829,7 +870,8 @@
         XLSX.Charts.setLabelTextProp(c, 2, 1, :size, 12)
         dl = XLSX.Charts.getSeriesDataLabel(c, 2, 1)
         @test !isnothing(dl)
-        @test XLSX.Charts.default_run_props(XLSX.Charts.getDataLabelTextProps(c, dl)).size ≈ 12.0
+        @test XLSX.Charts.default_run_props(XLSX.Charts.getDataLabelTextProps(c, dl)).size ≈
+            12.0
 
         # the group rung. Series 1's txPr sets i="0" explicitly — Excel writes the
         # full attribute set — so the group cannot be reached until that is removed.
@@ -872,22 +914,33 @@
         # the text. Setting a property touches txPr only.
         @test isnothing(XLSX.Charts.getChartTitleText(c))
         c = XLSX.Charts.setChartTitleTextProp(c, :bold, true)
-        @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(c)).bold === true
+        @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(c)).bold ===
+            true
         @test isnothing(XLSX.Charts.getChartTitleText(c))        # still no literal text
 
         # Giving it literal text, then changing a property, must update both bodies.
         c = XLSX.Charts.setChartTitleText(c, "Revenue")
         @test XLSX.Charts.text_content(XLSX.Charts.getChartTitleText(c)) == "Revenue"
         c = XLSX.Charts.setChartTitleTextProp(c, :size, 18)
-        @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(c)).size ≈ 18.0
+        @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(c)).size ≈
+            18.0
         @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleText(c)).size ≈ 18.0
 
         # A DrawingText replaces text and formatting wholesale.
-        c = XLSX.Charts.setChartTitleText(c, XLSX.Charts.DrawingText(XLSX.Charts.DrawingParagraph(
-            XLSX.Charts.DrawingRun("Q4", props=XLSX.Charts.DrawingRunProps(size=24.0, italic=true)))))
+        c = XLSX.Charts.setChartTitleText(
+            c,
+            XLSX.Charts.DrawingText(
+                XLSX.Charts.DrawingParagraph(
+                    XLSX.Charts.DrawingRun(
+                        "Q4", props=XLSX.Charts.DrawingRunProps(size=24.0, italic=true)
+                    ),
+                ),
+            ),
+        )
         g = XLSX.Charts.getChartTitleText(c)
         @test XLSX.Charts.text_content(g) == "Q4"
-        @test XLSX.Charts.first_run_props(g).size ≈ 24.0 && XLSX.Charts.first_run_props(g).italic === true
+        @test XLSX.Charts.first_run_props(g).size ≈ 24.0 &&
+            XLSX.Charts.first_run_props(g).italic === true
 
         # Axis titles. The catAx at 612078287 is titled "Horizontal".
         ax = XLSX.Charts.getChartAxis(c, 612078287)
@@ -898,20 +951,29 @@
 
         c = XLSX.Charts.setAxisTitleTextProp(c, ax, :bold, true)
         ax = XLSX.Charts.getChartAxis(c, 612078287)
-        @test XLSX.Charts.default_run_props(XLSX.Charts.getAxisTitleText(c, ax)).bold === true
+        @test XLSX.Charts.default_run_props(XLSX.Charts.getAxisTitleText(c, ax)).bold ===
+            true
         # The title's c:txPr carries it too, and is read by getAxisTitleTextProps.
-        @test XLSX.Charts.default_run_props(XLSX.Charts.getAxisTitleTextProps(c, ax)).bold === true
+        @test XLSX.Charts.default_run_props(XLSX.Charts.getAxisTitleTextProps(c, ax)).bold ===
+            true
         # The deleted catAx has no title at all.
-        @test isnothing(XLSX.Charts.getAxisTitleTextProps(c, XLSX.Charts.getChartAxis(c, 1926562432)))
+        @test isnothing(
+            XLSX.Charts.getAxisTitleTextProps(c, XLSX.Charts.getChartAxis(c, 1926562432))
+        )
 
         # The legend has txPr and no c:tx, so only formatting is settable.
         c = XLSX.Charts.setLegendTextProp(c, :size, 11)
         @test XLSX.Charts.default_run_props(XLSX.Charts.getLegendTextProps(c)).size ≈ 11.0
 
         # Schema order survives creating a title from nothing.
-        t = XLSX.first_element_with_tag(XLSX.first_element_with_tag(XLSX.Charts.chart_root(c), "chart"), "title")
-        @test issorted([XLSX.Charts._slot(XLSX.Charts.CHILD_ORDER[(XLSX.Charts.NS_C, "title")], XLSX.localname(k))
-                        for k in XML.eachelement(t)])
+        t = XLSX.first_element_with_tag(
+            XLSX.first_element_with_tag(XLSX.Charts.chart_root(c), "chart"), "title"
+        )
+        @test issorted([
+            XLSX.Charts._slot(
+                XLSX.Charts.CHILD_ORDER[(XLSX.Charts.NS_C, "title")], XLSX.localname(k)
+            ) for k in XML.eachelement(t)
+        ])
 
         # survives a write and reopen
         XLSX.writexlsx(tmp, xf; overwrite=true)
@@ -931,12 +993,17 @@
 
         # strip series 1's spPr so the setter has to create one
         root = XLSX.Charts.chart_root(c)
-        new = XLSX.Charts.rebuild_path(root, XLSX.Charts._series_path(c, root, 1)[1],
+        new = XLSX.Charts.rebuild_path(
+            root,
+            XLSX.Charts._series_path(c, root, 1)[1],
             s -> XLSX.Charts.remove_child(s, "spPr");
-            prefixes=XLSX.ns_prefixes(root))
+            prefixes=XLSX.ns_prefixes(root),
+        )
         XLSX.Charts.set_chart_root!(c, new)
         @test XLSX.Charts.setSeriesFill(c, 1, "FF00B0F0") === c
-        @test XLSX.XML.tag(XLSX.first_element_with_tag(XLSX.Charts._series(c, 1).raw, "spPr")) == "c:spPr"
+        @test XLSX.XML.tag(
+            XLSX.first_element_with_tag(XLSX.Charts._series(c, 1).raw, "spPr")
+        ) == "c:spPr"
         SAVE_FILES && save_outfile(xf)
         isfile(tmp) && rm(tmp)
     end
@@ -947,9 +1014,11 @@
         xf = XLSX.openxlsx(tmp; mode="rw")
         local c = only(filter(x -> x isa XLSX.Charts.Chart, XLSX.Charts.getCharts(xf)))
         c = XLSX.Charts.setChartTitleTextProp(c, :size, 18)
-        @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(c)).size ≈ 18.0
+        @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(c)).size ≈
+            18.0
         rich = XLSX.first_element_with_tag(
-            XLSX.first_element_with_tag(XLSX.Charts.getChartTitleNode(c), "tx"), "rich")
+            XLSX.first_element_with_tag(XLSX.Charts.getChartTitleNode(c), "tx"), "rich"
+        )
         for r in XLSX.elements_with_tag(XLSX.first_element_with_tag(rich, "p"), "r")
             rpr = XLSX.first_element_with_tag(r, "rPr")
             isnothing(rpr) || @test isempty(XLSX.get_attr(rpr, "sz"))
@@ -1024,7 +1093,8 @@
         @test XLSX.Charts.setAxisTitleText(c, ax, "Revenue") === c
         @test XLSX.Charts.text_content(XLSX.Charts.getAxisTitleText(c, ax)) == "Revenue"
         XLSX.Charts.setAxisTitleTextProp(c, ax, :bold, true)
-        @test XLSX.Charts.default_run_props(XLSX.Charts.getAxisTitleText(c, ax)).bold === true
+        @test XLSX.Charts.default_run_props(XLSX.Charts.getAxisTitleText(c, ax)).bold ===
+            true
         @test XLSX.Charts.getAxisCrossBetween(c, ax) === :between           # scalars still read
         SAVE_FILES && save_outfile(xf)
 
@@ -1042,26 +1112,32 @@
         XLSX.Charts.setMarkerSymbol(c, 1, :diamond; point=4)
         XLSX.Charts.setMarkerSymbol(c, 1, :square; point=1)
         @test [d.idx for d in XLSX.Charts.getSeriesDataPoints(c, 1)] == [0, 3]
-        @test XLSX.Charts.getDataPointMarker(c, XLSX.Charts.getSeriesDataPoint(c, 1, 4)).symbol === :diamond
-        @test XLSX.Charts.getDataPointMarker(c, XLSX.Charts.getSeriesDataPoint(c, 1, 1)).symbol === :square
+        @test XLSX.Charts.getDataPointMarker(c, XLSX.Charts.getSeriesDataPoint(c, 1, 4)).symbol ===
+            :diamond
+        @test XLSX.Charts.getDataPointMarker(c, XLSX.Charts.getSeriesDataPoint(c, 1, 1)).symbol ===
+            :square
 
         # A second write to an existing point edits it rather than adding another.
         XLSX.Charts.setMarkerSize(c, 1, 9; point=4)
         @test length(XLSX.Charts.getSeriesDataPoints(c, 1)) == 2
-        @test XLSX.Charts.getDataPointMarker(c, XLSX.Charts.getSeriesDataPoint(c, 1, 4)).size == 9
+        @test XLSX.Charts.getDataPointMarker(c, XLSX.Charts.getSeriesDataPoint(c, 1, 4)).size ==
+            9
 
         # A created label is formatted but not switched on. Point 1 has a value,
         # so if the flags were wrong the label would be visible.
         XLSX.Charts.setLabelTextProp(c, 1, 1, :bold, true)
         dl = XLSX.Charts.getSeriesDataLabel(c, 1, 1)
         @test !isnothing(dl)
-        @test XLSX.Charts.default_run_props(XLSX.Charts.getDataLabelTextProps(c, dl)).bold === true
+        @test XLSX.Charts.default_run_props(XLSX.Charts.getDataLabelTextProps(c, dl)).bold ===
+            true
         n = XLSX.Charts._node(c, dl)
         @test all(f -> XLSX.Charts._bool_val(n, f) === false, XLSX.Charts.DLBLS_FLAGS)
 
         # And one with typed text.
         XLSX.Charts.setLabelText(c, 1, 5, "peak")
-        @test XLSX.Charts.text_content(XLSX.Charts.getDataLabelText(c, XLSX.Charts.getSeriesDataLabel(c, 1, 5))) == "peak"
+        @test XLSX.Charts.text_content(
+            XLSX.Charts.getDataLabelText(c, XLSX.Charts.getSeriesDataLabel(c, 1, 5))
+        ) == "peak"
 
         # Deleting the typed label at e removes its text; undeleting removes the override.
         XLSX.Charts.setLabelDeleted(c, 1, 5, true)
@@ -1107,12 +1183,16 @@
         @test p.size == 7
         XLSX.Charts.setMarkerSize(c, 1, 9; point=2)                     # an existing point marker keeps its own
         XLSX.Charts.setMarkerSymbol(c, 1, :square; point=2)
-        @test XLSX.Charts.getDataPointMarker(c, XLSX.Charts.getSeriesDataPoints(c, 1)[1]).size == 9
+        @test XLSX.Charts.getDataPointMarker(c, XLSX.Charts.getSeriesDataPoints(c, 1)[1]).size ==
+            9
         XLSX.Charts.setMarker(c, 1; point=3, symbol=:triangle, size=4)   # a size given explicitly wins
-        @test XLSX.Charts.getDataPointMarker(c, XLSX.Charts.getSeriesDataPoints(c, 1)[2]).size == 4
+        @test XLSX.Charts.getDataPointMarker(c, XLSX.Charts.getSeriesDataPoints(c, 1)[2]).size ==
+            4
         XLSX.Charts.setMarker(c, 2; symbol=:circle, size=:inherit)       # series 2 sets no size ...
         XLSX.Charts.setMarkerSymbol(c, 2, :x; point=1)
-        @test isnothing(XLSX.Charts.getDataPointMarker(c, XLSX.Charts.getSeriesDataPoints(c, 2)[1]).size)  # ... so neither does its point
+        @test isnothing(
+            XLSX.Charts.getDataPointMarker(c, XLSX.Charts.getSeriesDataPoints(c, 2)[1]).size
+        )  # ... so neither does its point
 
         SAVE_FILES && save_outfile(xf)
     end
@@ -1165,8 +1245,12 @@
             @test_throws XLSX.XLSXError XLSX.Charts.setAxisOrientation(c, catax, :reverse)
             c = XLSX.Charts.setAxisScaling(c, valax; orientation=:maxMin, min=-1, max=1)
             sc = XLSX.first_element_with_tag(XLSX.Charts._axnode(c, valax), "scaling")
-            @test issorted([findfirst(==(XLSX.localname(k)), XLSX.Charts.CHILD_ORDER[(XLSX.Charts.NS_C, "scaling")])
-                            for k in XML.eachelement(sc)])
+            @test issorted([
+                findfirst(
+                    ==(XLSX.localname(k)),
+                    XLSX.Charts.CHILD_ORDER[(XLSX.Charts.NS_C, "scaling")],
+                ) for k in XML.eachelement(sc)
+            ])
 
             # crosses and crossesAt replace each other; :inherit removes only its own
             @test XLSX.Charts.getAxisCrosses(c, valax) === :autoZero
@@ -1220,8 +1304,12 @@
             lg = XLSX.Charts._legend(c)
             entries = [k for k in XML.eachelement(lg) if XLSX.localname(k) == "legendEntry"]
             @test [XLSX.Charts._int_val(k, "idx") for k in entries] == [0, 1, 2]
-            @test issorted([findfirst(==(XLSX.localname(k)), XLSX.Charts.CHILD_ORDER[(XLSX.Charts.NS_C, "legend")])
-                            for k in XML.eachelement(lg)])
+            @test issorted([
+                findfirst(
+                    ==(XLSX.localname(k)),
+                    XLSX.Charts.CHILD_ORDER[(XLSX.Charts.NS_C, "legend")],
+                ) for k in XML.eachelement(lg)
+            ])
             @test_throws XLSX.XLSXError XLSX.Charts.setLegendEntryDeleted(c, 1, :hide)
             @test XLSX.Charts.setLegendEntryDeleted(c, Int[], true) === c
             c = XLSX.Charts.setLegendEntryDeleted(c, 1:3, :inherit)
@@ -1233,7 +1321,8 @@
                 c = XLSX.Charts.setLegendPos(c, p)
                 @test XLSX.Charts.getLegendPos(c) === p
             end
-            for (alias, p) in (:bottom => :b, :top => :t, :left => :l, :right => :r, :topRight => :tr)
+            for (alias, p) in
+                (:bottom => :b, :top => :t, :left => :l, :right => :r, :topRight => :tr)
                 c = XLSX.Charts.setLegendPos(c, alias)
                 @test XLSX.Charts.getLegendPos(c) === p
             end
@@ -1254,14 +1343,22 @@
             # a dragged legend's manual layout gives way to the position
             lkey = (XLSX.Charts.NS_C, "legend")
             pfx = XLSX.Charts.ns_prefixes(XLSX.Charts.chart_root(c))
-            c = XLSX.Charts._set_legend(c, (lg, key, _) -> XLSX.Charts.insert_child(lg, key,
-                    XML.Element(XLSX.Charts.prefixed_tag(pfx[XLSX.Charts.NS_C], "layout"))))
+            c = XLSX.Charts._set_legend(
+                c,
+                (lg, key, _) -> XLSX.Charts.insert_child(
+                    lg,
+                    key,
+                    XML.Element(XLSX.Charts.prefixed_tag(pfx[XLSX.Charts.NS_C], "layout")),
+                ),
+            )
             @test !isnothing(XLSX.first_element_with_tag(XLSX.Charts._legend(c), "layout"))
             c = XLSX.Charts.setLegendPos(c, :tr; overlay=true)
             lg = XLSX.Charts._legend(c)
             @test isnothing(XLSX.first_element_with_tag(lg, "layout"))
-            @test issorted([findfirst(==(XLSX.localname(k)), XLSX.Charts.CHILD_ORDER[lkey])
-                            for k in XML.eachelement(lg)])
+            @test issorted([
+                findfirst(==(XLSX.localname(k)), XLSX.Charts.CHILD_ORDER[lkey]) for
+                k in XML.eachelement(lg)
+            ])
             @test XLSX.Charts.getLegendEntryDeleted(c, 1) === true                 # entries kept
 
             # survives a write and reopen
@@ -1286,16 +1383,15 @@
         finally
             isfile(tmp) && rm(tmp)
         end
-
     end
 
     @testset "empty cells: dispBlanksAs" begin
-        C  = XLSX.Charts
+        C = XLSX.Charts
         xf = XLSX.newxlsx()
         ws = xf[1]
         ws["A1"] = ["X" "Y"; 1 10; 2 missing; 3 30]
-        c = C.addChart(ws, :line; anchor = "D2:K16")
-        C.addSeries(c, "B2:B4"; categories = "A2:A4")
+        c = C.addChart(ws, :line; anchor="D2:K16")
+        C.addSeries(c, "B2:B4"; categories="A2:A4")
         @test C.getChartDispBlanksAs(c) === :gap                              # as the templates write
         for v in (:zero, :span, :gap)
             @test C.setChartDispBlanksAs(c, v) === c
@@ -1313,18 +1409,29 @@
         @test isnothing(XLSX.first_element_with_tag(ch, "dispBlanksAs"))
         @test isnothing(C.getChartDispBlanksAs(c))
         C.setChartDispBlanksAs(c, :span)
-        ch    = C._chartnode(c)
+        ch = C._chartnode(c)
         order = C.CHILD_ORDER[(C.NS_C, "chart")]
-        @test issorted([findfirst(==(XLSX.localname(k)), order) for k in XML.eachelement(ch)])
+        @test issorted([
+            findfirst(==(XLSX.localname(k)), order) for k in XML.eachelement(ch)
+        ])
         @test count(k -> XLSX.localname(k) == "dispBlanksAs", XML.eachelement(ch)) == 1
 
         # the schema's default where `val` is left out
         pfx = C.ns_prefixes(C.chart_root(c))
         key = (C.NS_C, "chart")
-        C.set_chart_root!(c, C.rebuild_path(C.chart_root(c), [key => "chart"],
-            n -> C.insert_child(C.remove_child(n, "dispBlanksAs"), key,
-                                XML.Element(C.prefixed_tag(pfx[C.NS_C], "dispBlanksAs")));
-            prefixes = pfx))
+        C.set_chart_root!(
+            c,
+            C.rebuild_path(
+                C.chart_root(c),
+                [key => "chart"],
+                n -> C.insert_child(
+                    C.remove_child(n, "dispBlanksAs"),
+                    key,
+                    XML.Element(C.prefixed_tag(pfx[C.NS_C], "dispBlanksAs")),
+                );
+                prefixes=pfx,
+            ),
+        )
         @test C.getChartDispBlanksAs(c) === :zero
         C.setChartDispBlanksAs(c, :span)
 
@@ -1332,7 +1439,7 @@
         tmp = "chart_dispblanksas.xlsx"
         try
             SAVE_FILES && save_outfile(xf)
-            XLSX.writexlsx(tmp, xf; overwrite = true)
+            XLSX.writexlsx(tmp, xf; overwrite=true)
             xf2 = XLSX.readxlsx(tmp)
             @test C.getChartDispBlanksAs(only(C.getCharts(xf2[1]))) === :span
             @test ismissing(xf2[1]["B3"])
@@ -1351,9 +1458,12 @@
             catax = only(filter(a -> a.kind === :catAx, axs))
             valax = only(filter(a -> a.kind === :valAx, axs))
             snapshot(c) = XML.write(XLSX.Charts.chart_root(c))
-            axorder(c, ax) = issorted([findfirst(==(XLSX.localname(k)),
-                XLSX.Charts.CHILD_ORDER[(XLSX.Charts.NS_C, String(ax.kind))])
-                                       for k in XML.eachelement(XLSX.Charts._axnode(c, ax))])
+            axorder(c, ax) = issorted([
+                findfirst(
+                    ==(XLSX.localname(k)),
+                    XLSX.Charts.CHILD_ORDER[(XLSX.Charts.NS_C, String(ax.kind))],
+                ) for k in XML.eachelement(XLSX.Charts._axnode(c, ax))
+            ])
 
             # tick marks, in either vocabulary
             @test XLSX.Charts.getAxisMajorTickMark(c, catax) === :none
@@ -1364,13 +1474,16 @@
             c = XLSX.Charts.setAxisMinorTickMark(c, valax, :inside)
             @test XLSX.Charts.getAxisMinorTickMark(c, valax) === :in
             before = snapshot(c)
-            @test_throws XLSX.XLSXError XLSX.Charts.setAxisMajorTickMark(c, valax, :sideways)
+            @test_throws XLSX.XLSXError XLSX.Charts.setAxisMajorTickMark(
+                c, valax, :sideways
+            )
             @test snapshot(c) == before                                          # atomic
             c = XLSX.Charts.setAxisMinorTickMark(c, valax, :inherit)
             @test isnothing(XLSX.Charts.getAxisMinorTickMark(c, valax))
 
             # gridlines: presence is the switch
-            has(c, ax, tag) = !isnothing(XLSX.first_element_with_tag(XLSX.Charts._axnode(c, ax), tag))
+            has(c, ax, tag) =
+                !isnothing(XLSX.first_element_with_tag(XLSX.Charts._axnode(c, ax), tag))
             @test has(c, valax, "majorGridlines")
             c = XLSX.Charts.setAxisGridlines(c, valax; major=false)
             @test !has(c, valax, "majorGridlines")
@@ -1378,8 +1491,10 @@
             @test has(c, valax, "majorGridlines") && has(c, valax, "minorGridlines")
             @test axorder(c, valax)
             c = XLSX.Charts.setAxisGridlines(c, valax; major=true)                # already there: no-op
-            @test count(k -> XLSX.localname(k) == "majorGridlines",
-                XML.eachelement(XLSX.Charts._axnode(c, valax))) == 1
+            @test count(
+                k -> XLSX.localname(k) == "majorGridlines",
+                XML.eachelement(XLSX.Charts._axnode(c, valax)),
+            ) == 1
             @test_throws XLSX.XLSXError XLSX.Charts.setAxisGridlines(c, valax; minor=:off)
             @test XLSX.Charts.setAxisGridlines(c, valax) === c
             c = XLSX.Charts.setAxisGridlines(c, valax; major=false, minor=false)
@@ -1389,9 +1504,13 @@
             c = XLSX.Charts.setAxisTextProp(c, catax, :latin, "Comic Sans MS")
             txpr = XLSX.first_element_with_tag(XLSX.Charts._axnode(c, catax), "txPr")
             p = XLSX.first_element_with_tag(txpr, "p")
-            rpr = XLSX.first_element_with_tag(XLSX.first_element_with_tag(p, "pPr"), "defRPr")
+            rpr = XLSX.first_element_with_tag(
+                XLSX.first_element_with_tag(p, "pPr"), "defRPr"
+            )
             @test XLSX.Charts._attr(rpr, "sz") == "1400"
-            @test XLSX.Charts._attr(XLSX.first_element_with_tag(rpr, "latin"), "typeface") == "Comic Sans MS"
+            @test XLSX.Charts._attr(
+                XLSX.first_element_with_tag(rpr, "latin"), "typeface"
+            ) == "Comic Sans MS"
 
             # Excel's names are accepted as aliases for the DrawingML fields
             c = XLSX.Charts.setAxisTextProp(c, catax, :font, "Arial")
@@ -1399,11 +1518,20 @@
                 XLSX.first_element_with_tag(
                     XLSX.first_element_with_tag(
                         XLSX.first_element_with_tag(XLSX.Charts._axnode(c, catax), "txPr"),
-                        "p"), "pPr"), "defRPr")
-            @test XLSX.Charts._attr(XLSX.first_element_with_tag(rpr, "latin"), "typeface") == "Arial"
+                        "p",
+                    ),
+                    "pPr",
+                ),
+                "defRPr",
+            )
+            @test XLSX.Charts._attr(
+                XLSX.first_element_with_tag(rpr, "latin"), "typeface"
+            ) == "Arial"
             c = XLSX.Charts.setAxisTextProp(c, catax, :color, "FF0000")
             @test XLSX.Charts.getAxisTextProps(c, catax) isa XLSX.Charts.DrawingText
-            @test_throws XLSX.XLSXError XLSX.Charts.setAxisTextProp(c, catax, :typeface, "Arial")
+            @test_throws XLSX.XLSXError XLSX.Charts.setAxisTextProp(
+                c, catax, :typeface, "Arial"
+            )
 
             # axis line and plot area border
             @test !XLSX.Charts.hasLine(XLSX.Charts.getAxisShapeProps(c, valax))  # template: noFill
@@ -1413,14 +1541,20 @@
             c = XLSX.Charts.setAxisLine(c, valax, :none)
             @test !XLSX.Charts.hasLine(XLSX.Charts.getAxisShapeProps(c, valax))
             c = XLSX.Charts.setAxisLine(c, valax, :inherit)
-            @test isnothing(XLSX.first_element_with_tag(XLSX.Charts.getAxisShapeProps(c, valax).raw, "ln"))
+            @test isnothing(
+                XLSX.first_element_with_tag(
+                    XLSX.Charts.getAxisShapeProps(c, valax).raw, "ln"
+                ),
+            )
             @test_throws XLSX.XLSXError XLSX.Charts.setAxisLine(c, valax, :dotted)
 
             @test !XLSX.Charts.hasLine(XLSX.Charts.getPlotAreaShapeProps(c))
             c = XLSX.Charts.setPlotAreaLine(c; color="000000")
             @test XLSX.Charts.hasLine(XLSX.Charts.getPlotAreaShapeProps(c))
             c = XLSX.Charts.setPlotAreaLine(c, :inherit)
-            @test isnothing(XLSX.first_element_with_tag(XLSX.Charts.getPlotAreaShapeProps(c).raw, "ln"))
+            @test isnothing(
+                XLSX.first_element_with_tag(XLSX.Charts.getPlotAreaShapeProps(c).raw, "ln")
+            )
             c = XLSX.Charts.setPlotAreaLine(c; color="000000")
 
             # major and minor units: value and date axes only
@@ -1445,7 +1579,9 @@
             @test XLSX.Charts._bool_val(title(c, valax), "overlay") === false
             @test [XLSX.localname(k) for k in XML.eachelement(title(c, valax))] == ["tx", "overlay", "spPr", "txPr"]
             c = XLSX.Charts.setAxisTitleText(c, valax, "Share of responses")       # replaced, not duplicated
-            @test count(k -> XLSX.localname(k) == "overlay", XML.eachelement(title(c, valax))) == 1
+            @test count(
+                k -> XLSX.localname(k) == "overlay", XML.eachelement(title(c, valax))
+            ) == 1
             @test axorder(c, valax)
             # the chart title's own overlay is kept as it was
             ov = XLSX.Charts._bool_val(XLSX.Charts.getChartTitleNode(c), "overlay")
@@ -1465,7 +1601,9 @@
             @test XLSX.Charts.getAxisMajorUnit(c2, val2) ≈ 0.2
             @test XLSX.Charts.hasLine(XLSX.Charts.getPlotAreaShapeProps(c2))
             @test XLSX.Charts._bool_val(title(c2, val2), "overlay") === false
-            @test isnothing(XLSX.first_element_with_tag(XLSX.Charts._axnode(c2, val2), "majorGridlines"))
+            @test isnothing(
+                XLSX.first_element_with_tag(XLSX.Charts._axnode(c2, val2), "majorGridlines")
+            )
         finally
             isfile(tmp) && rm(tmp)
         end
@@ -1476,16 +1614,21 @@
         function rich_fixture()
             xf = XLSX.newxlsx()
             ws = xf[1]
-            ws["A1"] = "Q1"; ws["A2"] = 10; ws["A3"] = 20; ws["B1"] = 2026
+            ws["A1"] = "Q1"
+            ws["A2"] = 10
+            ws["A3"] = 20
+            ws["B1"] = 2026
             ws["C1"] = XLSX.RichTextString(
                 XLSX.RichTextRun("Big", [:bold => true, :color => "red"]),
-                XLSX.RichTextRun(" red", [:bold => true, :color => "red", :italic => true]))
-            c = XLSX.Charts.addChart(ws, :column; anchor = "D2:K16")
+                XLSX.RichTextRun(" red", [:bold => true, :color => "red", :italic => true]),
+            )
+            c = XLSX.Charts.addChart(ws, :column; anchor="D2:K16")
             XLSX.Charts.addSeries(c, "A2:A3")
             return xf, c
         end
         title_node(c) = XLSX.first_element_with_tag(
-            XLSX.first_element_with_tag(XLSX.Charts.chart_root(c), "chart"), "title")
+            XLSX.first_element_with_tag(XLSX.Charts.chart_root(c), "chart"), "title"
+        )
         run_props(atts) = XLSX.Charts._rich_run_props(atts)
 
         @testset "attribute mapping" begin
@@ -1519,22 +1662,39 @@
 
             # Written as Excel writes them: baseline in thousandths of a percent.
             xf, c = rich_fixture()
-            rts = XLSX.RichTextString(XLSX.RichTextRun("x"),
-                                      XLSX.RichTextRun("2", [:vertAlign => "superscript"]),
-                                      XLSX.RichTextRun("i", [:vertAlign => "subscript"]))
+            rts = XLSX.RichTextString(
+                XLSX.RichTextRun("x"),
+                XLSX.RichTextRun("2", [:vertAlign => "superscript"]),
+                XLSX.RichTextRun("i", [:vertAlign => "subscript"]),
+            )
             XLSX.Charts.setChartTitleText(c, rts)
-            rprs = collect(XLSX.elements_with_tag(only(XLSX.elements_with_tag(XLSX.first_element_with_tag(
-                       XLSX.first_element_with_tag(title_node(c), "tx"), "rich"), "p")), "r"))
+            rprs = collect(
+                XLSX.elements_with_tag(
+                    only(
+                        XLSX.elements_with_tag(
+                            XLSX.first_element_with_tag(
+                                XLSX.first_element_with_tag(title_node(c), "tx"), "rich"
+                            ),
+                            "p",
+                        ),
+                    ),
+                    "r",
+                ),
+            )
             @test isnothing(XLSX.first_element_with_tag(rprs[1], "rPr"))   # no attributes, no rPr
-            @test [XLSX.get_attr(XLSX.first_element_with_tag(r, "rPr"), "baseline") for r in rprs[2:3]] ==
-                  ["30000", "-25000"]
+            @test [
+                XLSX.get_attr(XLSX.first_element_with_tag(r, "rPr"), "baseline") for
+                r in rprs[2:3]
+            ] == ["30000", "-25000"]
             SAVE_FILES && save_outfile(xf)
         end
 
         @testset "newlines" begin
-            rts = XLSX.RichTextString(XLSX.RichTextRun("one\ntwo", [:bold => true]),
-                                      XLSX.RichTextRun(" three\r\n", [:italic => true]),
-                                      XLSX.RichTextRun("\nfour"))
+            rts = XLSX.RichTextString(
+                XLSX.RichTextRun("one\ntwo", [:bold => true]),
+                XLSX.RichTextRun(" three\r\n", [:italic => true]),
+                XLSX.RichTextRun("\nfour"),
+            )
             # In a text body a newline starts a paragraph.
             t = XLSX.Charts.DrawingText(rts)
             @test length(t.paragraphs) == 4
@@ -1547,7 +1707,9 @@
             @test [r.text for r in t.paragraphs[4].runs] == ["four"]
             @test XLSX.Charts.text_content(t) == "one\ntwo three\n\nfour"
             # A blank line keeps the formatting of the run its newline is in.
-            t2 = XLSX.Charts.DrawingText(XLSX.RichTextString(XLSX.RichTextRun("a\n\nb", [:size => 9])))
+            t2 = XLSX.Charts.DrawingText(
+                XLSX.RichTextString(XLSX.RichTextRun("a\n\nb", [:size => 9]))
+            )
             @test t2.paragraphs[2].endprops.size == 9.0
 
             # In a paragraph it is an a:br, carrying the run's formatting.
@@ -1560,8 +1722,10 @@
 
         @testset "setters keep run formatting" begin
             xf, c = rich_fixture()
-            rts = XLSX.RichTextString(XLSX.RichTextRun("Revenue", [:bold => true, :size => 16]),
-                                      XLSX.RichTextRun(" £m", [:color => "blue", :italic => true]))
+            rts = XLSX.RichTextString(
+                XLSX.RichTextRun("Revenue", [:bold => true, :size => 16]),
+                XLSX.RichTextRun(" £m", [:color => "blue", :italic => true]),
+            )
             XLSX.Charts.setChartTitleText(c, rts)
             g = XLSX.Charts.getChartTitleText(c)
             @test XLSX.Charts.text_content(g) == "Revenue £m"
@@ -1586,9 +1750,11 @@
         @testset "addChart with a RichTextString title" begin
             xf, _ = rich_fixture()
             ws = xf[1]
-            rts = XLSX.RichTextString(XLSX.RichTextRun("Sales", [:bold => true]),
-                                      XLSX.RichTextRun(" 2026\nby region", [:color => "red"]))
-            c = XLSX.Charts.addChart(ws, :line; anchor = "D20:K34", title = rts)
+            rts = XLSX.RichTextString(
+                XLSX.RichTextRun("Sales", [:bold => true]),
+                XLSX.RichTextRun(" 2026\nby region", [:color => "red"]),
+            )
+            c = XLSX.Charts.addChart(ws, :line; anchor="D20:K34", title=rts)
             g = XLSX.Charts.getChartTitleText(c)
             @test XLSX.Charts.text_content(g) == "Sales 2026\nby region"
             @test length(g.paragraphs) == 2
@@ -1599,19 +1765,21 @@
             end
             # ... and the runs carry only their own attributes, with no lang.
             r1, r2 = g.paragraphs[1].runs
-            @test r1.props.bold === true && isnothing(r1.props.size) && isnothing(r1.props.lang)
+            @test r1.props.bold === true &&
+                isnothing(r1.props.size) &&
+                isnothing(r1.props.lang)
             @test r2.props.fill.fgcolor.val == "FF0000" && isnothing(r2.props.bold)
             @test g.paragraphs[2].runs[1].props.fill.fgcolor.val == "FF0000"
 
             # A plain string title keeps the template's formatting; its run has no a:rPr.
-            p = XLSX.Charts.addChart(ws, :bar; anchor = "D40:K54", title = "Plain")
+            p = XLSX.Charts.addChart(ws, :bar; anchor="D40:K54", title="Plain")
             gp = XLSX.Charts.getChartTitleText(p)
             @test XLSX.Charts.text_content(gp) == "Plain"
             @test only(gp.paragraphs).props.defprops.size ≈ 14.0
             @test isnothing(only(only(gp.paragraphs).runs).props)
 
             # A newline in a plain title starts a paragraph, as setChartTitleText does.
-            m = XLSX.Charts.addChart(ws, :bar; anchor = "D60:K74", title = "Two\nlines")
+            m = XLSX.Charts.addChart(ws, :bar; anchor="D60:K74", title="Two\nlines")
             gm = XLSX.Charts.getChartTitleText(m)
             @test [only(p.runs).text for p in gm.paragraphs] == ["Two", "lines"]
             @test all(p -> p.props.defprops.size ≈ 14.0, gm.paragraphs)
@@ -1623,8 +1791,17 @@
             tmp = "chart_bound_titles.xlsx"
             try
                 # A typed title, formatted, becomes bound: the formatting moves to c:txPr.
-                XLSX.Charts.setChartTitleText(c, XLSX.Charts.DrawingText(XLSX.Charts.DrawingParagraph(
-                    XLSX.Charts.DrawingRun("Typed", props = XLSX.Charts.DrawingRunProps(italic = true, size = 20.0)))))
+                XLSX.Charts.setChartTitleText(
+                    c,
+                    XLSX.Charts.DrawingText(
+                        XLSX.Charts.DrawingParagraph(
+                            XLSX.Charts.DrawingRun(
+                                "Typed",
+                                props=XLSX.Charts.DrawingRunProps(italic=true, size=20.0),
+                            ),
+                        ),
+                    ),
+                )
                 atd = XLSX.Charts.getAutoTitleDeleted(c)
                 XLSX.Charts.setChartTitleText(c, XLSX.CellRef("A1"))
                 @test XLSX.Charts.getChartTitleRef(c) == "Sheet1!\$A\$1"
@@ -1646,9 +1823,12 @@
 
                 # An empty cell binds, caching no value: ptCount 1, no c:pt.
                 XLSX.Charts.setChartTitleText(c, XLSX.CellRef("Z99"))
-                sr = XLSX.first_element_with_tag(XLSX.first_element_with_tag(title_node(c), "tx"), "strRef")
+                sr = XLSX.first_element_with_tag(
+                    XLSX.first_element_with_tag(title_node(c), "tx"), "strRef"
+                )
                 cache = XLSX.first_element_with_tag(sr, "strCache")
-                @test XLSX.get_attr(XLSX.first_element_with_tag(cache, "ptCount"), "val") == "1"
+                @test XLSX.get_attr(XLSX.first_element_with_tag(cache, "ptCount"), "val") ==
+                    "1"
                 @test isnothing(XLSX.first_element_with_tag(cache, "pt"))
                 @test isnothing(XLSX.Charts.getChartTitle(c))             # as for a cx: title
 
@@ -1661,14 +1841,17 @@
                 @test d.italic === true                          # kept from the earlier typed title
                 @test XLSX.Charts.getChartTitle(c) == "Big red"
                 # On a title with no italic, the cell's one italic run adds none.
-                b0 = XLSX.Charts.addChart(xf[1], :column; anchor = "D60:K74", title = XLSX.SheetCellRef("Sheet1!C1"))
+                b0 = XLSX.Charts.addChart(
+                    xf[1], :column; anchor="D60:K74", title=XLSX.SheetCellRef("Sheet1!C1")
+                )
                 d0 = XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(b0))
                 @test d0.bold === true && d0.italic === false   # the template's i="0"
 
                 # Bound back to typed: c:rich returns and the reference is gone.
                 XLSX.Charts.setChartTitleText(c, "Typed again")
                 @test isnothing(XLSX.Charts.getChartTitleRef(c))
-                @test XLSX.Charts.text_content(XLSX.Charts.getChartTitleText(c)) == "Typed again"
+                @test XLSX.Charts.text_content(XLSX.Charts.getChartTitleText(c)) ==
+                    "Typed again"
                 tx = XLSX.first_element_with_tag(title_node(c), "tx")
                 @test isnothing(XLSX.first_element_with_tag(tx, "strRef"))
 
@@ -1680,7 +1863,9 @@
                 @test isnothing(XLSX.Charts.getAxisTitleText(c, ax))
                 @test XLSX.Charts.getAxisTitle(c, ax) == "2026"           # the cached text
                 r = XLSX.Charts.getAxisTitleRange(c, ax)
-                @test r isa XLSX.SheetCellRef && r.sheet == "Sheet1" && r.cellref == XLSX.CellRef("B1")
+                @test r isa XLSX.SheetCellRef &&
+                    r.sheet == "Sheet1" &&
+                    r.cellref == XLSX.CellRef("B1")
                 vax = first(XLSX.Charts.getChartAxes(c, :value))
                 XLSX.Charts.setAxisTitleText(c, vax, "Units")
                 vax = first(XLSX.Charts.getChartAxes(c, :value))
@@ -1691,30 +1876,38 @@
                 @test XLSX.Charts.getAxisTitleRef(c, vax) == "Sheet1!\$C\$1"
 
                 # addChart binds too; a string is never read as a reference.
-                b = XLSX.Charts.addChart(xf[1], :column; anchor = "D20:K34", title = XLSX.CellRef("A1"))
+                b = XLSX.Charts.addChart(
+                    xf[1], :column; anchor="D20:K34", title=XLSX.CellRef("A1")
+                )
                 @test XLSX.Charts.getChartTitleRef(b) == "Sheet1!\$A\$1"
-                @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(b)).size ≈ 14.0
-                s = XLSX.Charts.addChart(xf[1], :column; anchor = "D40:K54", title = "A1")
+                @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(b)).size ≈
+                    14.0
+                s = XLSX.Charts.addChart(xf[1], :column; anchor="D40:K54", title="A1")
                 @test isnothing(XLSX.Charts.getChartTitleRef(s))
                 @test XLSX.Charts.text_content(XLSX.Charts.getChartTitleText(s)) == "A1"
                 # A bad reference fails before the chart is added.
                 n = length(XLSX.Charts.getCharts(xf[1]))
-                @test_throws XLSX.XLSXError XLSX.Charts.addChart(xf[1], :column; anchor = "D80:K94",
-                                                                 title = XLSX.SheetCellRef("Nope!A1"))
+                @test_throws XLSX.XLSXError XLSX.Charts.addChart(
+                    xf[1], :column; anchor="D80:K94", title=XLSX.SheetCellRef("Nope!A1")
+                )
                 @test length(XLSX.Charts.getCharts(xf[1])) == n
 
                 # Survives a write and reopen.
                 SAVE_FILES && save_outfile(xf)
-                XLSX.writexlsx(tmp, xf; overwrite = true)
+                XLSX.writexlsx(tmp, xf; overwrite=true)
                 cs = XLSX.Charts.getCharts(XLSX.openxlsx(tmp)[1])
                 c2 = cs[findfirst(x -> XLSX.Charts.getChartTitle(x) == "Typed again", cs)]
                 ax2 = first(XLSX.Charts.getChartAxes(c2, :category))
                 @test XLSX.Charts.getAxisTitleRef(c2, ax2) == "Sheet1!\$B\$1"
                 vax2 = first(XLSX.Charts.getChartAxes(c2, :value))
                 @test XLSX.Charts.getAxisTitleRef(c2, vax2) == "Sheet1!\$C\$1"
-                d2 = XLSX.Charts.default_run_props(XLSX.Charts.getAxisTitleTextProps(c2, vax2))
+                d2 = XLSX.Charts.default_run_props(
+                    XLSX.Charts.getAxisTitleTextProps(c2, vax2)
+                )
                 @test d2.bold === true && d2.fill.fgcolor.val == "FF0000"
-                b2 = cs[findfirst(x -> XLSX.Charts.getChartTitleRef(x) == "Sheet1!\$A\$1", cs)]
+                b2 = cs[findfirst(
+                    x -> XLSX.Charts.getChartTitleRef(x) == "Sheet1!\$A\$1", cs
+                )]
                 @test XLSX.Charts.getChartTitle(b2) == "Q1"
             finally
                 isfile(tmp) && rm(tmp)
@@ -1725,12 +1918,14 @@
             xf, c = rich_fixture()
             tmp = "chart_rich_titles.xlsx"
             try
-                rts = XLSX.RichTextString(XLSX.RichTextRun("H"),
-                                          XLSX.RichTextRun("2", [:vertAlign => "subscript", :name => "Arial"]),
-                                          XLSX.RichTextRun("O", [:under => true, :strike => false]))
+                rts = XLSX.RichTextString(
+                    XLSX.RichTextRun("H"),
+                    XLSX.RichTextRun("2", [:vertAlign => "subscript", :name => "Arial"]),
+                    XLSX.RichTextRun("O", [:under => true, :strike => false]),
+                )
                 XLSX.Charts.setChartTitleText(c, rts)
                 SAVE_FILES && save_outfile(xf)
-                XLSX.writexlsx(tmp, xf; overwrite = true)
+                XLSX.writexlsx(tmp, xf; overwrite=true)
                 c2 = first(XLSX.Charts.getCharts(XLSX.openxlsx(tmp)[1]))
                 r = only(XLSX.Charts.getChartTitleText(c2).paragraphs).runs
                 @test [x.text for x in r] == ["H", "2", "O"]
@@ -1757,15 +1952,23 @@
                 check(XLSX.Charts.getChartTitleText(c))
                 ax = first(XLSX.Charts.getChartAxes(c, :value))
                 XLSX.Charts.setAxisTitleText(c, ax, ss)
-                check(XLSX.Charts.getAxisTitleText(c, first(XLSX.Charts.getChartAxes(c, :value))))
+                check(
+                    XLSX.Charts.getAxisTitleText(
+                        c, first(XLSX.Charts.getChartAxes(c, :value))
+                    ),
+                )
                 XLSX.Charts.setLabelText(c, 1, 1, ss)
-                check(XLSX.Charts.getDataLabelText(c, XLSX.Charts.getSeriesDataLabel(c, 1, 1)))
-                a = XLSX.Charts.addChart(xf[1], :column; anchor = "D20:K34", title = ss)
+                check(
+                    XLSX.Charts.getDataLabelText(c, XLSX.Charts.getSeriesDataLabel(c, 1, 1))
+                )
+                a = XLSX.Charts.addChart(xf[1], :column; anchor="D20:K34", title=ss)
                 check(XLSX.Charts.getChartTitleText(a))
-                @test only(XLSX.Charts.getChartTitleText(a).paragraphs).props.defprops.size ≈ 14.0
+                @test only(XLSX.Charts.getChartTitleText(a).paragraphs).props.defprops.size ≈
+                    14.0
                 # A substring of a styled string is a styled string too.
                 XLSX.Charts.setChartTitleText(c, SubString(ss, 1, 7))
-                @test only(only(XLSX.Charts.getChartTitleText(c).paragraphs).runs).props.bold === true
+                @test only(only(XLSX.Charts.getChartTitleText(c).paragraphs).runs).props.bold ===
+                    true
                 # An empty one is plain empty text.
                 XLSX.Charts.setChartTitleText(c, styled"")
                 @test XLSX.Charts.text_content(XLSX.Charts.getChartTitleText(c)) == ""
@@ -1779,18 +1982,34 @@
             # Renamed in the tree, not via text: XML.write indents, and whitespace
             # between elements is not what this is testing.
             function reprefixed(c)
-                ren(t) = startswith(t, "c:") ? "ch:" * t[3:end] : startswith(t, "a:") ? "dr:" * t[3:end] : t
+                ren(t) =
+                    if startswith(t, "c:")
+                        "ch:" * t[3:end]
+                    elseif startswith(t, "a:")
+                        "dr:" * t[3:end]
+                    else
+                        t
+                    end
                 root = XLSX.Charts._rewrite(XLSX.Charts.chart_root(c)) do e
-                    typeof(e)(XML.nodetype(e), ren(XML.tag(e)), e.attributes, XML.value(e), e.children)
+                    typeof(e)(
+                        XML.nodetype(e),
+                        ren(XML.tag(e)),
+                        e.attributes,
+                        XML.value(e),
+                        e.children,
+                    )
                 end
-                for (old, new, ns) in (("c", "ch", XLSX.Charts.NS_C), ("a", "dr", XLSX.NS_A))
-                    root = XLSX.with_attribute(XLSX.with_attribute(root, "xmlns:$old", nothing), "xmlns:$new", ns)
+                for (old, new, ns) in
+                    (("c", "ch", XLSX.Charts.NS_C), ("a", "dr", XLSX.NS_A))
+                    root = XLSX.with_attribute(
+                        XLSX.with_attribute(root, "xmlns:$old", nothing), "xmlns:$new", ns
+                    )
                 end
                 XLSX.Charts.set_chart_root!(c, root)
                 return c
             end
             # Every element in the namespaces the part renamed, by prefix as written.
-            function prefixes_used(n, acc = Set{String}())
+            function prefixes_used(n, acc=Set{String}())
                 if XML.nodetype(n) == XML.Element
                     t = XML.tag(n)
                     occursin(':', t) && push!(acc, first(split(t, ':')))
@@ -1806,27 +2025,31 @@
             try
                 reprefixed(c)
                 @test XLSX.ns_prefixes(XLSX.Charts.chart_root(c))[XLSX.Charts.NS_C] == "ch"
-                XLSX.Charts.addSeries(c, "A2:A3"; name_ref = "B1")
+                XLSX.Charts.addSeries(c, "A2:A3"; name_ref="B1")
                 XLSX.Charts.setChartTitleText(c, XLSX.CellRef("C1"))
-                XLSX.Charts.setAxisTitleText(c, first(XLSX.Charts.getChartAxes(c, :value)), XLSX.CellRef("B1"))
+                XLSX.Charts.setAxisTitleText(
+                    c, first(XLSX.Charts.getChartAxes(c, :value)), XLSX.CellRef("B1")
+                )
                 used = prefixes_used(XLSX.Charts.chart_root(c))
                 @test !("c" in used) && !("a" in used)
                 @test length(XLSX.Charts.getChartSeries(c)) == 2
                 @test XLSX.Charts.getChartTitleRef(c) == "Sheet1!\$C\$1"
 
                 # A scatter series' line is built from the template, then renamed.
-                s = XLSX.Charts.addChart(ws, :scatter; anchor = "D20:K34")
-                XLSX.Charts.addSeries(s, "A2:A3"; categories = "A2:A3")
+                s = XLSX.Charts.addChart(ws, :scatter; anchor="D20:K34")
+                XLSX.Charts.addSeries(s, "A2:A3"; categories="A2:A3")
                 reprefixed(s)
-                XLSX.Charts.addSeries(s, "A2:A3"; categories = "A2:A3", line = true)
+                XLSX.Charts.addSeries(s, "A2:A3"; categories="A2:A3", line=true)
                 used = prefixes_used(XLSX.Charts.chart_root(s))
                 @test !("c" in used) && !("a" in used)
                 @test XLSX.Charts.getSeriesLine(s, 2).value.width ≈ 1.5           # 19050 EMU
 
                 SAVE_FILES && save_outfile(xf)
-                XLSX.writexlsx(tmp, xf; overwrite = true)
+                XLSX.writexlsx(tmp, xf; overwrite=true)
                 cs = XLSX.Charts.getCharts(XLSX.openxlsx(tmp)[1])
-                c2 = cs[findfirst(x -> XLSX.Charts.getChartTitleRef(x) == "Sheet1!\$C\$1", cs)]
+                c2 = cs[findfirst(
+                    x -> XLSX.Charts.getChartTitleRef(x) == "Sheet1!\$C\$1", cs
+                )]
                 @test XLSX.Charts.getChartTitle(c2) == "Big red"
                 @test length(XLSX.Charts.getChartSeries(c2)) == 2
             finally
@@ -1840,8 +2063,12 @@
             xf, c = rich_fixture()
             tmp = "chart_indented.xlsx"
             try
-                XLSX.Charts.set_chart_root!(c, XLSX.xml_root_element(
-                    parse(XML.write(XLSX.Charts.chart_root(c)), XML.Node)))
+                XLSX.Charts.set_chart_root!(
+                    c,
+                    XLSX.xml_root_element(
+                        parse(XML.write(XLSX.Charts.chart_root(c)), XML.Node)
+                    ),
+                )
                 chartnode = XLSX.first_element_with_tag(XLSX.Charts.chart_root(c), "chart")
                 @test any(k -> XML.nodetype(k) == XML.Text, XML.children(chartnode))   # it is indented
                 ax = first(XLSX.Charts.getChartAxes(c, :value))
@@ -1852,12 +2079,16 @@
                 XLSX.Charts.setLabelText(c, 1, 1, "Hi")
                 XLSX.Charts.addSeries(c, "A2:A3")
                 t = title_node(c)
-                @test issorted([XLSX.Charts._slot(XLSX.Charts.CHILD_ORDER[(XLSX.Charts.NS_C, "title")], XLSX.localname(k))
-                                for k in XML.eachelement(t)])
+                @test issorted([
+                    XLSX.Charts._slot(
+                        XLSX.Charts.CHILD_ORDER[(XLSX.Charts.NS_C, "title")],
+                        XLSX.localname(k),
+                    ) for k in XML.eachelement(t)
+                ])
                 @test XLSX.Charts.getChartTitleRef(c) == "Sheet1!\$A\$1"
                 @test XLSX.Charts.getSeriesFill(c, 1).value.fgcolor.val == "FF0000"
                 SAVE_FILES && save_outfile(xf)
-                XLSX.writexlsx(tmp, xf; overwrite = true)
+                XLSX.writexlsx(tmp, xf; overwrite=true)
                 c2 = only(XLSX.Charts.getCharts(XLSX.openxlsx(tmp)[1]))
                 @test XLSX.Charts.getChartTitle(c2) == "Q1"
                 @test length(XLSX.Charts.getChartSeries(c2)) == 2
@@ -1867,13 +2098,16 @@
         end
 
         @testset "a new chart's anchor takes the drawing's prefixes" begin
-            drawing_path(xf) = XLSX._drawing_path_for_sheet(xf, XLSX.get_worksheet_internal_file(xf[1]))
+            drawing_path(xf) =
+                XLSX._drawing_path_for_sheet(xf, XLSX.get_worksheet_internal_file(xf[1]))
             drawing_root(xf) = XLSX.xml_root_element(xf.data[drawing_path(xf)])
             function set_drawing_root!(xf, new)
                 doc = xf.data[drawing_path(xf)]
-                xf.data[drawing_path(xf)] = XLSX.Charts.replace_child(doc, XLSX.xml_root_element(doc), new)
+                xf.data[drawing_path(xf)] = XLSX.Charts.replace_child(
+                    doc, XLSX.xml_root_element(doc), new
+                )
             end
-            function element_prefixes(n, acc = Set{String}())
+            function element_prefixes(n, acc=Set{String}())
                 if XML.nodetype(n) == XML.Element
                     t = XML.tag(n)
                     occursin(':', t) && push!(acc, first(split(t, ':')))
@@ -1886,28 +2120,43 @@
             tmp = "chart_drawing_prefixes.xlsx"
             try
                 # Rename the drawing's xdr and a to wd and da, as another tool might.
-                ren(t) = startswith(t, "xdr:") ? "wd:" * t[5:end] : startswith(t, "a:") ? "da:" * t[3:end] : t
+                ren(t) =
+                    if startswith(t, "xdr:")
+                        "wd:" * t[5:end]
+                    elseif startswith(t, "a:")
+                        "da:" * t[3:end]
+                    else
+                        t
+                    end
                 root = XLSX.Charts._rewrite(drawing_root(xf)) do e
-                    typeof(e)(XML.nodetype(e), ren(XML.tag(e)), e.attributes, XML.value(e), e.children)
+                    typeof(e)(
+                        XML.nodetype(e),
+                        ren(XML.tag(e)),
+                        e.attributes,
+                        XML.value(e),
+                        e.children,
+                    )
                 end
                 for (old, new, ns) in (("xdr", "wd", XLSX.NS_XDR), ("a", "da", XLSX.NS_A))
-                    root = XLSX.with_attribute(XLSX.with_attribute(root, "xmlns:$old", nothing), "xmlns:$new", ns)
+                    root = XLSX.with_attribute(
+                        XLSX.with_attribute(root, "xmlns:$old", nothing), "xmlns:$new", ns
+                    )
                 end
                 set_drawing_root!(xf, root)
 
-                XLSX.Charts.addChart(ws, :line; anchor = "D20:K34")
-                XLSX.Charts.addChartEx(ws, :waterfall, "A2:A3"; anchor = "D40:K54")
+                XLSX.Charts.addChart(ws, :line; anchor="D20:K34")
+                XLSX.Charts.addChartEx(ws, :waterfall, "A2:A3"; anchor="D40:K54")
                 used = element_prefixes(drawing_root(xf))
                 @test !("xdr" in used) && !("a" in used)
                 @test "wd" in used && "da" in used
                 SAVE_FILES && save_outfile(xf)
-                XLSX.writexlsx(tmp, xf; overwrite = true)
+                XLSX.writexlsx(tmp, xf; overwrite=true)
                 @test length(XLSX.Charts.getCharts(XLSX.openxlsx(tmp)[1])) == 3
 
                 # A drawing that doesn't declare DrawingML at all: the anchor declares it.
                 root = drawing_root(xf)
                 set_drawing_root!(xf, XLSX.with_attribute(root, "xmlns:da", nothing))
-                XLSX.Charts.addChart(ws, :bar; anchor = "D60:K74")
+                XLSX.Charts.addChart(ws, :bar; anchor="D60:K74")
                 anchor = last(collect(XML.eachelement(drawing_root(xf))))
                 @test XLSX.get_attr(anchor, "xmlns:a") == XLSX.NS_A
             finally
@@ -1917,16 +2166,18 @@
 
         @testset "a bound title on a chartsheet must name its sheet" begin
             xf, _ = rich_fixture()
-            @test_throws XLSX.XLSXError XLSX.Charts.addChart(xf, :column; title = XLSX.CellRef("A1"))
+            @test_throws XLSX.XLSXError XLSX.Charts.addChart(
+                xf, :column; title=XLSX.CellRef("A1")
+            )
             @test XLSX.sheetnames(xf) == ["Sheet1"]              # nothing half-built
             err = try
-                XLSX.Charts.addChart(xf, :column; title = XLSX.CellRef("A1"))
+                XLSX.Charts.addChart(xf, :column; title=XLSX.CellRef("A1"))
             catch e
                 e
             end
             @test occursin("SheetCellRef", err.msg) && !occursin("series", err.msg)
 
-            c = XLSX.Charts.addChart(xf, :column; title = XLSX.SheetCellRef("Sheet1!A1"))
+            c = XLSX.Charts.addChart(xf, :column; title=XLSX.SheetCellRef("Sheet1!A1"))
             @test XLSX.Charts.getChartTitleRef(c) == "Sheet1!\$A\$1"
             @test XLSX.Charts.getChartTitle(c) == "Q1"
             @test_throws XLSX.XLSXError XLSX.Charts.setChartTitleText(c, XLSX.CellRef("B1"))
@@ -1934,7 +2185,6 @@
             SAVE_FILES && save_outfile(xf)
         end
     end
-
 
     @testset "chart_extras.xlsx: elements with no other fixture" begin
         xf = XLSX.readxlsx(joinpath(data_directory, "chart_extras.xlsx"))
@@ -1989,7 +2239,9 @@
         c = chart("boundtitle")
         @test XLSX.Charts.getChartTitleRef(c) == "boundtitle!\$F\$1"
         r = XLSX.Charts.getChartTitleRange(c)                         # Excel's own bound title
-        @test r isa XLSX.SheetCellRef && r.sheet == "boundtitle" && r.cellref == XLSX.CellRef("F1")
+        @test r isa XLSX.SheetCellRef &&
+            r.sheet == "boundtitle" &&
+            r.cellref == XLSX.CellRef("F1")
         @test XLSX.Charts.getChartTitle(c) == "My Bound Title"
         @test isnothing(XLSX.Charts.getChartTitleText(c))
 
@@ -2008,13 +2260,17 @@
         ax = only(XLSX.Charts.getChartAxes(c, :value))
         root = XLSX.Charts.chart_root(c)
         axn = XLSX.Charts._axis_node(c, root, ax)
-        new = XLSX.Charts.rebuild_path(root,
-            [(XLSX.Charts.NS_C, "chart") => "chart",
+        new = XLSX.Charts.rebuild_path(
+            root,
+            [
+                (XLSX.Charts.NS_C, "chart") => "chart",
                 (XLSX.Charts.NS_C, "plotArea") => "plotArea",
                 (XLSX.Charts.NS_C, "valAx") => ("valAx", n -> n === axn),
-                (XLSX.Charts.NS_C, "majorGridlines") => "majorGridlines"],
+                (XLSX.Charts.NS_C, "majorGridlines") => "majorGridlines",
+            ],
             gl -> XLSX.Charts.remove_child(gl, "spPr");
-            prefixes=XLSX.ns_prefixes(root))
+            prefixes=XLSX.ns_prefixes(root),
+        )
         XLSX.Charts.set_chart_root!(c, new)
 
         gl = XLSX.Charts.getAxisGridlines(c, ax)
@@ -2064,34 +2320,46 @@
         C = XLSX.Charts
         # Excel's labels, turned on with Chart Elements → Data Labels, for one chart of
         # each kind (sheets named after the kinds), and then turned off again.
-        excel(file) = Dict(c.sheet => c for c in C.getCharts(XLSX.readxlsx(joinpath(data_directory, file))))
+        excel(file) = Dict(
+            c.sheet => c for
+            c in C.getCharts(XLSX.readxlsx(joinpath(data_directory, file)))
+        )
         on, off = excel("chart_labels_on.xlsx"), excel("chart_labels_off.xlsx")
-        lbls(c, i) = (s = C._series_nodes(C.chart_root(c))[i][2]; n = XLSX.first_element_with_tag(s, "dLbls");
-                      isnothing(n) ? nothing : XLSX.XML.write(n))
+        lbls(c, i) = (
+            s=C._series_nodes(C.chart_root(c))[i][2];
+            n=XLSX.first_element_with_tag(s, "dLbls");
+            isnothing(n) ? nothing : XLSX.XML.write(n)
+        )
 
         xf = XLSX.newxlsx()
         ws = xf[1]
         ws["A1"] = ["" "North" "South"; 2 4 7; 3 5 8; 4 6 9; 5 7 10]
         for (row, kind) in enumerate(keys(C.C_KINDS))
             kind === :combo && continue
-            c = C.addChart(ws, kind; anchor = "F$(20row):M$(20row + 15)")
+            c = C.addChart(ws, kind; anchor="F$(20row):M$(20row + 15)")
             if kind === :bubble
-                C.addSeries(c, "B2:B5"; categories = "A2:A5", bubble_sizes = "C2:C5")
+                C.addSeries(c, "B2:B5"; categories="A2:A5", bubble_sizes="C2:C5")
             else
-                C.addSeries(c, "B2:B5"; categories = "A2:A5", name_ref = "B1")
-                kind in (:pie, :doughnut) || C.addSeries(c, "C2:C5"; categories = "A2:A5", name_ref = "C1")
+                C.addSeries(c, "B2:B5"; categories="A2:A5", name_ref="B1")
+                kind in (:pie, :doughnut) ||
+                    C.addSeries(c, "C2:C5"; categories="A2:A5", name_ref="C1")
             end
             n = length(C.getChartSeries(c))
-            @test all(isnothing(C.getLabelFlag(c, i, :value)) || C.getLabelFlag(c, i, :value) === false for i in 1:n)
+            @test all(
+                isnothing(C.getLabelFlag(c, i, :value)) ||
+                    C.getLabelFlag(c, i, :value) === false for i in 1:n
+            )
             foreach(i -> C.setLabelFlag(c, i, :value, true), 1:n)
             @test [lbls(c, i) for i in 1:n] == [lbls(on[String(kind)], i) for i in 1:n]   # as Excel writes them
-            @test C.getLabelFlag(c, 1, :value) === true && C.getLabelFlag(c, 1, :seriesName) === false
+            @test C.getLabelFlag(c, 1, :value) === true &&
+                C.getLabelFlag(c, 1, :seriesName) === false
         end
 
         # The flags are set one at a time, and the labels stay when all are off.
         c = C.getCharts(ws)[1]
         C.setLabelFlag(c, 1, :seriesName, true)
-        @test C.getLabelFlag(c, 1, :seriesName) === true && C.getLabelFlag(c, 1, :value) === true
+        @test C.getLabelFlag(c, 1, :seriesName) === true &&
+            C.getLabelFlag(c, 1, :value) === true
         C.setLabelFlag(c, 1, :value, false)
         C.setLabelFlag(c, 1, :seriesName, false)
         @test C.getLabelFlag(c, 1, :value) === false && !isnothing(lbls(c, 1))
@@ -2123,9 +2391,12 @@
         xf = XLSX.newxlsx()
         ws = xf[1]
         ws["A1"] = ["" "North" "South"; 2 4 7; 3 5 8; 4 6 9; 5 7 10]
-        chart(kind, row) = (c = C.addChart(ws, kind; anchor = "F$(20row):M$(20row + 15)");
-                            C.addSeries(c, "B2:B5"; categories = "A2:A5", name_ref = "B1"); c)
-        place(c, s) = (a = C.getChartAxis(c, s); (a.kind, a.pos))
+        chart(kind, row) = (
+            c=C.addChart(ws, kind; anchor="F$(20row):M$(20row + 15)");
+            C.addSeries(c, "B2:B5"; categories="A2:A5", name_ref="B1");
+            c
+        )
+        place(c, s) = (a=C.getChartAxis(c, s); (a.kind, a.pos))
 
         # Issue #502: the axis titles of a line chart, as the reporter wrote them.
         line = chart(:line, 1)
@@ -2149,13 +2420,20 @@
         # Both axes of a scatter chart are value axes, told apart by position.
         sc = chart(:scatter, 3)
         @test place(sc, :x) == (:valAx, :b) && place(sc, :y) == (:valAx, :l)
-        err = try C.getChartAxis(sc, :value); nothing catch e; e end
-        @test err isa XLSX.XLSXError && occursin("`:x`", err.msg) && occursin("ambiguous", err.msg)
+        err = try
+            C.getChartAxis(sc, :value)
+            nothing
+        catch e
+            e
+        end
+        @test err isa XLSX.XLSXError &&
+            occursin("`:x`", err.msg) &&
+            occursin("ambiguous", err.msg)
 
         # A combo chart's line is on secondary axes; the horizontal one is deleted.
-        combo = C.addChart(ws, :combo; anchor = "F80:M95")
-        C.addSeries(combo, "B2:B5"; categories = "A2:A5", group = :column)
-        C.addSeries(combo, "C2:C5"; categories = "A2:A5", group = :line)
+        combo = C.addChart(ws, :combo; anchor="F80:M95")
+        C.addSeries(combo, "B2:B5"; categories="A2:A5", group=:column)
+        C.addSeries(combo, "C2:C5"; categories="A2:A5", group=:line)
         @test place(combo, :y) == (:valAx, :l)
         @test place(combo, :y2) == (:valAx, :r)
         @test C.getChartAxis(combo, :x2).deleted && !C.getChartAxis(combo, :x).deleted
@@ -2164,8 +2442,7 @@
 
         # The Excel-built combo agrees.
         app = C.getCharts(XLSX.readxlsx(joinpath(data_directory, "chart_appearance.xlsx")))[1]
-        @test [C.getChartAxis(app, s).axid for s in (:x, :y, :x2, :y2)] ==
-              [612078287, 460195247, 1926562432, 1773317264]
+        @test [C.getChartAxis(app, s).axid for s in (:x, :y, :x2, :y2)] == [612078287, 460195247, 1926562432, 1773317264]
         @test C.getAxisTitle(app, :y2) == "Secondary"
 
         # A 3-D chart's depth axis is :z, and is not mistaken for :x though it
@@ -2174,34 +2451,46 @@
         xml = XML.write(C.chart_root(d3))
         p = match(r"<(\w+):valAx>", xml)[1]
         ids = [m[1] for m in eachmatch(r"<\w+:axId val=\"(\d+)\"", xml)]
-        xml = replace(xml,
+        xml = replace(
+            xml,
             Regex("(<$p:axId val=\"$(ids[2])\"/>)(\\s*</$p:lineChart>)") =>
                 SubstitutionString("\\1<$p:axId val=\"9\"/>\\2"),
-            "</$p:valAx>" => "</$p:valAx><$p:serAx><$p:axId val=\"9\"/><$p:scaling>" *
+            "</$p:valAx>" =>
+                "</$p:valAx><$p:serAx><$p:axId val=\"9\"/><$p:scaling>" *
                 "<$p:orientation val=\"minMax\"/></$p:scaling><$p:delete val=\"0\"/>" *
-                "<$p:axPos val=\"b\"/><$p:crossAx val=\"$(ids[2])\"/></$p:serAx>")
+                "<$p:axPos val=\"b\"/><$p:crossAx val=\"$(ids[2])\"/></$p:serAx>",
+        )
         C.set_chart_root!(d3, XLSX.xml_root_element(parse(xml, XML.Node)))
         @test length(C.getChartAxes(d3)) == 3
         @test place(d3, :z) == (:serAx, :b)
         @test place(d3, :x) == (:catAx, :b)
 
         # What can't be resolved says why.
-        msg(f) = (try f(); "" catch e; e.msg end)
+        msg(f) = (
+            try
+                f()
+                ""
+            catch e
+                e.msg
+            end
+        )
         @test occursin("no secondary axes", msg(() -> C.getChartAxis(line, :y2)))
         @test occursin("3-D", msg(() -> C.getChartAxis(line, :z)))
         @test occursin("Unknown axis", msg(() -> C.getChartAxis(line, :up)))
         @test occursin("not its position", msg(() -> C.getChartAxis(line, 1)))
-        pie = C.addChart(ws, :pie; anchor = "F100:M115")
-        C.addSeries(pie, "B2:B5"; categories = "A2:A5")
+        pie = C.addChart(ws, :pie; anchor="F100:M115")
+        C.addSeries(pie, "B2:B5"; categories="A2:A5")
         @test occursin("pie and doughnut", msg(() -> C.setAxisTitleText(pie, :x, "No")))
 
         # The titles survive a save.
         tmp = "axes_by_place.xlsx"
         try
-            XLSX.writexlsx(tmp, xf; overwrite = true)
+            XLSX.writexlsx(tmp, xf; overwrite=true)
             back = C.getCharts(XLSX.readxlsx(tmp))
-            l = only(x for x in back if C.getChartType(x) === :lineChart &&
-                                        C.getAxisTitle(x, :x) == "X Label")
+            l = only(
+                x for x in back if
+                C.getChartType(x) === :lineChart && C.getAxisTitle(x, :x) == "X Label"
+            )
             @test C.getAxisTitle(l, :y) == "Y Value"
         finally
             isfile(tmp) && rm(tmp)
@@ -2215,40 +2504,45 @@
         ws = xf[1]
         ws["A1"] = ["" "North" "South"; 2 4 7; 3 5 8; 4 6 9; 5 7 10]
 
-        c = C.addChart(ws, :line; anchor = "F2:M18", title = "Sales", xtitle = "Month", ytitle = "£m")
+        c = C.addChart(
+            ws, :line; anchor="F2:M18", title="Sales", xtitle="Month", ytitle="£m"
+        )
         @test C.getChartTitle(c) == "Sales"
         @test C.getAxisTitle(c, :x) == "Month" && C.getAxisTitle(c, :y) == "£m"
 
         # As drawn: a bar chart's ytitle names the categories.
-        b = C.addChart(ws, :bar; anchor = "F20:M36", xtitle = "£m", ytitle = "Region")
+        b = C.addChart(ws, :bar; anchor="F20:M36", xtitle="£m", ytitle="Region")
         @test C.getAxisTitle(b, C.getChartAxis(b, :category)) == "Region"
         @test C.getAxisTitle(b, C.getChartAxis(b, :value)) == "£m"
 
         # Either alone; a combo chart's titles go on its primary axes.
-        cb = C.addChart(ws, :combo; anchor = "F38:M54", ytitle = "Units")
+        cb = C.addChart(ws, :combo; anchor="F38:M54", ytitle="Units")
         @test C.getAxisTitle(cb, :y) == "Units"
         @test isnothing(C.getAxisTitle(cb, :x)) && isnothing(C.getAxisTitle(cb, :y2))
 
         # Rich text keeps its runs; a cell reference binds the title.
-        rt = XLSX.RichTextString(XLSX.RichTextRun("CO"), XLSX.RichTextRun("2", [:vertAlign => "subscript"]))
-        r = C.addChart(ws, :scatter; anchor = "F56:M72", xtitle = XLSX.CellRef("B1"), ytitle = rt)
+        rt = XLSX.RichTextString(
+            XLSX.RichTextRun("CO"), XLSX.RichTextRun("2", [:vertAlign => "subscript"])
+        )
+        r = C.addChart(ws, :scatter; anchor="F56:M72", xtitle=XLSX.CellRef("B1"), ytitle=rt)
         @test C.getAxisTitleRef(r, :x) == "Sheet1!\$B\$1"
         @test C.getAxisTitle(r, :x) == "North"
         @test length(C.getAxisTitleText(r, :y).paragraphs[1].runs) == 2
 
         # Refused before anything is added to the workbook.
         n = length(C.getCharts(ws))
-        @test_throws XLSX.XLSXError C.addChart(ws, :pie; anchor = "F74:M90", xtitle = "No")
-        @test_throws XLSX.XLSXError C.addChart(ws, :doughnut; anchor = "F74:M90", ytitle = "No")
-        @test_throws XLSX.XLSXError C.addChart(ws, :line; anchor = "F74:M90",
-                                               ytitle = XLSX.SheetCellRef("Nowhere!A1"))
+        @test_throws XLSX.XLSXError C.addChart(ws, :pie; anchor="F74:M90", xtitle="No")
+        @test_throws XLSX.XLSXError C.addChart(ws, :doughnut; anchor="F74:M90", ytitle="No")
+        @test_throws XLSX.XLSXError C.addChart(
+            ws, :line; anchor="F74:M90", ytitle=XLSX.SheetCellRef("Nowhere!A1")
+        )
         @test length(C.getCharts(ws)) == n
-        @test_throws TypeError C.addChart(ws, :line; anchor = "F74:M90", xtitle = false)
+        @test_throws TypeError C.addChart(ws, :line; anchor="F74:M90", xtitle=false)
 
         # On a chartsheet, as on a worksheet.
-        cs = C.addChart(xf, :column; xtitle = "Region", ytitle = XLSX.SheetCellRef("Sheet1!C1"))
+        cs = C.addChart(xf, :column; xtitle="Region", ytitle=XLSX.SheetCellRef("Sheet1!C1"))
         @test C.getAxisTitle(cs, :x) == "Region" && C.getAxisTitle(cs, :y) == "South"
-        @test_throws XLSX.XLSXError C.addChart(xf, :column; ytitle = XLSX.CellRef("C1"))   # names no sheet
+        @test_throws XLSX.XLSXError C.addChart(xf, :column; ytitle=XLSX.CellRef("C1"))   # names no sheet
         @test XLSX.sheetcount(xf) == 2
 
         # A styled string keeps its styling when the axis is named by a Symbol.
@@ -2256,7 +2550,7 @@
             C.setAxisTitleText(c, :y, styled"{bold:Revenue} £m")
             @test C.getAxisTitle(c, :y) == "Revenue £m"
             @test C.getAxisTitleText(c, :y).paragraphs[1].runs[1].props.bold === true
-            s = C.addChart(ws, :line; anchor = "F92:M108", xtitle = styled"{italic:Month}")
+            s = C.addChart(ws, :line; anchor="F92:M108", xtitle=styled"{italic:Month}")
             @test C.getAxisTitleText(s, :x).paragraphs[1].runs[1].props.italic === true
         end
         SAVE_FILES && save_outfile(xf)
@@ -2267,10 +2561,15 @@
         # drawn by Excel in DrawingML's 18pt black, or its old bold default when bound.
         C = XLSX.Charts
         # A line chart whose titles Excel 365 added (Chart Elements → Axis Titles).
-        ref = first(C.getCharts(XLSX.readxlsx(joinpath(data_directory, "chart_axis_titles_excel.xlsx"))[1]))
+        ref = first(
+            C.getCharts(
+                XLSX.readxlsx(joinpath(data_directory, "chart_axis_titles_excel.xlsx"))[1]
+            ),
+        )
         style(t) = (t.body, first(t.paragraphs).props)
         for ax in (:x, :y)
-            @test style(C.getAxisTitleText(ref, ax)) == style(C.getAxisTitleTextProps(ref, ax))
+            @test style(C.getAxisTitleText(ref, ax)) ==
+                style(C.getAxisTitleTextProps(ref, ax))
         end
         @test C.getAxisTitleTextProps(ref, :y).body.rotation == -90
         @test C.getAxisTitleTextProps(ref, :x).body.rotation == 0
@@ -2278,31 +2577,37 @@
         xf = XLSX.newxlsx()
         ws = xf[1]
         ws["A1"] = ["" "North" "South"; 2 4 7; 3 5 8; 4 6 9; 5 7 10]
-        c = C.addChart(ws, :line; anchor = "F2:M18", title = "Sales", xtitle = "Month", ytitle = "£m")
+        c = C.addChart(
+            ws, :line; anchor="F2:M18", title="Sales", xtitle="Month", ytitle="£m"
+        )
         for ax in (:x, :y)      # both the c:rich drawn and the c:txPr style, as Excel's
-            @test style(C.getAxisTitleText(c, ax))      == style(C.getAxisTitleText(ref, ax))
-            @test style(C.getAxisTitleTextProps(c, ax)) == style(C.getAxisTitleTextProps(ref, ax))
+            @test style(C.getAxisTitleText(c, ax)) == style(C.getAxisTitleText(ref, ax))
+            @test style(C.getAxisTitleTextProps(c, ax)) ==
+                style(C.getAxisTitleTextProps(ref, ax))
         end
         d = C.default_run_props(C.getAxisTitleText(c, :y))
         @test d.size == 10 && d.bold === false && d.latin == "+mn-lt"
         n = C._axnode(c, :y)
-        @test [XLSX.localname(k) for k in XML.eachelement(XLSX.first_element_with_tag(n, "title"))] ==
-              ["tx", "overlay", "spPr", "txPr"]
+        @test [
+            XLSX.localname(k) for
+            k in XML.eachelement(XLSX.first_element_with_tag(n, "title"))
+        ] == ["tx", "overlay", "spPr", "txPr"]
 
         # Set with setAxisTitleText rather than addChart, and set again.
-        c2 = C.addChart(ws, :line; anchor = "F20:M36")
+        c2 = C.addChart(ws, :line; anchor="F20:M36")
         C.setAxisTitleText(c2, :y, "£m")
         C.setAxisTitleText(c2, :y, "Revenue")
         @test style(C.getAxisTitleText(c2, :y)) == style(C.getAxisTitleText(ref, :y))
 
         # A horizontal bar chart's category axis is drawn on the left, so its title is turned.
-        b = C.addChart(ws, :bar; anchor = "F38:M54", xtitle = "£m", ytitle = "Region")
+        b = C.addChart(ws, :bar; anchor="F38:M54", xtitle="£m", ytitle="Region")
         @test C.getAxisTitleText(b, C.getChartAxis(b, :category)).body.rotation == -90
         @test C.getAxisTitleText(b, C.getChartAxis(b, :value)).body.rotation == 0
 
         # A title bound to a cell has the same style, so is not drawn bold.
-        r = C.addChart(ws, :scatter; anchor = "F56:M72", xtitle = XLSX.CellRef("B1"))
-        @test style(C.getAxisTitleTextProps(r, :x)) == style(C.getAxisTitleTextProps(ref, :x))
+        r = C.addChart(ws, :scatter; anchor="F56:M72", xtitle=XLSX.CellRef("B1"))
+        @test style(C.getAxisTitleTextProps(r, :x)) ==
+            style(C.getAxisTitleTextProps(ref, :x))
 
         # Retyping a chart title keeps its style; what the new text sets still wins.
         t0 = style(C.getChartTitleText(c))
@@ -2312,13 +2617,19 @@
         C.setChartTitleTextProp(c, :size, 18)
         C.setChartTitleText(c, "Sales")
         @test C.default_run_props(C.getChartTitleText(c)).size == 18
-        C.setChartTitleText(c, C.DrawingText(C.DrawingParagraph("Q4";
-                               props = C.DrawingParaProps(defprops = C.DrawingRunProps(italic = true)))))
+        C.setChartTitleText(
+            c,
+            C.DrawingText(
+                C.DrawingParagraph(
+                    "Q4"; props=C.DrawingParaProps(defprops=C.DrawingRunProps(italic=true))
+                ),
+            ),
+        )
         d = C.default_run_props(C.getChartTitleText(c))
         @test d.italic === true && d.size == 18 && d.bold === false
 
         # A chart made without a title is given Excel's when one is set.
-        nt = C.addChart(ws, :column; anchor = "F74:M90", title = false)
+        nt = C.addChart(ws, :column; anchor="F74:M90", title=false)
         C.setChartTitleText(nt, "Regions")
         @test style(C.getChartTitleText(nt)) == t0
         SAVE_FILES && save_outfile(xf)
@@ -2326,20 +2637,31 @@
 end
 
 @testset "text props on every paragraph, and 32-bit ids" begin
-    C  = XLSX.Charts
+    C = XLSX.Charts
     xf = XLSX.newxlsx()
     ws = xf[1]
     ws["A1"] = ["X" "Y"; 1 10; 2 20; 3 30]
-    c = C.addChart(ws, :line; anchor = "D2:K16")
-    C.addSeries(c, "B2:B4"; categories = "A2:A4")
+    c = C.addChart(ws, :line; anchor="D2:K16")
+    C.addSeries(c, "B2:B4"; categories="A2:A4")
     C.setChartTitleText(c, "Sales\n2024")
     C.setChartTitleTextProp(c, :size, 24)
-    title = XLSX.first_element_with_tag(XLSX.first_element_with_tag(C.chart_root(c), "chart"), "title")
-    rich  = XLSX.first_element_with_tag(XLSX.first_element_with_tag(title, "tx"), "rich")
+    title = XLSX.first_element_with_tag(
+        XLSX.first_element_with_tag(C.chart_root(c), "chart"), "title"
+    )
+    rich = XLSX.first_element_with_tag(XLSX.first_element_with_tag(title, "tx"), "rich")
     paras = [p for p in XLSX.elements_with_tag(rich, "p")]
     @test length(paras) == 2
     # each line's default, not only the first's: the runs lost their own size
-    @test all(p -> XLSX.get_attr(XLSX.first_element_with_tag(XLSX.first_element_with_tag(p, "pPr"), "defRPr"), "sz") == "2400", paras)
+    @test all(
+        p ->
+            XLSX.get_attr(
+                XLSX.first_element_with_tag(
+                    XLSX.first_element_with_tag(p, "pPr"), "defRPr"
+                ),
+                "sz",
+            ) == "2400",
+        paras,
+    )
 
     # axis ids are unsigned 32-bit, past Int32 on 32-bit Julia
     @test C._xsd_double(3e9) == "3000000000"

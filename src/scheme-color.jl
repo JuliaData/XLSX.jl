@@ -6,9 +6,24 @@
 # spreadsheet `<color theme="N" tint="t"/>` (see `_color_atts` in xlsx-colors.jl).
 # ===========================================================================
 
-const SCHEME_TOKENS = (:bg1, :tx1, :bg2, :tx2, :accent1, :accent2, :accent3,
-                       :accent4, :accent5, :accent6, :hlink, :folHlink,
-                       :lt1, :dk1, :lt2, :dk2)
+const SCHEME_TOKENS = (
+    :bg1,
+    :tx1,
+    :bg2,
+    :tx2,
+    :accent1,
+    :accent2,
+    :accent3,
+    :accent4,
+    :accent5,
+    :accent6,
+    :hlink,
+    :folHlink,
+    :lt1,
+    :dk1,
+    :lt2,
+    :dk2,
+)
 
 const COLOR_TRANSFORMS = (:lumMod, :lumOff, :shade, :tint, :satMod, :alpha)
 
@@ -69,37 +84,54 @@ struct SchemeColor
     transforms::Vector{Pair{Symbol,Float64}}
 
     function SchemeColor(token::Symbol, transforms::Vector{Pair{Symbol,Float64}})
-        token in SCHEME_TOKENS || throw(XLSXError(
-            "`$token` is not a theme color token. Valid tokens: " *
-            join(SCHEME_TOKENS, ", ") * "."))
+        token in SCHEME_TOKENS || throw(
+            XLSXError(
+                "`$token` is not a theme color token. Valid tokens: " *
+                join(SCHEME_TOKENS, ", ") *
+                ".",
+            ),
+        )
         for (name, _) in transforms
-            name in COLOR_TRANSFORMS || throw(XLSXError(
-                "`$name` is not a color transform. Valid transforms: " *
-                join(COLOR_TRANSFORMS, ", ") * "."))
+            name in COLOR_TRANSFORMS || throw(
+                XLSXError(
+                    "`$name` is not a color transform. Valid transforms: " *
+                    join(COLOR_TRANSFORMS, ", ") *
+                    ".",
+                ),
+            )
         end
         return new(token, transforms)
     end
 end
 
-function SchemeColor(token::Symbol; lumMod = nothing, lumOff = nothing,
-                     satMod = nothing, shade = nothing, tint = nothing,
-                     alpha = nothing)
+function SchemeColor(
+    token::Symbol;
+    lumMod=nothing,
+    lumOff=nothing,
+    satMod=nothing,
+    shade=nothing,
+    tint=nothing,
+    alpha=nothing,
+)
     t = Pair{Symbol,Float64}[]
     isnothing(lumMod) || push!(t, :lumMod => Float64(lumMod))
     isnothing(lumOff) || push!(t, :lumOff => Float64(lumOff))
     isnothing(satMod) || push!(t, :satMod => Float64(satMod))
-    isnothing(shade)  || push!(t, :shade  => Float64(shade))
-    isnothing(tint)   || push!(t, :tint   => Float64(tint))
-    isnothing(alpha)  || push!(t, :alpha  => Float64(alpha))
+    isnothing(shade) || push!(t, :shade => Float64(shade))
+    isnothing(tint) || push!(t, :tint => Float64(tint))
+    isnothing(alpha) || push!(t, :alpha => Float64(alpha))
     return SchemeColor(token, t)
 end
 
 canonical_token(t::Symbol) = get(SCHEME_ALIASES, t, t)
 
-Base.:(==)(a::SchemeColor, b::SchemeColor) =
-    canonical_token(a.token) == canonical_token(b.token) && a.transforms == b.transforms
+function Base.:(==)(a::SchemeColor, b::SchemeColor)
+    return canonical_token(a.token) == canonical_token(b.token) &&
+           a.transforms == b.transforms
+end
 
-Base.hash(c::SchemeColor, h::UInt) =
-    hash(c.transforms, hash(canonical_token(c.token), hash(:SchemeColor, h)))
+function Base.hash(c::SchemeColor, h::UInt)
+    return hash(c.transforms, hash(canonical_token(c.token), hash(:SchemeColor, h)))
+end
 
 Base.isequal(a::SchemeColor, b::SchemeColor) = a == b

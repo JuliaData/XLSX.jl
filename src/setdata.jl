@@ -16,15 +16,18 @@ function add_cell_to_worksheet_dimension!(ws::Worksheet, cell::Cell)
     c = column_number(cell)
 
     if r < top || c < left || r > bottom || c > right
-        set_dimension!(ws, CellRange(min(r, top), min(c, left), max(r, bottom), max(c, right)))
+        set_dimension!(
+            ws, CellRange(min(r, top), min(c, left), max(r, bottom), max(c, right))
+        )
     end
 
-    nothing
+    return nothing
 end
 
 function setdata!(ws::Worksheet, cell::Cell)
     _require_writable(ws, "write to a cell")
-    ws.cache === nothing && throw(XLSXError("Can't write data to a Worksheet with empty cache."))
+    ws.cache === nothing &&
+        throw(XLSXError("Can't write data to a Worksheet with empty cache."))
     cache = ws.cache
     _free_result_cell!(ws, cell.ref, cell.formula || cell.datatype != CT_EMPTY)
 
@@ -37,7 +40,7 @@ function setdata!(ws::Worksheet, cell::Cell)
     _setrowcell!(row, cell)
     add_cell_to_worksheet_dimension!(ws, cell)
 
-    nothing
+    return nothing
 end
 
 # A value is replacing whatever is in column `col` of `row`: if that is a formula cell,
@@ -82,7 +85,7 @@ function strip_illegal_chars(s::String; strip_discouraged::Bool=true)
         for cp in (0x1FFFE:0x10000:0x10FFFF)
             # remove both XFFFE and XFFFF for each plane
             s = replace(s, Char(cp) => "")
-            s = replace(s, Char(cp+1) => "")
+            s = replace(s, Char(cp + 1) => "")
         end
     end
     return s
@@ -94,7 +97,7 @@ function xlsx_encode(ws::Worksheet, val::AbstractString)
         return (CT_EMPTY, UInt64(0))
     end
     sst_ind = add_shared_string!(get_workbook(ws), strip_illegal_chars(val))
-    ws.sst_count+=1
+    ws.sst_count += 1
 
     return (CT_STRING, UInt64(sst_ind))
 end
@@ -113,7 +116,9 @@ function xlsx_encode(ws::Worksheet, val::Dates.DateTime)
     _check_date(val, is1904)
     return (CT_DATETIME, reinterpret(UInt64, datetime_to_excel_value(val, is1904)))
 end
-xlsx_encode(::Worksheet, val::Dates.Time) = (CT_TIME, reinterpret(UInt64, time_to_excel_value(val)))
+function xlsx_encode(::Worksheet, val::Dates.Time)
+    return (CT_TIME, reinterpret(UInt64, time_to_excel_value(val)))
+end
 """
     setdata!(ws::Worksheet, ref, value)
     setdata!(ws::Worksheet, row, col, value)
@@ -134,9 +139,13 @@ function setdata! end
 # value goes in every cell addressed. Each has one entry point, the vector one more
 # specific, which then dispatches on the indices; typing the value and the indices on
 # the same methods made most vector forms ambiguous.
-Base.setindex!(ws::Worksheet, v::AbstractVector, ref; dim::Integer=2) = setdata!(ws, ref, v, dim)
+function Base.setindex!(ws::Worksheet, v::AbstractVector, ref; dim::Integer=2)
+    return setdata!(ws, ref, v, dim)
+end
 Base.setindex!(ws::Worksheet, v, ref) = setdata!(ws, ref, v)
-Base.setindex!(ws::Worksheet, v::AbstractVector, r, c; dim::Integer=2) = _setindex_vector!(ws, v, r, c, dim)
+function Base.setindex!(ws::Worksheet, v::AbstractVector, r, c; dim::Integer=2)
+    return _setindex_vector!(ws, v, r, c, dim)
+end
 Base.setindex!(ws::Worksheet, v, r, c) = _setindex_value!(ws, v, r, c)
 
 const _RowsOrCols = Union{Integer,UnitRange{<:Integer}}
@@ -144,17 +153,43 @@ const _SparseRowsOrCols = Union{Vector{Int},StepRange{<:Integer}}
 
 # A vector from an anchor cell (along `dim`, as for `ws[ref] = v`), or along one row
 # or column.
-_setindex_vector!(ws::Worksheet, v, r::Integer, c::Integer, dim) = setdata!(ws, r, c, v, dim)
-_setindex_vector!(ws::Worksheet, v, r::Integer, c::Union{Colon,UnitRange{<:Integer}}, dim) = setdata!(ws, r, c, v)
-_setindex_vector!(ws::Worksheet, v, r::Union{Colon,UnitRange{<:Integer}}, c::Integer, dim) = setdata!(ws, r, c, v)
-_setindex_vector!(ws::Worksheet, v, r, c, dim) = throw(XLSXError(
-    "Can't write a vector to `ws[$r, $c]`: a vector is written along one row or column " *
-    "(`ws[row, :]`, `ws[:, col]`, `ws[row, c1:c2]`, `ws[r1:r2, col]`) or across from one cell (`ws[row, col]`)."))
+function _setindex_vector!(ws::Worksheet, v, r::Integer, c::Integer, dim)
+    return setdata!(ws, r, c, v, dim)
+end
+function _setindex_vector!(
+    ws::Worksheet, v, r::Integer, c::Union{Colon,UnitRange{<:Integer}}, dim
+)
+    return setdata!(ws, r, c, v)
+end
+function _setindex_vector!(
+    ws::Worksheet, v, r::Union{Colon,UnitRange{<:Integer}}, c::Integer, dim
+)
+    return setdata!(ws, r, c, v)
+end
+function _setindex_vector!(ws::Worksheet, v, r, c, dim)
+    return throw(
+        XLSXError(
+            "Can't write a vector to `ws[$r, $c]`: a vector is written along one row or column " *
+            "(`ws[row, :]`, `ws[:, col]`, `ws[row, c1:c2]`, `ws[r1:r2, col]`) or across from one cell (`ws[row, col]`).",
+        ),
+    )
+end
 
 # Any other value, in every cell addressed.
-_setindex_value!(ws::Worksheet, v, row::Integer, col::Integer) = setdata!(ws, CellRef(row, col), v)
-_setindex_value!(ws::Worksheet, v, row::_RowsOrCols, col::_RowsOrCols) = setdata!(ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))), v)
-function _setindex_value!(ws::Worksheet, v, row::Union{_RowsOrCols,_SparseRowsOrCols}, col::Union{_RowsOrCols,_SparseRowsOrCols})
+function _setindex_value!(ws::Worksheet, v, row::Integer, col::Integer)
+    return setdata!(ws, CellRef(row, col), v)
+end
+function _setindex_value!(ws::Worksheet, v, row::_RowsOrCols, col::_RowsOrCols)
+    return setdata!(
+        ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))), v
+    )
+end
+function _setindex_value!(
+    ws::Worksheet,
+    v,
+    row::Union{_RowsOrCols,_SparseRowsOrCols},
+    col::Union{_RowsOrCols,_SparseRowsOrCols},
+)
     for a in row, b in col
         setdata!(ws, CellRef(a, b), v)
     end
@@ -164,7 +199,9 @@ _setindex_value!(ws::Worksheet, v, r, c) = setdata!(ws, r, c, v)
 function setdata!(ws::Worksheet, ref::CellRef, val::CellFormula)
     _free_result_cell!(ws, ref, true)   # before this formula takes the place of one there
     c = getcell(ws, ref)
-    if !(c isa EmptyCell) && c.formula && get_formula_from_cache(ws, ref) isa ReferencedFormula
+    if !(c isa EmptyCell) &&
+        c.formula &&
+        get_formula_from_cache(ws, ref) isa ReferencedFormula
         rereference_formulae(ws, c)
     end
     v = ""
@@ -172,14 +209,14 @@ function setdata!(ws::Worksheet, ref::CellRef, val::CellFormula)
     m = ""
     cell = Cell(get_workbook(ws), ref, t, string(id(val.styleid)), v, m, true)
     add_formula_to_cache(ws, ref, val.value)
-    setdata!(ws, cell)
+    return setdata!(ws, cell)
 end
 function setdata!(ws::Worksheet, ref::CellRef, val::CellValue, convert_to_string::Bool)
     # Convert Float64 values NaN, Inf and -Inf to strings. Excel can't handle them as floats
     # Addresses #179 & #342
     @assert convert_to_string == true "Converting values other than NaN, -Inf, Inf is not permitted"
     val = CellValue(string(val.value), val.styleid)
-    setdata!(ws, ref, val)
+    return setdata!(ws, ref, val)
 end
 function setdata!(ws::Worksheet, ref::CellRef, val::CellValue)
     if val.value isa Float64 && (isnan(val.value) || isinf(val.value))
@@ -188,32 +225,47 @@ function setdata!(ws::Worksheet, ref::CellRef, val::CellValue)
     t, v = xlsx_encode(ws, val.value)
     m = UInt64(0)
     cell = Cell(ref, v, id(val.styleid), m, t, false)
-    setdata!(ws, cell)
+    return setdata!(ws, cell)
 end
 
 # An integer as a cell holds it.
 _cell_int(v::Int64) = v
 function _cell_int(v::Integer)::Int64
-    typemin(Int64) <= v <= typemax(Int64) || throw(XLSXError(
-        "Can't write $v to a cell: it is too large for an `Int64`. Write it as `float(x)` or `string(x)`."))
+    typemin(Int64) <= v <= typemax(Int64) || throw(
+        XLSXError(
+            "Can't write $v to a cell: it is too large for an `Int64`. Write it as `float(x)` or `string(x)`.",
+        ),
+    )
     return Int64(v)
 end
 
 # convert AbstractTypes to concrete
-setdata!(ws::Worksheet, ref::CellRef, val::AbstractString) = setdata!(ws, ref, CellValue(ws, convert(String, val)))
+function setdata!(ws::Worksheet, ref::CellRef, val::AbstractString)
+    return setdata!(ws, ref, CellValue(ws, convert(String, val)))
+end
 setdata!(ws::Worksheet, ref::CellRef, val::Integer) = setdata!(ws, ref, _cell_int(val))
 setdata!(ws::Worksheet, ref::CellRef, val::Real) = setdata!(ws, ref, convert(Float64, val))
 
 function setdata!(sheet::Worksheet, ref::CellRange, data::AbstractVector) # vector to row or column range
     rows = ref.start.row_number:ref.stop.row_number
     cols = ref.start.column_number:ref.stop.column_number
-    length(rows)==1 || length(cols)==1 || throw(XLSXError("Can only write 1D data to a row or column range."))
-    if length(cols)==1
-        length(rows) != length(data) && throw(XLSXError("Row count mismatch between `data` ($(length(data)) rows) and row range $rows ($(length(rows)) rows)."))
+    length(rows) == 1 ||
+        length(cols) == 1 ||
+        throw(XLSXError("Can only write 1D data to a row or column range."))
+    if length(cols) == 1
+        length(rows) != length(data) && throw(
+            XLSXError(
+                "Row count mismatch between `data` ($(length(data)) rows) and row range $rows ($(length(rows)) rows).",
+            ),
+        )
         anchor_cell_ref = CellRef(first(rows), first(cols))
         setdata!(sheet, anchor_cell_ref, data, 1)
-    elseif length(rows)==1
-        length(cols) != length(data) && throw(XLSXError("Column count mismatch between `data` ($(length(data)) columns) and column range $cols ($(length(cols)) columns)."))
+    elseif length(rows) == 1
+        length(cols) != length(data) && throw(
+            XLSXError(
+                "Column count mismatch between `data` ($(length(data)) columns) and column range $cols ($(length(cols)) columns).",
+            ),
+        )
         anchor_cell_ref = CellRef(first(rows), first(cols))
         setdata!(sheet, anchor_cell_ref, data, 2)
     end
@@ -222,13 +274,26 @@ end
 # convert nothing to missing when writing
 setdata!(ws::Worksheet, ref::CellRef, ::Nothing) = setdata!(ws, ref, CellValue(ws, missing))
 
-setdata!(ws::Worksheet, row::Integer, col::Integer, val::CellValue) = setdata!(ws, CellRef(row, col), val)
+function setdata!(ws::Worksheet, row::Integer, col::Integer, val::CellValue)
+    return setdata!(ws, CellRef(row, col), val)
+end
 
-setdata!(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, col::Union{Integer,UnitRange{<:Integer}}, v) = setdata!(ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))), v)
+function setdata!(
+    ws::Worksheet,
+    row::Union{Integer,UnitRange{<:Integer}},
+    col::Union{Integer,UnitRange{<:Integer}},
+    v,
+)
+    return setdata!(
+        ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))), v
+    )
+end
 
 function setdata!(ws::Worksheet, ref::CellRef, val::Union{AbstractFormula,CellConcreteType}) # use existing cell format if it exists
     c = getcell(ws, ref)
-    if !(c isa EmptyCell) && c.formula && get_formula_from_cache(ws, ref) isa ReferencedFormula
+    if !(c isa EmptyCell) &&
+        c.formula &&
+        get_formula_from_cache(ws, ref) isa ReferencedFormula
         rereference_formulae(ws, c)
     end
     if c isa EmptyCell || c.style == 0
@@ -267,7 +332,9 @@ function _style_for_value(ws::Worksheet, style::Integer, val)::UInt32
         nothing
     end
     isnothing(numfmt) && return style
-    return update_template_xf(ws, existing_style, ["numFmtId", "applyNumberFormat"], [string(numfmt), "1"]).id
+    return update_template_xf(
+        ws, existing_style, ["numFmtId", "applyNumberFormat"], [string(numfmt), "1"]
+    ).id
 end
 
 # A value as a cell holds it: `missing` for none, an `Int64`, `Float64`, `Bool`,
@@ -276,7 +343,7 @@ end
 _as_cell_value(::Union{Missing,Nothing}) = missing
 _as_cell_value(v::Union{Bool,String,Dates.Date,Dates.DateTime,Dates.Time}) = v
 _as_cell_value(v::Integer) = _cell_int(v)
-_as_cell_value(v::Real) = (f = Float64(v); isfinite(f) ? f : string(v))
+_as_cell_value(v::Real) = (f=Float64(v); isfinite(f) ? f : string(v))
 _as_cell_value(v::AbstractString) = String(v)
 _as_cell_value(v::CellImage) = v
 _as_cell_value(v) = string(v)
@@ -313,15 +380,15 @@ function setdata!(ws::Worksheet, rng::CellRange, value)
 end
 function setdata!(ws::Worksheet, rng::RowRange, value)
     dim = get_dimension(ws)
-    start = CellRef(rng.start, dim.start.column_number,)
+    start = CellRef(rng.start, dim.start.column_number)
     stop = CellRef(rng.stop, dim.stop.column_number)
-    setdata!(ws, CellRange(start, stop), value)
+    return setdata!(ws, CellRange(start, stop), value)
 end
 function setdata!(ws::Worksheet, rng::ColumnRange, value)
     dim = get_dimension(ws)
     start = CellRef(dim.start.row_number, rng.start)
     stop = CellRef(dim.stop.row_number, rng.stop)
-    setdata!(ws, CellRange(start, stop), value)
+    return setdata!(ws, CellRange(start, stop), value)
 end
 function setdata!(ws::Worksheet, rng::NonContiguousRange, value)
     do_sheet_names_match(ws, rng)
@@ -332,15 +399,29 @@ end
 setdata!(ws::Worksheet, ::Colon, ::Colon, v) = setdata!(ws::Worksheet, :, v)
 function setdata!(ws::Worksheet, ::Colon, v)
     dim = get_dimension(ws)
-    setdata!(ws, dim, v)
+    return setdata!(ws, dim, v)
 end
 function setdata!(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon, v)
     dim = get_dimension(ws)
-    setdata!(ws, CellRange(CellRef(first(row), dim.start.column_number), CellRef(last(row), dim.stop.column_number)), v)
+    return setdata!(
+        ws,
+        CellRange(
+            CellRef(first(row), dim.start.column_number),
+            CellRef(last(row), dim.stop.column_number),
+        ),
+        v,
+    )
 end
 function setdata!(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}, v)
     dim = get_dimension(ws)
-    setdata!(ws, CellRange(CellRef(dim.start.row_number, first(col)), CellRef(dim.stop.row_number, last(col))), v)
+    return setdata!(
+        ws,
+        CellRange(
+            CellRef(dim.start.row_number, first(col)),
+            CellRef(dim.stop.row_number, last(col)),
+        ),
+        v,
+    )
 end
 function setdata!(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, ::Colon, v)
     dim = get_dimension(ws)
@@ -358,14 +439,36 @@ function setdata!(ws::Worksheet, ::Colon, col::Union{Vector{Int},StepRange{<:Int
         end
     end
 end
-setdata!(ws::Worksheet, ref::SheetCellRef, value) = do_sheet_names_match(ws, ref) && setdata!(ws, ref.cellref, value)
-setdata!(ws::Worksheet, rng::SheetCellRange, value) = do_sheet_names_match(ws, rng) && setdata!(ws, rng.rng, value)
-setdata!(ws::Worksheet, rng::SheetColumnRange, value) = do_sheet_names_match(ws, rng) && setdata!(ws, rng.colrng, value)
-setdata!(ws::Worksheet, rng::SheetRowRange, value) = do_sheet_names_match(ws, rng) && setdata!(ws, rng.rowrng, value)
-setdata!(ws::Worksheet, row::Integer, col::Integer, data) = setdata!(ws, CellRef(row, col), data)
-setdata!(ws::Worksheet, ref::CellRef, value) = throw(XLSXError("$value: Unsupported datatype $(typeof(value)) for writing data to Excel file. Supported data types are $(CellConcreteType) or $(CellValue)."))
-setdata!(ws::Worksheet, row::Integer, col::Integer, data::AbstractVector, dim::Integer) = setdata!(ws, CellRef(row, col), data, dim)
-function setdata!(ws::Worksheet, ref_str::AbstractString, value::AbstractVector, dim::Integer)
+function setdata!(ws::Worksheet, ref::SheetCellRef, value)
+    return do_sheet_names_match(ws, ref) && setdata!(ws, ref.cellref, value)
+end
+function setdata!(ws::Worksheet, rng::SheetCellRange, value)
+    return do_sheet_names_match(ws, rng) && setdata!(ws, rng.rng, value)
+end
+function setdata!(ws::Worksheet, rng::SheetColumnRange, value)
+    return do_sheet_names_match(ws, rng) && setdata!(ws, rng.colrng, value)
+end
+function setdata!(ws::Worksheet, rng::SheetRowRange, value)
+    return do_sheet_names_match(ws, rng) && setdata!(ws, rng.rowrng, value)
+end
+function setdata!(ws::Worksheet, row::Integer, col::Integer, data)
+    return setdata!(ws, CellRef(row, col), data)
+end
+function setdata!(ws::Worksheet, ref::CellRef, value)
+    return throw(
+        XLSXError(
+            "$value: Unsupported datatype $(typeof(value)) for writing data to Excel file. Supported data types are $(CellConcreteType) or $(CellValue).",
+        ),
+    )
+end
+function setdata!(
+    ws::Worksheet, row::Integer, col::Integer, data::AbstractVector, dim::Integer
+)
+    return setdata!(ws, CellRef(row, col), data, dim)
+end
+function setdata!(
+    ws::Worksheet, ref_str::AbstractString, value::AbstractVector, dim::Integer
+)
     if is_valid_cellrange(ref_str)
         setdata!(ws, CellRange(ref_str), value)
     elseif is_valid_cellname(ref_str)
@@ -382,26 +485,44 @@ function setdata!(sheet::Worksheet, ref::CellRef, data::AbstractVector, dim::Int
     end
 end
 
-setdata!(sheet::Worksheet, ::Colon, col::Integer, data::AbstractVector) = setdata!(sheet, 1, col, data, 1)
-setdata!(sheet::Worksheet, row::Integer, ::Colon, data::AbstractVector) = setdata!(sheet, row, 1, data, 2)
+function setdata!(sheet::Worksheet, ::Colon, col::Integer, data::AbstractVector)
+    return setdata!(sheet, 1, col, data, 1)
+end
+function setdata!(sheet::Worksheet, row::Integer, ::Colon, data::AbstractVector)
+    return setdata!(sheet, row, 1, data, 2)
+end
 
-function setdata!(sheet::Worksheet, row::Integer, cols::UnitRange{T}, data::AbstractVector) where {T<:Integer}
-    length(data) != length(cols) && throw(XLSXError("Column count mismatch between `data` ($(length(data)) columns) and column range $cols ($(length(cols)) columns)."))
+function setdata!(
+    sheet::Worksheet, row::Integer, cols::UnitRange{T}, data::AbstractVector
+) where {T<:Integer}
+    length(data) != length(cols) && throw(
+        XLSXError(
+            "Column count mismatch between `data` ($(length(data)) columns) and column range $cols ($(length(cols)) columns).",
+        ),
+    )
     anchor_cell_ref = CellRef(row, first(cols))
 
     # since cols is the unit range, this is a column-based operation
-    setdata!(sheet, anchor_cell_ref, data, 2)
+    return setdata!(sheet, anchor_cell_ref, data, 2)
 end
 
-function setdata!(sheet::Worksheet, rows::UnitRange{T}, col::Integer, data::AbstractVector) where {T<:Integer}
-    length(data) != length(rows) && throw(XLSXError("Row count mismatch between `data` ($(length(data)) rows) and row range $rows ($(length(rows)) rows)."))
+function setdata!(
+    sheet::Worksheet, rows::UnitRange{T}, col::Integer, data::AbstractVector
+) where {T<:Integer}
+    length(data) != length(rows) && throw(
+        XLSXError(
+            "Row count mismatch between `data` ($(length(data)) rows) and row range $rows ($(length(rows)) rows).",
+        ),
+    )
     anchor_cell_ref = CellRef(first(rows), col)
 
     # since rows is the unit range, this is a row-based operation
-    setdata!(sheet, anchor_cell_ref, data, 1)
+    return setdata!(sheet, anchor_cell_ref, data, 1)
 end
 
-function setdata!(sheet::Worksheet, ref_or_rng::AbstractString, matrix::AbstractArray{T,2}) where {T}
+function setdata!(
+    sheet::Worksheet, ref_or_rng::AbstractString, matrix::AbstractArray{T,2}
+) where {T}
     if is_valid_cellrange(ref_or_rng)
         setdata!(sheet, CellRange(ref_or_rng), matrix)
     elseif is_valid_cellname(ref_or_rng)
@@ -418,22 +539,32 @@ function setdata!(sheet::Worksheet, ref::CellRef, matrix::AbstractArray{T,2}) wh
     anchor_col = column_number(ref)
 
     @inbounds for c in col_ax, r in row_ax
-        setdata!(sheet, anchor_row + (r - first(row_ax)), anchor_col + (c - first(col_ax)), matrix[r, c])
+        setdata!(
+            sheet,
+            anchor_row + (r - first(row_ax)),
+            anchor_col + (c - first(col_ax)),
+            matrix[r, c],
+        )
     end
 end
 
 function setdata!(sheet::Worksheet, rng::CellRange, matrix::AbstractArray{T,2}) where {T}
-    size(rng) != size(matrix) && throw(XLSXError("Target range $rng size ($(size(rng))) must be equal to the input matrix size ($(size(matrix)))"))
-    setdata!(sheet, rng.start, matrix)
+    size(rng) != size(matrix) && throw(
+        XLSXError(
+            "Target range $rng size ($(size(rng))) must be equal to the input matrix size ($(size(matrix)))",
+        ),
+    )
+    return setdata!(sheet, rng.start, matrix)
 end
 
 function setdata!(sheet::Worksheet, ref::CellRef, rts::RichTextString)
-    isempty(rts.text) && throw(XLSXError("Cannot set a cell value to an empty RichTextString."))
-    c=getcell(sheet, ref)
+    isempty(rts.text) &&
+        throw(XLSXError("Cannot set a cell value to an empty RichTextString."))
+    c = getcell(sheet, ref)
     _free_result_cell!(sheet, ref, true)
     if c isa EmptyCell || c.formula
-        sheet[ref]=""
-        c=getcell(sheet, ref)
+        sheet[ref] = ""
+        c = getcell(sheet, ref)
     end
 
     pfx = get_prefix(sheet)
@@ -441,7 +572,12 @@ function setdata!(sheet::Worksheet, ref::CellRef, rts::RichTextString)
 
     if length(rts.runs) > 1 # add RichTextString as a rich sharedString
         sheet.sst_count += 1
-        _updatecell!(sheet, c; value=add_formatted_string!(get_workbook(sheet), richTextStringtoXML(rts, pfx)), datatype=CT_STRING)
+        _updatecell!(
+            sheet,
+            c;
+            value=add_formatted_string!(get_workbook(sheet), richTextStringtoXML(rts, pfx)),
+            datatype=CT_STRING,
+        )
     else # add single run as a normal cell value with a cell level font style
         sheet[ref] = rts.text
         kw = _run_font_kwargs(rts.runs[1].atts)

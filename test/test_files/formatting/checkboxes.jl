@@ -2,9 +2,16 @@
     excel_file = joinpath(data_directory, "checkboxes_excel.xlsx")   # made in Excel 365: see below
     # B2:B5 checkboxes, B3 ticked; C2 a checkbox on a bold, filled, bordered cell; D2 ("x")
     # and D3 (5) given checkboxes, which Excel shows as their values.
-    bags(xf) = XML.write(XLSX.xml_root_element(XLSX.get_xml_data(xf, XLSX._workbook_part(xf, XLSX.REL_FEATURE_BAG))); indentsize=0)
-    xf_node(xf, ref) = XLSX.styles_cell_xf(XLSX.get_workbook(xf), Int(XLSX.getcell(xf[1], ref).style))
-    ext(xf, ref) = XML.write(XLSX.first_element_with_tag(xf_node(xf, ref), "extLst"); indentsize=0)
+    bags(xf) = XML.write(
+        XLSX.xml_root_element(
+            XLSX.get_xml_data(xf, XLSX._workbook_part(xf, XLSX.REL_FEATURE_BAG))
+        );
+        indentsize=0,
+    )
+    xf_node(xf, ref) =
+        XLSX.styles_cell_xf(XLSX.get_workbook(xf), Int(XLSX.getcell(xf[1], ref).style))
+    ext(xf, ref) =
+        XML.write(XLSX.first_element_with_tag(xf_node(xf, ref), "extLst"); indentsize=0)
     function roundtrip(xf)
         io = IOBuffer()
         XLSX.writexlsx(io, xf)
@@ -15,12 +22,22 @@
     @testset "reading Excel's" begin
         ex = XLSX.readxlsx(excel_file)                                              # read-only
         s = ex[1]
-        @test XLSX.getCheckboxes(s) == boxes(("B2", false), ("C2", false), ("D2", false), ("B3", true),
-                                             ("D3", false), ("B4", false), ("B5", false))
-        @test XLSX.hasCheckbox(s, "B3") && XLSX.hasCheckbox(s, 2, 3) && XLSX.hasCheckbox(ex, "Sheet1!D2")
+        @test XLSX.getCheckboxes(s) == boxes(
+            ("B2", false),
+            ("C2", false),
+            ("D2", false),
+            ("B3", true),
+            ("D3", false),
+            ("B4", false),
+            ("B5", false),
+        )
+        @test XLSX.hasCheckbox(s, "B3") &&
+            XLSX.hasCheckbox(s, 2, 3) &&
+            XLSX.hasCheckbox(ex, "Sheet1!D2")
         @test !XLSX.hasCheckbox(s, "A1") && !XLSX.hasCheckbox(s, "E2")
         @test s["B3"] === true && s["D2"] == "x"                                    # the values are the cells' own
-        @test isempty(XLSX.getCheckboxes(XLSX.newxlsx()[1])) && !XLSX.hasCheckbox(XLSX.newxlsx()[1], "A1")
+        @test isempty(XLSX.getCheckboxes(XLSX.newxlsx()[1])) &&
+            !XLSX.hasCheckbox(XLSX.newxlsx()[1], "A1")
         st = XLSX.openxlsx(excel_file; enable_cache=false)                         # streamed rows
         @test XLSX.getCheckboxes(st[1]) == XLSX.getCheckboxes(s)
     end
@@ -63,7 +80,14 @@
         @test s["C2"] == 1                                                         # kept: Excel shows it, not a box
         XLSX.setCheckbox(xf, "Sheet1!D1")
         @test XLSX.hasCheckbox(s, "D1")
-        @test length(XLSX.elements_with_tag(XLSX.xml_root_element(XLSX.get_xml_data(xf, XLSX._workbook_part(xf, XLSX.REL_FEATURE_BAG))), "bag")) == 4
+        @test length(
+            XLSX.elements_with_tag(
+                XLSX.xml_root_element(
+                    XLSX.get_xml_data(xf, XLSX._workbook_part(xf, XLSX.REL_FEATURE_BAG))
+                ),
+                "bag",
+            ),
+        ) == 4
         SAVE_FILES && save_outfile(xf)
     end
 

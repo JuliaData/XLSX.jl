@@ -32,10 +32,14 @@ See also [`setConditionalFormat`](@ref), [`getConditionalFormats`](@ref).
 """
 function deleteConditionalFormats end
 
-deleteConditionalFormats(ws::Worksheet, rng::AbstractString) =
-    deleteConditionalFormats(ws, _cf_area(ws, rng))
-deleteConditionalFormats(ws::Worksheet, ::Colon) =
-    deleteConditionalFormats(ws, CellRange(CellRef(1, 1), CellRef(EXCEL_MAX_ROWS, EXCEL_MAX_COLS)))
+function deleteConditionalFormats(ws::Worksheet, rng::AbstractString)
+    return deleteConditionalFormats(ws, _cf_area(ws, rng))
+end
+function deleteConditionalFormats(ws::Worksheet, ::Colon)
+    return deleteConditionalFormats(
+        ws, CellRange(CellRef(1, 1), CellRef(EXCEL_MAX_ROWS, EXCEL_MAX_COLS))
+    )
+end
 
 # The area `s` names: cells and ranges as given, whole columns and rows across the
 # full sheet. Several parts, comma-separated, make a NonContiguousRange.
@@ -43,7 +47,9 @@ function _cf_area(ws::Worksheet, s::AbstractString)::CfRange
     parts = Union{CellRef,CellRange}[]
     for p in split(s, ',')
         a = _area(strip(p))
-        isnothing(a) && throw(XLSXError("`$(strip(p))` is not a cell range, a column range or a row range."))
+        isnothing(a) && throw(
+            XLSXError("`$(strip(p))` is not a cell range, a column range or a row range."),
+        )
         push!(parts, a)
     end
     return length(parts) == 1 ? only(parts) : NonContiguousRange(ws.name, parts)
@@ -77,7 +83,9 @@ function deleteConditionalFormats(ws::Worksheet, rng::CfRange)
             s = findlast(e -> localname(e) == "sqref", els)
             isnothing(s) && continue
             if _cf_within(ws, XML.simple_value(els[s]), rng)
-                n += count(r -> localname(r) == "cfRule" && !(get_attr(r, "id") in paired), els)
+                n += count(
+                    r -> localname(r) == "cfRule" && !(get_attr(r, "id") in paired), els
+                )
                 _delete_child!(blk, q)
             end
         end

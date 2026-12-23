@@ -1,19 +1,19 @@
 @testset "addImage" begin
     REL_IMAGE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
-    jpeg  = joinpath(data_directory, "track_start.jpg")
-    png   = joinpath(data_directory, "track_start.png")
+    jpeg = joinpath(data_directory, "track_start.jpg")
+    png = joinpath(data_directory, "track_start.png")
     bytes = read(jpeg)
 
     # Helper so each testset gets a fresh workbook
-    fresh() = (xf = XLSX.newxlsx(); (xf, xf["Sheet1"]))
+    fresh() = (xf=XLSX.newxlsx(); (xf, xf["Sheet1"]))
 
     @testset "cell addressing variants" begin
         cases = [
-            ((1, 1),                      "A1", nothing),
-            (("B2",),                     "B2", nothing),
-            (("C3:D5",),                  "C3", "D5"),
-            ((XLSX.CellRef("E7"),),       "E7", nothing),
-            ((XLSX.CellRange("F4:H9"),),  "F4", "H9"),
+            ((1, 1), "A1", nothing),
+            (("B2",), "B2", nothing),
+            (("C3:D5",), "C3", "D5"),
+            ((XLSX.CellRef("E7"),), "E7", nothing),
+            ((XLSX.CellRange("F4:H9"),), "F4", "H9"),
         ]
         for (args, exp_from, exp_to) in cases
             xf, s = fresh()
@@ -32,7 +32,9 @@
         @test haskey(xf.data, "xl/drawings/drawing1.xml")
 
         # A writable buffer is left unchanged
-        buf = IOBuffer(); write(buf, bytes); pos = position(buf)
+        buf = IOBuffer()
+        write(buf, bytes)
+        pos = position(buf)
         info2 = XLSX.addImage(s, "H2", buf)
         @test xf.binary_data["xl/media/" * info2.media_name] == bytes
         @test position(buf) == pos
@@ -52,10 +54,12 @@
 
         # Anchor geometry
         drawing_root = xf.data["xl/drawings/drawing1.xml"][end]
-        anchors = [n for n in XML.children(drawing_root) if XML.tag(n) == "xdr:twoCellAnchor"]
+        anchors = [
+            n for n in XML.children(drawing_root) if XML.tag(n) == "xdr:twoCellAnchor"
+        ]
         @test length(anchors) == 1
         @test XLSX._parse_cell_marker(anchors[1], "from"; is_to=false) == info.from
-        @test XLSX._parse_cell_marker(anchors[1], "to";   is_to=true)  == info.to
+        @test XLSX._parse_cell_marker(anchors[1], "to"; is_to=true) == info.to
         SAVE_FILES && save_outfile(xf)
     end
 
@@ -74,7 +78,9 @@
         @test all(get(XML.attributes(n), "Type", "") == REL_IMAGE for n in rel_nodes)
 
         drawing_root = xf.data["xl/drawings/drawing1.xml"][end]
-        anchors = [n for n in XML.children(drawing_root) if XML.tag(n) == "xdr:twoCellAnchor"]
+        anchors = [
+            n for n in XML.children(drawing_root) if XML.tag(n) == "xdr:twoCellAnchor"
+        ]
         @test length(anchors) == 2
         @test XLSX._parse_cell_marker(anchors[1], "from"; is_to=false) == info1.from
         @test XLSX._parse_cell_marker(anchors[2], "from"; is_to=false) == info2.from
@@ -90,7 +96,7 @@
             SAVE_FILES && save_outfile(tmp)
             @test isfile(tmp) && filesize(tmp) > 0
 
-            xf2  = XLSX.readxlsx(tmp)
+            xf2 = XLSX.readxlsx(tmp)
             imgs = XLSX.getImages(xf2)
             @test length(imgs) == 1
             @test imgs[1].sheet == "Sheet1"
@@ -164,9 +170,9 @@
         XLSX.addImage(s, "B2", png)
 
         path = "xl/drawings/drawing1.xml"
-        doctored = replace(XML.write(xf.data[path]),
-                           "xmlns:r=" => "xmlns:rel=",
-                           "r:embed=" => "rel:embed=")
+        doctored = replace(
+            XML.write(xf.data[path]), "xmlns:r=" => "xmlns:rel=", "r:embed=" => "rel:embed="
+        )
 
         # Guard: fail loudly if the rewrite silently did nothing.
         @test occursin("rel:embed=", doctored)
@@ -187,13 +193,13 @@
         @test imgs2[1].sheet == "Sheet1"
         isfile(tmp) && rm(tmp)
     end
-    
 end
 
 @testset "fresh media names" begin
     png = read(joinpath(data_directory, "track_start.png"))
     jpg = read(joinpath(data_directory, "track_start.jpg"))
-    f = XLSX.newxlsx("S1"); s2 = XLSX.addsheet!(f, "S2")
+    f = XLSX.newxlsx("S1")
+    s2 = XLSX.addsheet!(f, "S2")
     XLSX.addImage(f[1], "A1", IOBuffer(png))                 # image1.png
     i2 = XLSX.addImage(s2, "A1", IOBuffer(jpg))               # used by S2
     XLSX.deletesheet!(f, "S1")                                 # image1.png goes

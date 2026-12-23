@@ -11,7 +11,7 @@ const CF_FORMAT_KEYWORDS = (:stopIfTrue, :dxStyle, :format, :font, :border, :fil
 function _cf_string(k::Symbol, v)
     (isnothing(v) || v isa String) && return v
     (v isa AbstractString || v isa Symbol) && return String(v)
-    throw(XLSXError("`$k` must be a string, not $(repr(v))."))
+    return throw(XLSXError("`$k` must be a string, not $(repr(v))."))
 end
 
 # Read a rule setter's keywords from `allkws`. `own` holds the setter's own string
@@ -19,7 +19,11 @@ end
 function _cf_rule_keywords(allkws, own::NamedTuple)
     valid = (keys(own)..., CF_FORMAT_KEYWORDS...)
     for k in keys(allkws)
-        k in valid || throw(XLSXError("Invalid keyword argument: $k. Valid options are: $(join(("`$v`" for v in valid), ", "))."))
+        k in valid || throw(
+            XLSXError(
+                "Invalid keyword argument: $k. Valid options are: $(join(("`$v`" for v in valid), ", ")).",
+            ),
+        )
     end
     names = keys(own)
     strings = NamedTuple{names}(map(k -> _cf_string(k, get(allkws, k, own[k])), names))
@@ -34,7 +38,10 @@ end
 
 # A rule's value or threshold: a number or a cell reference.
 function _check_cf_value(name, v)
-    isnothing(v) || is_valid_cellname(v) || is_valid_fixed_cellname(v) || !isnothing(tryparse(Float64, v)) ||
+    isnothing(v) ||
+        is_valid_cellname(v) ||
+        is_valid_fixed_cellname(v) ||
+        !isnothing(tryparse(Float64, v)) ||
         throw(XLSXError("Invalid `$name`: $v. Must be a number or a CellRef."))
     return nothing
 end
@@ -42,7 +49,9 @@ end
 # The differential format given to the cells a rule matches, added to the workbook.
 function _cf_rule_dx(ws::Worksheet, kw)
     wb = get_workbook(ws)
-    return Add_Cf_Dx(wb, get_new_dx(wb, get_dx(kw.dxStyle, kw.format, kw.font, kw.border, kw.fill)))
+    return Add_Cf_Dx(
+        wb, get_new_dx(wb, get_dx(kw.dxStyle, kw.format, kw.font, kw.border, kw.fill))
+    )
 end
 
 # A new `<cfRule>` of `type`, giving matching cells format `dxid`, with the next
@@ -59,35 +68,58 @@ function _cf_rule_element(ws::Worksheet, pfx, type, dxid, kw; attrs...)
     return cfx
 end
 
-_cf_prefix(ws::Worksheet) = (pfx = get_prefix(ws); pfx == "" ? pfx : pfx * ":")
+_cf_prefix(ws::Worksheet) = (pfx=get_prefix(ws); pfx == "" ? pfx : pfx * ":")
 
-const CELLIS_OPERATORS = ("greaterThan", "greaterThanOrEqual", "lessThan", "lessThanOrEqual", "equal", "notEqual", "between", "notBetween")
+const CELLIS_OPERATORS = (
+    "greaterThan",
+    "greaterThanOrEqual",
+    "lessThan",
+    "lessThanOrEqual",
+    "equal",
+    "notEqual",
+    "between",
+    "notBetween",
+)
 # Older spellings XLSX.jl once documented; they aren't OOXML names, so they're
 # written as the names they stand for.
-const CELLIS_OPERATOR_ALIASES = Dict("greaterEqual" => "greaterThanOrEqual", "lessEqual" => "lessThanOrEqual")
+const CELLIS_OPERATOR_ALIASES = Dict(
+    "greaterEqual" => "greaterThanOrEqual", "lessEqual" => "lessThanOrEqual"
+)
 
 define_cf_address_methods(:setCfCellIs)
-function setCfCellIs(ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}())::Int
-    kw = _cf_rule_keywords(allkws, (; operator="greaterThan", value=nothing, value2=nothing))
+function setCfCellIs(
+    ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}()
+)::Int
+    kw = _cf_rule_keywords(
+        allkws, (; operator="greaterThan", value=nothing, value2=nothing)
+    )
     _check_cf_range(ws, rng)
     pfx = _cf_prefix(ws)
 
     _check_cf_value("value", kw.value)
     _check_cf_value("value2", kw.value2)
     operator = get(CELLIS_OPERATOR_ALIASES, kw.operator, kw.operator)
-    !isnothing(operator) && operator ∉ CELLIS_OPERATORS &&
-        throw(XLSXError("Invalid `operator`: $(kw.operator). Valid options are: $(join(("`$o`" for o in CELLIS_OPERATORS), ", "))"))
+    !isnothing(operator) &&
+        operator ∉ CELLIS_OPERATORS &&
+        throw(
+            XLSXError(
+                "Invalid `operator`: $(kw.operator). Valid options are: $(join(("`$o`" for o in CELLIS_OPERATORS), ", "))",
+            ),
+        )
     dxid = _cf_rule_dx(ws, kw)
 
     value = kw.value
     if isnothing(value)
         # The average of the range's numbers, as Excel's AVERAGE takes it: text,
         # booleans and empty cells are ignored.
-        nums  = filter(v -> v isa Real && !(v isa Bool), _cf_values(ws, rng))
+        nums = filter(v -> v isa Real && !(v isa Bool), _cf_values(ws, rng))
         value = isempty(nums) ? nothing : string(sum(nums) / length(nums))
     end
-    isnothing(value) &&
-        throw(XLSXError("Give a `value` for a `cellIs` format: there is no average to default to, as the range holds no numbers."))
+    isnothing(value) && throw(
+        XLSXError(
+            "Give a `value` for a `cellIs` format: there is no average to default to, as the range holds no numbers.",
+        ),
+    )
 
     cfx = _cf_rule_element(ws, pfx, "cellIs", dxid, kw)
     cfx["operator"] = operator
@@ -102,26 +134,37 @@ end
 
 # Operator => (the operator Excel stores, the rule's formula).
 const CONTAINSTEXT_RULES = Dict(
-    "containsText"    => ("containsText", "NOT(ISERROR(SEARCH(__txt__,__CR__)))"),
-    "notContainsText" => ("notContains",  "ISERROR(SEARCH(__txt__,__CR__))"),
-    "beginsWith"      => ("beginsWith",   "LEFT(__CR__,LEN(__txt__))=__txt__"),
-    "endsWith"        => ("endsWith",     "RIGHT(__CR__,LEN(__txt__))=__txt__"),
+    "containsText" => ("containsText", "NOT(ISERROR(SEARCH(__txt__,__CR__)))"),
+    "notContainsText" => ("notContains", "ISERROR(SEARCH(__txt__,__CR__))"),
+    "beginsWith" => ("beginsWith", "LEFT(__CR__,LEN(__txt__))=__txt__"),
+    "endsWith" => ("endsWith", "RIGHT(__CR__,LEN(__txt__))=__txt__"),
 )
 
 # The rule's text operand: a cell reference as given, or literal text as a quoted
 # formula string (an embedded `"` doubled).
-_cf_text_operand(v::AbstractString) =
-    (is_valid_cellname(v) || is_valid_fixed_cellname(v)) ? String(v) : "\"" * replace(v, "\"" => "\"\"") * "\""
+function _cf_text_operand(v::AbstractString)
+    return if (is_valid_cellname(v) || is_valid_fixed_cellname(v))
+        String(v)
+    else
+        "\"" * replace(v, "\"" => "\"\"") * "\""
+    end
+end
 
 define_cf_address_methods(:setCfContainsText)
-function setCfContainsText(ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}())::Int
+function setCfContainsText(
+    ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}()
+)::Int
     kw = _cf_rule_keywords(allkws, (; operator="containsText", value=nothing))
     _check_cf_range(ws, rng)
     pfx = _cf_prefix(ws)
 
-    isnothing(kw.value) && throw(XLSXError("Invalid `value`: $(kw.value). Must contain text or a CellRef."))
-    haskey(CONTAINSTEXT_RULES, kw.operator) ||
-        throw(XLSXError("Invalid operator: $(kw.operator). Valid options are: `containsText`, `notContainsText`, `beginsWith`, `endsWith`."))
+    isnothing(kw.value) &&
+        throw(XLSXError("Invalid `value`: $(kw.value). Must contain text or a CellRef."))
+    haskey(CONTAINSTEXT_RULES, kw.operator) || throw(
+        XLSXError(
+            "Invalid operator: $(kw.operator). Valid options are: `containsText`, `notContainsText`, `beginsWith`, `endsWith`.",
+        ),
+    )
     operator, formula = CONTAINSTEXT_RULES[kw.operator]
     operand = _cf_text_operand(kw.value)
     formula = replace(formula, "__txt__" => operand, "__CR__" => string(_cf_anchor(rng)))
@@ -138,21 +181,26 @@ end
 
 # Operator => (percent, bottom) attributes; "" leaves one out.
 const TOP10_RULES = Dict(
-    "topN"     => ("",  ""),
-    "topN%"    => ("1", ""),
-    "bottomN"  => ("",  "1"),
+    "topN" => ("", ""),
+    "topN%" => ("1", ""),
+    "bottomN" => ("", "1"),
     "bottomN%" => ("1", "1"),
 )
 
 define_cf_address_methods(:setCfTop10)
-function setCfTop10(ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}())::Int
+function setCfTop10(
+    ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}()
+)::Int
     kw = _cf_rule_keywords(allkws, (; operator="topN", value="10"))
     _check_cf_range(ws, rng)
     pfx = _cf_prefix(ws)
 
     _check_cf_value("value", kw.value)
-    haskey(TOP10_RULES, kw.operator) ||
-        throw(XLSXError("Invalid operator: $(kw.operator). Valid options are: `topN`, `topN%`, `bottomN`, `bottomN%`."))
+    haskey(TOP10_RULES, kw.operator) || throw(
+        XLSXError(
+            "Invalid operator: $(kw.operator). Valid options are: `topN`, `topN%`, `bottomN`, `bottomN%`.",
+        ),
+    )
     percent, bottom = TOP10_RULES[kw.operator]
     dxid = _cf_rule_dx(ws, kw)
 
@@ -167,42 +215,54 @@ end
 
 # Operator => the attributes Excel stores for it on an `aboveAverage` rule.
 const ABOVEAVERAGE_RULES = Dict(
-    "aboveAverage"   => (;),
+    "aboveAverage" => (;),
     "aboveEqAverage" => (; equalAverage="1"),
-    "plus1StdDev"    => (; stdDev="1"),
-    "plus2StdDev"    => (; stdDev="2"),
-    "plus3StdDev"    => (; stdDev="3"),
-    "belowAverage"   => (; aboveAverage="0"),
+    "plus1StdDev" => (; stdDev="1"),
+    "plus2StdDev" => (; stdDev="2"),
+    "plus3StdDev" => (; stdDev="3"),
+    "belowAverage" => (; aboveAverage="0"),
     "belowEqAverage" => (; aboveAverage="0", equalAverage="1"),
-    "minus1StdDev"   => (; aboveAverage="0", stdDev="1"),
-    "minus2StdDev"   => (; aboveAverage="0", stdDev="2"),
-    "minus3StdDev"   => (; aboveAverage="0", stdDev="3"),
+    "minus1StdDev" => (; aboveAverage="0", stdDev="1"),
+    "minus2StdDev" => (; aboveAverage="0", stdDev="2"),
+    "minus3StdDev" => (; aboveAverage="0", stdDev="3"),
 )
 
 define_cf_address_methods(:setCfAboveAverage)
-function setCfAboveAverage(ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}())::Int
+function setCfAboveAverage(
+    ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}()
+)::Int
     kw = _cf_rule_keywords(allkws, (; operator="aboveAverage"))
     _check_cf_range(ws, rng)
     pfx = _cf_prefix(ws)
 
-    haskey(ABOVEAVERAGE_RULES, kw.operator) ||
-        throw(XLSXError("Invalid operator: $(kw.operator). Valid options are: `aboveAverage`, `aboveEqAverage`, `plus1StdDev`, `plus2StdDev`, `plus3StdDev`, `belowAverage`, `belowEqAverage`, `minus1StdDev`, `minus2StdDev`, `minus3StdDev`."))
+    haskey(ABOVEAVERAGE_RULES, kw.operator) || throw(
+        XLSXError(
+            "Invalid operator: $(kw.operator). Valid options are: `aboveAverage`, `aboveEqAverage`, `plus1StdDev`, `plus2StdDev`, `plus3StdDev`, `belowAverage`, `belowEqAverage`, `minus1StdDev`, `minus2StdDev`, `minus3StdDev`.",
+        ),
+    )
     dxid = _cf_rule_dx(ws, kw)
 
-    cfx = _cf_rule_element(ws, pfx, "aboveAverage", dxid, kw; ABOVEAVERAGE_RULES[kw.operator]...)
+    cfx = _cf_rule_element(
+        ws, pfx, "aboveAverage", dxid, kw; ABOVEAVERAGE_RULES[kw.operator]...
+    )
 
     update_worksheet_cfx!(cfx, ws, rng)
     return 0
 end
 
 define_cf_address_methods(:setCfTimePeriod)
-function setCfTimePeriod(ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}())::Int
+function setCfTimePeriod(
+    ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}()
+)::Int
     kw = _cf_rule_keywords(allkws, (; operator="last7Days"))
     _check_cf_range(ws, rng)
     pfx = _cf_prefix(ws)
 
-    haskey(timeperiods, kw.operator) ||
-        throw(XLSXError("Invalid operator: $(kw.operator). Valid options are: `yesterday`, `today`, `tomorrow`, `last7Days`, `lastWeek`, `thisWeek`, `nextWeek`, `lastMonth`, `thisMonth`, `nextMonth`."))
+    haskey(timeperiods, kw.operator) || throw(
+        XLSXError(
+            "Invalid operator: $(kw.operator). Valid options are: `yesterday`, `today`, `tomorrow`, `last7Days`, `lastWeek`, `thisWeek`, `nextWeek`, `lastMonth`, `thisMonth`, `nextMonth`.",
+        ),
+    )
     formula = replace(timeperiods[kw.operator], "__CR__" => string(_cf_anchor(rng)))
     dxid = _cf_rule_dx(ws, kw)
 
@@ -216,23 +276,30 @@ end
 
 # Operator => the rule's formula; unique and duplicate values need none.
 const BLANKERRORUNIQDUP_RULES = Dict(
-    "containsBlanks"    => "LEN(TRIM(__CR__))=0",
+    "containsBlanks" => "LEN(TRIM(__CR__))=0",
     "notContainsBlanks" => "LEN(TRIM(__CR__))>0",
-    "containsErrors"    => "ISERROR(__CR__)",
+    "containsErrors" => "ISERROR(__CR__)",
     "notContainsErrors" => "NOT(ISERROR(__CR__))",
-    "uniqueValues"      => "",
-    "duplicateValues"   => "",
+    "uniqueValues" => "",
+    "duplicateValues" => "",
 )
 
 define_cf_address_methods(:setCfContainsBlankErrorUniqDup)
-function setCfContainsBlankErrorUniqDup(ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}())::Int
+function setCfContainsBlankErrorUniqDup(
+    ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}()
+)::Int
     kw = _cf_rule_keywords(allkws, (; operator="containsBlanks"))
     _check_cf_range(ws, rng)
     pfx = _cf_prefix(ws)
 
-    haskey(BLANKERRORUNIQDUP_RULES, kw.operator) ||
-        throw(XLSXError("Invalid operator: $(kw.operator). Valid options are: containsBlanks, notContainsBlanks, containsErrors, notContainsErrors, uniqueValues, duplicateValues."))
-    formula = replace(BLANKERRORUNIQDUP_RULES[kw.operator], "__CR__" => string(_cf_anchor(rng)))
+    haskey(BLANKERRORUNIQDUP_RULES, kw.operator) || throw(
+        XLSXError(
+            "Invalid operator: $(kw.operator). Valid options are: containsBlanks, notContainsBlanks, containsErrors, notContainsErrors, uniqueValues, duplicateValues.",
+        ),
+    )
+    formula = replace(
+        BLANKERRORUNIQDUP_RULES[kw.operator], "__CR__" => string(_cf_anchor(rng))
+    )
     dxid = _cf_rule_dx(ws, kw)
 
     cfx = _cf_rule_element(ws, pfx, kw.operator, dxid, kw)
@@ -243,16 +310,22 @@ function setCfContainsBlankErrorUniqDup(ws::Worksheet, rng::CfRange; allkws::Dic
 end
 
 define_cf_address_methods(:setCfFormula)
-function setCfFormula(ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}())::Int
+function setCfFormula(
+    ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}()
+)::Int
     kw = _cf_rule_keywords(allkws, (; formula=nothing))
-    isnothing(kw.formula) && throw(XLSXError("A `formula` must be provided as a keyword argument."))
+    isnothing(kw.formula) &&
+        throw(XLSXError("A `formula` must be provided as a keyword argument."))
     _check_cf_range(ws, rng)
     pfx = _cf_prefix(ws)
 
     dxid = _cf_rule_dx(ws, kw)
 
     cfx = _cf_rule_element(ws, pfx, "expression", dxid, kw)
-    push!(cfx, XML.Element("$(pfx)formula", XML.Text("(" * uppercase_unquoted(kw.formula) * ")")))
+    push!(
+        cfx,
+        XML.Element("$(pfx)formula", XML.Text("(" * uppercase_unquoted(kw.formula) * ")")),
+    )
 
     update_worksheet_cfx!(cfx, ws, rng)
     return 0

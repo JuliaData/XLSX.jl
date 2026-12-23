@@ -6,10 +6,23 @@
 @inline row_number(c::Cell) = row_number(c.ref)
 @inline column_number(c::Cell) = column_number(c.ref)
 @inline relative_cell_position(c::Cell, rng::CellRange) = relative_cell_position(c.ref, rng)
-@inline relative_cell_position(c::EmptyCell, rng::CellRange) = relative_cell_position(c.ref, rng)
+@inline relative_cell_position(c::EmptyCell, rng::CellRange) =
+    relative_cell_position(c.ref, rng)
 
-Base.:(==)(c1::Cell, c2::Cell) = c1.ref == c2.ref && c1.datatype == c2.datatype && c1.style == c2.style && c1.value == c2.value && c1.meta == c2.meta && c1.formula == c2.formula
-Base.hash(c::Cell, h::UInt) = hash(c.formula, hash(c.meta, hash(c.value, hash(c.style, hash(c.datatype, hash(c.ref, h))))))
+function Base.:(==)(c1::Cell, c2::Cell)
+    return c1.ref == c2.ref &&
+           c1.datatype == c2.datatype &&
+           c1.style == c2.style &&
+           c1.value == c2.value &&
+           c1.meta == c2.meta &&
+           c1.formula == c2.formula
+end
+function Base.hash(c::Cell, h::UInt)
+    return hash(
+        c.formula,
+        hash(c.meta, hash(c.value, hash(c.style, hash(c.datatype, hash(c.ref, h))))),
+    )
+end
 
 Base.:(==)(c1::EmptyCell, c2::EmptyCell) = c1.ref == c2.ref
 Base.hash(c::EmptyCell, h::UInt) = hash(c.ref, h)
@@ -26,7 +39,11 @@ function _show_cell_value(io::IO, c::Cell)
     elseif dt == CT_BOOL
         print(io, v != 0)
     elseif dt == CT_STRING
-        _is_pending_index(v) ? print(io, "pending string") : print(io, "sst #", reinterpret(Int64, v))
+        if _is_pending_index(v)
+            print(io, "pending string")
+        else
+            print(io, "sst #", reinterpret(Int64, v))
+        end
     elseif dt == CT_ERROR
         print(io, get_error_string(v))
     elseif dt == CT_DATE
@@ -59,38 +76,40 @@ function Base.show(io::IO, c::Cell)
     print(io, s)
     c.style != 0 && print(io, ", style=", c.style)
     c.formula && print(io, ", formula")
-    print(io, ")")
+    return print(io, ")")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", c::Cell)
     show(io, c)
     print(io, "\n  XLSX.getdata(sheet, cell) gives its value")
-    c.datatype == CT_STRING && !_is_pending_index(c.value) && print(io, " (sst #N is the Nth shared string)")
-    c.formula && print(io, ", XLSX.getFormula(sheet, \"", c.ref, "\") its formula")
+    c.datatype == CT_STRING &&
+        !_is_pending_index(c.value) &&
+        print(io, " (sst #N is the Nth shared string)")
+    return c.formula && print(io, ", XLSX.getFormula(sheet, \"", c.ref, "\") its formula")
 end
 
-const ERROR_STRING_TO_CODE = Dict{String, UInt64}(
-    "#NULL!"  => UInt64(XL_NULL),
+const ERROR_STRING_TO_CODE = Dict{String,UInt64}(
+    "#NULL!" => UInt64(XL_NULL),
     "#DIV/0!" => UInt64(XL_DIV0),
     "#VALUE!" => UInt64(XL_VALUE),
-    "#REF!"   => UInt64(XL_REF),
-    "#NAME?"  => UInt64(XL_NAME),
-    "#NUM!"   => UInt64(XL_NUM),
-    "#N/A"    => UInt64(XL_NA),
+    "#REF!" => UInt64(XL_REF),
+    "#NAME?" => UInt64(XL_NAME),
+    "#NUM!" => UInt64(XL_NUM),
+    "#N/A" => UInt64(XL_NA),
     "#SPILL!" => UInt64(XL_SPILL), # Won't happen - #SPILL isn't an actual error. Returns #VALUE! instead.
 )
 
-const ERROR_CODE_TO_STRING = Dict{UInt64, String}(v => k for (k, v) in ERROR_STRING_TO_CODE)
+const ERROR_CODE_TO_STRING = Dict{UInt64,String}(v => k for (k, v) in ERROR_STRING_TO_CODE)
 
 function get_error_type(v::AbstractString)::UInt64
     get(ERROR_STRING_TO_CODE, v) do
-        throw(XLSXError("Unknown error value: $v"))
+        return throw(XLSXError("Unknown error value: $v"))
     end
 end
 
 function get_error_string(e::UInt64)::String
     get(ERROR_CODE_TO_STRING, e) do
-        throw(XLSXError("Unknown error code: $e"))
+        return throw(XLSXError("Unknown error code: $e"))
     end
 end
 
@@ -140,9 +159,16 @@ iserror(c::AbstractVector{<:AbstractMatrix}) = [collect(iserror.(M)) for M in c]
 @inline iserror(c::Cell) = c.datatype == CT_ERROR || c.datatype == CT_RICHVALUE
 @inline iserror(::EmptyCell) = false
 
-getval(x) = !hasproperty(x, :datatype) ? nothing :
-            x.datatype == CT_ERROR ? x.value :
-            x.datatype == CT_RICHVALUE ? UInt64(XL_VALUE) : nothing
+getval(x) =
+    if !hasproperty(x, :datatype)
+        nothing
+    elseif x.datatype == CT_ERROR
+        x.value
+    elseif x.datatype == CT_RICHVALUE
+        UInt64(XL_VALUE)
+    else
+        nothing
+    end
 
 """
     geterror(s::Worksheet, ref::AbstractString)
@@ -193,7 +219,7 @@ function _rewrite_node(io::IOBuffer, node::XML.LazyNode, pfx::String)
     write(io, '<', pfx, tag)
     for (k, v) in XML.eachattribute(node)
         # `eachattribute` returns entity-decoded values: re-escape on write.
-        write(io, ' ', k, '=', '"', XML.escape(v; attribute = true), '"')
+        write(io, ' ', k, '=', '"', XML.escape(v; attribute=true), '"')
     end
 
     first_child = iterate(XML.eachchildnode(node))
@@ -251,33 +277,49 @@ _extra_attrs(d::Dict) = isempty(d) ? nothing : d
 # `r`, `t`, `s`, `cm` and `vm` of a `<c>`, in one pass over its start tag. On a cursor, the
 # attributes are read where it stands, so its next `next!` doesn't read them again.
 @inline _cell_attributes(c::XML.LazyNode) = _cell_attributes_from(XML.eachattribute(c))
-@inline _cell_attributes(c::XML.Cursor)   = _cell_attributes_from(XML.eachattribute!(c))
+@inline _cell_attributes(c::XML.Cursor) = _cell_attributes_from(XML.eachattribute!(c))
 
 @inline function _cell_attributes_from(attrs)
     ref_str::SubString{String} = SubString("")
-    t::SubString{String}       = SubString("")
-    s_str::SubString{String}   = SubString("")
-    m_str::SubString{String}   = SubString("")
-    vm_str::SubString{String}  = SubString("")
+    t::SubString{String} = SubString("")
+    s_str::SubString{String} = SubString("")
+    m_str::SubString{String} = SubString("")
+    vm_str::SubString{String} = SubString("")
     for (k, v) in attrs
-        if k == "r";      ref_str = v
-        elseif k == "t";  t       = v
-        elseif k == "s";  s_str   = v
-        elseif k == "cm"; m_str   = v
-        elseif k == "vm"; vm_str  = v
+        if k == "r"
+            ref_str = v
+        elseif k == "t"
+            t = v
+        elseif k == "s"
+            s_str = v
+        elseif k == "cm"
+            m_str = v
+        elseif k == "vm"
+            vm_str = v
         end
     end
     return _cell_attribute_values(ref_str, t, s_str, m_str, vm_str)
 end
 
 # A cell's metadata index (`cm`), as `Cell.meta` holds it.
-_parse_cm(cm::AbstractString, ref) = (v = tryparse(UInt16, cm); isnothing(v) ? _bad_cm(cm, ref) : v)
-@noinline _bad_cm(cm, ref) = throw(XLSXError("Cell $ref has cell metadata index `cm=\"$cm\"`, which is not a valid index."))
+function _parse_cm(cm::AbstractString, ref)
+    return (v=tryparse(UInt16, cm); isnothing(v) ? _bad_cm(cm, ref) : v)
+end
+@noinline _bad_cm(cm, ref) = throw(
+    XLSXError(
+        "Cell $ref has cell metadata index `cm=\"$cm\"`, which is not a valid index."
+    ),
+)
 
 # The decoded `_cell_attributes` from the texts of `r`, `t`, `s`, `cm` and `vm` (empty when
 # absent); shared with the byte scanner (src/valuescan.jl).
-@inline function _cell_attribute_values(ref_str::SubString{String}, t::SubString{String}, s_str::SubString{String},
-                                        m_str::SubString{String}, vm_str::SubString{String})
+@inline function _cell_attribute_values(
+    ref_str::SubString{String},
+    t::SubString{String},
+    s_str::SubString{String},
+    m_str::SubString{String},
+    vm_str::SubString{String},
+)
     ref = CellRef(ref_str)
     style, num_style = _parse_style(s_str)
     meta = isempty(m_str) ? UInt16(0) : _parse_cm(m_str, ref_str)
@@ -334,7 +376,8 @@ function _cursor_v_text(c::XML.Cursor, ref_str::AbstractString)
 end
 
 @noinline _warn_v_without_text(ref_str) =
-    @warn "Could not read value of cell $ref_str: `<v>` element has no text content. Treating as empty." maxlog=1
+    @warn "Could not read value of cell $ref_str: `<v>` element has no text content. Treating as empty." maxlog =
+        1
 
 # (datatype, value) of an inline string `<is>`, or `nothing` when it has no text.
 function _inline_string(wb::Workbook, is::XML.LazyNode, sst_pfx::String)
@@ -345,13 +388,18 @@ end
 
 # Parse an `<f>` and record it: in `local_formulas` when filling a cache (merged into
 # the workbook later), else straight into the workbook under its lock.
-function _record_formula!(wb::Workbook, ws::Worksheet, ref::CellRef, f_node::XML.LazyNode,
-                          local_formulas::Union{Nothing, Dict{SheetCellRef, AbstractFormula}})
+function _record_formula!(
+    wb::Workbook,
+    ws::Worksheet,
+    ref::CellRef,
+    f_node::XML.LazyNode,
+    local_formulas::Union{Nothing,Dict{SheetCellRef,AbstractFormula}},
+)
     f = parse_formula_from_element(wb, f_node)
     key = SheetCellRef(ws.name, ref)
     if isnothing(local_formulas)
         lock(wb.formulas_lock) do
-            wb.formulas[key] = f
+            return wb.formulas[key] = f
         end
     else
         local_formulas[key] = f
@@ -359,15 +407,19 @@ function _record_formula!(wb::Workbook, ws::Worksheet, ref::CellRef, f_node::XML
     return nothing
 end
 
-function Cell(c::XML.LazyNode, ws::Worksheet, sst_pfx::String,
-              local_formulas::Union{Nothing, Dict{SheetCellRef, AbstractFormula}}=nothing,
-              load_formulas::Bool=true)::Union{Cell,EmptyCell}
+function Cell(
+    c::XML.LazyNode,
+    ws::Worksheet,
+    sst_pfx::String,
+    local_formulas::Union{Nothing,Dict{SheetCellRef,AbstractFormula}}=nothing,
+    load_formulas::Bool=true,
+)::Union{Cell,EmptyCell}
     wb = get_workbook(ws)
     @assert localname(c) == "c" "`Cell` expects a `c` (cell) XML node."
     ref, ref_str, t, style, num_style, meta, vm = _cell_attributes(c)
     datatype = CT_EMPTY
-    value    = UInt64(0)
-    formula  = false
+    value = UInt64(0)
+    formula = false
     for child in XML.eachchildnode(c)
         XML.nodetype(child) == XML.Element || continue
         tag = localname(child)
@@ -396,7 +448,7 @@ function parse_formula_from_element(wb, c_child_element)::AbstractFormula
         throw(XLSXError("Expected nodename `f`. Found: `$(localname(c_child_element))`"))
 
     # Single pass over attributes — no Attributes dict allocated
-    t_val  = nothing
+    t_val = nothing
     si_val = nothing
     ref_val = nothing
     unhandled = Dict{String,String}()
@@ -427,12 +479,18 @@ function parse_formula_from_element(wb, c_child_element)::AbstractFormula
 
     if !isnothing(t_val)
         if t_val == "shared"
-            isnothing(si_val) && throw(XLSXError("Expected shared formula to have an index. `si` attribute is missing: $c_child_element"))
+            isnothing(si_val) && throw(
+                XLSXError(
+                    "Expected shared formula to have an index. `si` attribute is missing: $c_child_element",
+                ),
+            )
             si = parse(Int, si_val)
             extra = _extra_attrs(unhandled)
-            return isnothing(ref_val) ?
-                FormulaReference(si, extra) :
+            return if isnothing(ref_val)
+                FormulaReference(si, extra)
+            else
                 ReferencedFormula(formula_string, si, ref_val, extra)
+            end
         elseif t_val != "normal"   # "array", or "dataTable" (a What-If data table): kept to write back
             return Formula(formula_string, t_val, ref_val, _extra_attrs(unhandled))
         end
@@ -478,7 +536,13 @@ function _parse_excel_datetime_raw(v::AbstractString, wb::Workbook, num_style::I
         if time_value >= 1.0 && isinteger(time_value) && styles_is_date_only(wb, num_style)
             return reinterpret(UInt64, Int64(time_value)), CT_DATE
         end
-        datatype = time_value < 0.0 ? CT_FLOAT : time_value < 1.0 ? CT_TIME : CT_DATETIME
+        datatype = if time_value < 0.0
+            CT_FLOAT
+        elseif time_value < 1.0
+            CT_TIME
+        else
+            CT_DATETIME
+        end
         return reinterpret(UInt64, time_value), datatype
     else
         date_value = parse(Int64, v)
@@ -488,7 +552,7 @@ end
 
 function process_tv(wb::Workbook, t::AbstractString, v::AbstractString, num_style::Int)
     datatype::CellValueType = CT_EMPTY
-    value::UInt64           = UInt64(0)
+    value::UInt64 = UInt64(0)
     isempty(v) && return datatype, value
 
     if t == "n" || t == ""
@@ -515,9 +579,13 @@ function process_tv(wb::Workbook, t::AbstractString, v::AbstractString, num_styl
         value = reinterpret(UInt64, parsed::Int64)
     elseif t == "b"
         datatype = CT_BOOL
-        value = v in ("1", "true") ? UInt64(1) :
-                v in ("0", "false") ? UInt64(0) :
-                throw(XLSXError("Unknown boolean value: $v"))
+        value = if v in ("1", "true")
+            UInt64(1)
+        elseif v in ("0", "false")
+            UInt64(0)
+        else
+            throw(XLSXError("Unknown boolean value: $v"))
+        end
 
     elseif t == "str"
         datatype = CT_STRING
@@ -535,7 +603,7 @@ function process_tv(wb::Workbook, t::AbstractString, v::AbstractString, num_styl
             v2 = rstrip(v, 'Z')
             dot_pos = findfirst(==('.'), v2)
             if dot_pos !== nothing && length(v2) - dot_pos > 3
-                v2 = v2[begin:dot_pos+3]
+                v2 = v2[begin:(dot_pos + 3)]
             end
             dt = Dates.DateTime(v2, Dates.dateformat"yyyy-mm-ddTHH:MM:SS.sss")
             value = reinterpret(UInt64, datetime_to_excel_value(dt, wb.date1904))
@@ -548,10 +616,10 @@ function process_tv(wb::Workbook, t::AbstractString, v::AbstractString, num_styl
             # Time-only HH:MM:SS[.frac][Z] — parse without allocating via split
             v2 = rstrip(v, 'Z')
             c1 = findfirst(==(':'), v2)
-            c2 = findnext(==(':'), v2, c1+1)
-            h  = parse(Float64, @view v2[begin:c1-1])
-            m  = parse(Float64, @view v2[c1+1:c2-1])
-            s  = parse(Float64, @view v2[c2+1:end])
+            c2 = findnext(==(':'), v2, c1 + 1)
+            h = parse(Float64, @view v2[begin:(c1 - 1)])
+            m = parse(Float64, @view v2[(c1 + 1):(c2 - 1)])
+            s = parse(Float64, @view v2[(c2 + 1):end])
             value = reinterpret(UInt64, (h * 3600.0 + m * 60.0 + s) / 86400.0)
             datatype = CT_TIME
         end
@@ -564,22 +632,25 @@ function process_tv(wb::Workbook, t::AbstractString, v::AbstractString, num_styl
 end
 
 # Constructor with simple formula string, for backward compatibility and tests.
-function Cell(wb::Workbook, ref::CellRef, t::String, s::String, v::String, m::String, f::Bool)
+function Cell(
+    wb::Workbook, ref::CellRef, t::String, s::String, v::String, m::String, f::Bool
+)
     style, num_style = _parse_style(s)
-    meta::UInt16     = isempty(m) ? UInt16(0) : _parse_cm(m, ref)
-    datatype, value  = process_tv(wb, t, v, num_style)
+    meta::UInt16 = isempty(m) ? UInt16(0) : _parse_cm(m, ref)
+    datatype, value = process_tv(wb, t, v, num_style)
     return Cell(ref, value, style, meta, datatype, f)
 end
 
 const EXCEL_DATE_OFFSET_1904 = 695056
 const EXCEL_DATE_OFFSET_1900 = 693594
-const NANOSECONDS_PER_DAY    = Int64(86_400) * Int64(1_000_000_000)
+const NANOSECONDS_PER_DAY = Int64(86_400) * Int64(1_000_000_000)
 
 # Converts Excel number to Time.
 # x must be in [0, 1), where 1 represents one full day.
 # The decimal part of a floating point number represents the time fraction of a day.
 function excel_value_to_time(x::Float64)::Dates.Time
-    0.0 <= x < 1.0 || throw(XLSXError("A value must be in [0, 1) to be converted to time. Got $x"))
+    0.0 <= x < 1.0 ||
+        throw(XLSXError("A value must be in [0, 1) to be converted to time. Got $x"))
     return Dates.Time(Dates.Nanosecond(round(Int64, x * NANOSECONDS_PER_DAY)))
 end
 
@@ -607,8 +678,11 @@ end
 # Refuse a date a cell can't hold: Excel shows one before its first as `####`.
 function _check_date(date::Union{Dates.Date,Dates.DateTime}, is1904::Bool)
     first_date = is1904 ? Dates.Date(1904, 1, 1) : Dates.Date(1900, 1, 1)
-    date >= first_date || throw(XLSXError(
-        "Can't write $date to a cell: Excel has no dates before $first_date in this workbook. Write it as text, as in `string(date)`."))
+    date >= first_date || throw(
+        XLSXError(
+            "Can't write $date to a cell: Excel has no dates before $first_date in this workbook. Write it as text, as in `string(date)`.",
+        ),
+    )
     return nothing
 end
 
@@ -653,28 +727,38 @@ getdata(ws::Worksheet, cell::Cell) = _cell_value(ws, cell.datatype, cell.value, 
 
 # The Julia value of a cell from its datatype and raw value. Shared by `getdata` and
 # the value-only rows `readtable` reads (src/valuerows.jl), so both convert alike.
-_cell_value(ws::Worksheet, dt::CellValueType, v::UInt64, cell=nothing) = _with_cell_value(identity, ws, dt, v, cell)
+function _cell_value(ws::Worksheet, dt::CellValueType, v::UInt64, cell=nothing)
+    return _with_cell_value(identity, ws, dt, v, cell)
+end
 
 # `f` applied to the Julia value of a cell, given as its concrete type in each branch: so
 # `gettable` can push a number to a typed column without boxing it.
-@inline function _with_cell_value(f, ws::Worksheet, dt::CellValueType, v::UInt64, cell=nothing)
+@inline function _with_cell_value(
+    f, ws::Worksheet, dt::CellValueType, v::UInt64, cell=nothing
+)
     # Fast path for common non-date types — avoids fetching workbook date mode
-    dt == CT_FLOAT  && return f(reinterpret(Float64, v))
-    dt == CT_INT    && return f(reinterpret(Int64, v))
+    dt == CT_FLOAT && return f(reinterpret(Float64, v))
+    dt == CT_INT && return f(reinterpret(Int64, v))
     if dt == CT_STRING
         s = sst_unformatted_string(ws, reinterpret(Int64, v))
         return isempty(s) ? f(missing) : f(s)
     end
-    dt == CT_BOOL   && return f(v != 0)
+    dt == CT_BOOL && return f(v != 0)
     # Empty, an error, or a rich value (a picture isn't data: see `getCellImage`)
     (dt == CT_EMPTY || dt == CT_ERROR || dt == CT_RICHVALUE) && return f(missing)
 
     # Date types require workbook date mode — fetch only when needed
     is1904 = isdate1904(get_workbook(ws))
-    dt == CT_DATE     && return f(excel_value_to_date(reinterpret(Int64, v), is1904))
+    dt == CT_DATE && return f(excel_value_to_date(reinterpret(Int64, v), is1904))
     dt == CT_DATETIME && return f(excel_value_to_datetime(reinterpret(Float64, v), is1904))
-    dt == CT_TIME     && return f(excel_value_to_time(reinterpret(Float64, v)))
+    dt == CT_TIME && return f(excel_value_to_time(reinterpret(Float64, v)))
 
-    throw(XLSXError(isnothing(cell) ? "Couldn't parse data of type $dt." : "Couldn't parse data for $cell."))
+    throw(XLSXError(
+        if isnothing(cell)
+            "Couldn't parse data of type $dt."
+        else
+            "Couldn't parse data for $cell."
+        end,
+    ))
 end
 

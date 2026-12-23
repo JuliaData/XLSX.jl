@@ -8,7 +8,6 @@ function throws_with(f, substrings...)
 end
 
 @testset "readtable" begin
-
     test_data = Vector{Any}(undef, 3)
     test_data[1] = [missing, missing, "B5"]
     test_data[2] = ["C3", missing, missing]
@@ -18,7 +17,9 @@ end
     data, col_names = dtable.data, dtable.column_labels
     @test col_names == [:H1, :H2, :H3]
 
-    dtable = XLSX.readtable(joinpath(data_directory, "general.xlsx"), "table4"; enable_cache=false)
+    dtable = XLSX.readtable(
+        joinpath(data_directory, "general.xlsx"), "table4"; enable_cache=false
+    )
     data, col_names = dtable.data, dtable.column_labels
     @test col_names == [:H1, :H2, :H3]
 
@@ -39,7 +40,8 @@ end
     test_data[1, 1] = "H2"
     test_data[2, 1] = "C3"
 
-    @test XLSX.readdata(joinpath(data_directory, "general.xlsx"), "table4", "F12:F13") == test_data
+    @test XLSX.readdata(joinpath(data_directory, "general.xlsx"), "table4", "F12:F13") ==
+        test_data
 
     @testset "readtable select single column" begin
         dtable = XLSX.readtable(joinpath(data_directory, "general.xlsx"), "table4", "F")
@@ -49,20 +51,30 @@ end
     end
 
     @testset "readtable select column range" begin
-
         dtable = XLSX.readtable(joinpath(data_directory, "general.xlsx"), "table4", "F:G")
         data, col_names = dtable.data, dtable.column_labels
         @test col_names == [:H2, :H3]
         test_data = Any[Any["C3", missing], Any[missing, "D4"]]
         check_test_data(data, test_data)
 
-        @test_throws XLSX.XLSXError XLSX.readtable(joinpath(data_directory, "general.xlsx"), "table4", "F:G"; header=false, column_labels=["a", "b", "c"])
-
+        @test_throws XLSX.XLSXError XLSX.readtable(
+            joinpath(data_directory, "general.xlsx"),
+            "table4",
+            "F:G";
+            header=false,
+            column_labels=["a", "b", "c"],
+        )
     end
 
     @testset "readtable empty rows" begin
-
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "EmptyRow", "B:C"; first_row=2, stop_in_empty_row=false, keep_empty_rows=true)
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "EmptyRow",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=false,
+            keep_empty_rows=true,
+        )
         test_data = Vector{Any}(undef, 2)
         test_data[1] = [1, 2, missing, missing, 3, 4, 5]
         test_data[2] = ["a", "b", missing, missing, "c", "d", "e"]
@@ -70,7 +82,14 @@ end
         @test t.column_labels == [Symbol("Col A"), Symbol("Col B")]
         @test t.column_label_index == Dict(Symbol("Col A") => 1, Symbol("Col B") => 2)
 
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "EmptyCols", "B:C"; first_row=2, stop_in_empty_row=false, keep_empty_rows=true)
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "EmptyCols",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=false,
+            keep_empty_rows=true,
+        )
         test_data = Vector{Any}(undef, 2)
         test_data[1] = [1, 2, missing, missing, 3, 4, 5]
         test_data[2] = ["a", "b", missing, missing, "c", "d", "e"]
@@ -78,15 +97,91 @@ end
         @test t.column_labels == [Symbol("Col A"), Symbol("Col B")]
         @test t.column_label_index == Dict(Symbol("Col A") => 1, Symbol("Col B") => 2)
 
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "MixedEmpty", "B:C"; first_row=2, stop_in_empty_row=false, keep_empty_rows=true)
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "MixedEmpty",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=false,
+            keep_empty_rows=true,
+        )
         test_data = Vector{Any}(undef, 2)
-        test_data[1] = [1, 2, missing, missing, 3, 4, 5, missing, missing, missing, missing, missing, 6, 7, 8, missing, missing, missing, missing, missing, missing, missing, 9, 10, 11, 12, 13, 14, 15, 16]
-        test_data[2] = ["a", "b", missing, missing, "c", "d", "e", missing, missing, missing, missing, missing, "c", "d", "e", missing, missing, missing, missing, missing, missing, missing, "c", "d", "e", "c", "d", "e", "c", "d"]
+        test_data[1] = [
+            1,
+            2,
+            missing,
+            missing,
+            3,
+            4,
+            5,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            6,
+            7,
+            8,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+        ]
+        test_data[2] = [
+            "a",
+            "b",
+            missing,
+            missing,
+            "c",
+            "d",
+            "e",
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            "c",
+            "d",
+            "e",
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            "c",
+            "d",
+            "e",
+            "c",
+            "d",
+            "e",
+            "c",
+            "d",
+        ]
         check_test_data(t.data, test_data)
         @test t.column_labels == [Symbol("Col A"), Symbol("Col B")]
         @test t.column_label_index == Dict(Symbol("Col A") => 1, Symbol("Col B") => 2)
 
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "EmptyRow", "B:C"; first_row=2, stop_in_empty_row=false, keep_empty_rows=false)
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "EmptyRow",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=false,
+            keep_empty_rows=false,
+        )
         test_data = Vector{Any}(undef, 2)
         test_data[1] = [1, 2, 3, 4, 5]
         test_data[2] = ["a", "b", "c", "d", "e"]
@@ -94,7 +189,14 @@ end
         @test t.column_labels == [Symbol("Col A"), Symbol("Col B")]
         @test t.column_label_index == Dict(Symbol("Col A") => 1, Symbol("Col B") => 2)
 
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "EmptyCols", "B:C"; first_row=2, stop_in_empty_row=false, keep_empty_rows=false)
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "EmptyCols",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=false,
+            keep_empty_rows=false,
+        )
         test_data = Vector{Any}(undef, 2)
         test_data[1] = [1, 2, 3, 4, 5]
         test_data[2] = ["a", "b", "c", "d", "e"]
@@ -102,50 +204,234 @@ end
         @test t.column_labels == [Symbol("Col A"), Symbol("Col B")]
         @test t.column_label_index == Dict(Symbol("Col A") => 1, Symbol("Col B") => 2)
 
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "MixedEmpty", "B:C"; first_row=2, stop_in_empty_row=false, keep_empty_rows=false)
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "MixedEmpty",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=false,
+            keep_empty_rows=false,
+        )
         test_data = Vector{Any}(undef, 2)
         test_data[1] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-        test_data[2] = ["a", "b", "c", "d", "e", "c", "d", "e", "c", "d", "e", "c", "d", "e", "c", "d"]
+        test_data[2] = [
+            "a", "b", "c", "d", "e", "c", "d", "e", "c", "d", "e", "c", "d", "e", "c", "d"
+        ]
         check_test_data(t.data, test_data)
         @test t.column_labels == [Symbol("Col A"), Symbol("Col B")]
         @test t.column_label_index == Dict(Symbol("Col A") => 1, Symbol("Col B") => 2)
 
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "LeadingEmpty", "B:C"; first_row=2, stop_in_empty_row=false, keep_empty_rows=true)
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "LeadingEmpty",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=false,
+            keep_empty_rows=true,
+        )
         test_data = Vector{Any}(undef, 2)
-        test_data[1] = [missing, missing, missing, 1, 2, missing, missing, 3, 4, 5, missing, missing, missing, missing, missing, 6, 7, 8, missing, missing, missing, missing, missing, missing, missing, 9, 10, 11, 12, 13, 14, 15, 16]
-        test_data[2] = [missing, missing, missing, "a", "b", missing, missing, "c", "d", "e", missing, missing, missing, missing, missing, "c", "d", "e", missing, missing, missing, missing, missing, missing, missing, "c", "d", "e", "c", "d", "e", "c", "d"]
+        test_data[1] = [
+            missing,
+            missing,
+            missing,
+            1,
+            2,
+            missing,
+            missing,
+            3,
+            4,
+            5,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            6,
+            7,
+            8,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+        ]
+        test_data[2] = [
+            missing,
+            missing,
+            missing,
+            "a",
+            "b",
+            missing,
+            missing,
+            "c",
+            "d",
+            "e",
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            "c",
+            "d",
+            "e",
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            "c",
+            "d",
+            "e",
+            "c",
+            "d",
+            "e",
+            "c",
+            "d",
+        ]
         check_test_data(t.data, test_data)
         @test t.column_labels == [Symbol("col A"), Symbol("col B")]
         @test t.column_label_index == Dict(Symbol("col A") => 1, Symbol("col B") => 2)
 
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "LeadingEmpty", "B:C"; first_row=2, stop_in_empty_row=false, keep_empty_rows=false)
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "LeadingEmpty",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=false,
+            keep_empty_rows=false,
+        )
         test_data = Vector{Any}(undef, 2)
         test_data[1] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-        test_data[2] = ["a", "b", "c", "d", "e", "c", "d", "e", "c", "d", "e", "c", "d", "e", "c", "d"]
+        test_data[2] = [
+            "a", "b", "c", "d", "e", "c", "d", "e", "c", "d", "e", "c", "d", "e", "c", "d"
+        ]
         check_test_data(t.data, test_data)
         @test t.column_labels == [Symbol("col A"), Symbol("col B")]
         @test t.column_label_index == Dict(Symbol("col A") => 1, Symbol("col B") => 2)
 
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "LeadingMixed", "B:C"; first_row=2, stop_in_empty_row=false, keep_empty_rows=true)
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "LeadingMixed",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=false,
+            keep_empty_rows=true,
+        )
         test_data = Vector{Any}(undef, 2)
-        test_data[1] = [missing, missing, missing, 1, 2, missing, missing, 3, 4, 5, missing, missing, missing, missing, missing, 6, 7, 8, missing, missing, missing, missing, missing, missing, missing, 9, 10, 11, 12, 13, 14, 15, 16]
-        test_data[2] = [missing, missing, missing, "a", "b", missing, missing, "c", "d", "e", missing, missing, missing, missing, missing, "c", "d", "e", missing, missing, missing, missing, missing, missing, missing, "c", "d", "e", "c", "d", "e", "c", "d"]
+        test_data[1] = [
+            missing,
+            missing,
+            missing,
+            1,
+            2,
+            missing,
+            missing,
+            3,
+            4,
+            5,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            6,
+            7,
+            8,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+        ]
+        test_data[2] = [
+            missing,
+            missing,
+            missing,
+            "a",
+            "b",
+            missing,
+            missing,
+            "c",
+            "d",
+            "e",
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            "c",
+            "d",
+            "e",
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            missing,
+            "c",
+            "d",
+            "e",
+            "c",
+            "d",
+            "e",
+            "c",
+            "d",
+        ]
         check_test_data(t.data, test_data)
         @test t.column_labels == [Symbol("col A"), Symbol("col B")]
         @test t.column_label_index == Dict(Symbol("col A") => 1, Symbol("col B") => 2)
 
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "LeadingMixed", "B:C"; first_row=2, stop_in_empty_row=false, keep_empty_rows=false)
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "LeadingMixed",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=false,
+            keep_empty_rows=false,
+        )
         test_data = Vector{Any}(undef, 2)
         test_data[1] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-        test_data[2] = ["a", "b", "c", "d", "e", "c", "d", "e", "c", "d", "e", "c", "d", "e", "c", "d"]
+        test_data[2] = [
+            "a", "b", "c", "d", "e", "c", "d", "e", "c", "d", "e", "c", "d", "e", "c", "d"
+        ]
         check_test_data(t.data, test_data)
         @test t.column_labels == [Symbol("col A"), Symbol("col B")]
         @test t.column_label_index == Dict(Symbol("col A") => 1, Symbol("col B") => 2)
     end
 
     @testset "stop function" begin
-
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "LeadingEmpty", "B:C"; first_row=2, stop_in_empty_row=false, keep_empty_rows=true, stop_in_row_function=x -> !ismissing(x.cell_values[1]) && x.cell_values[1] == 2)
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "LeadingEmpty",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=false,
+            keep_empty_rows=true,
+            stop_in_row_function=x -> !ismissing(x.cell_values[1]) && x.cell_values[1] == 2,
+        )
         test_data = Vector{Any}(undef, 2)
         test_data[1] = [missing, missing, missing, 1]
         test_data[2] = [missing, missing, missing, "a"]
@@ -153,7 +439,16 @@ end
         @test t.column_labels == [Symbol("col A"), Symbol("col B")]
         @test t.column_label_index == Dict(Symbol("col A") => 1, Symbol("col B") => 2)
 
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "LeadingEmpty", "B:C"; first_row=2, stop_in_empty_row=false, keep_empty_rows=false, stop_in_row_function=x -> !ismissing(x.cell_values[1]) && x.cell_values[1] == 14)
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "LeadingEmpty",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=false,
+            keep_empty_rows=false,
+            stop_in_row_function=x ->
+                !ismissing(x.cell_values[1]) && x.cell_values[1] == 14,
+        )
         test_data = Vector{Any}(undef, 2)
         test_data[1] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
         test_data[2] = ["a", "b", "c", "d", "e", "c", "d", "e", "c", "d", "e", "c", "d"]
@@ -161,30 +456,59 @@ end
         @test t.column_labels == [Symbol("col A"), Symbol("col B")]
         @test t.column_label_index == Dict(Symbol("col A") => 1, Symbol("col B") => 2)
 
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "LeadingEmpty", "B:C"; first_row=2, stop_in_empty_row=false, keep_empty_rows=true, stop_in_row_function=x -> ismissing(x.cell_values[1]))
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "LeadingEmpty",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=false,
+            keep_empty_rows=true,
+            stop_in_row_function=x -> ismissing(x.cell_values[1]),
+        )
         @test isempty(t.data[1])
         @test isempty(t.data[2])
         @test t.column_labels == [Symbol("col A"), Symbol("col B")]
         @test t.column_label_index == Dict(Symbol("col A") => 1, Symbol("col B") => 2)
 
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "LeadingEmpty", "B:C"; first_row=2, stop_in_empty_row=false, keep_empty_rows=false, stop_in_row_function=x -> !ismissing(x.cell_values[1]) && x.cell_values[1] == 1)
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "LeadingEmpty",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=false,
+            keep_empty_rows=false,
+            stop_in_row_function=x -> !ismissing(x.cell_values[1]) && x.cell_values[1] == 1,
+        )
         @test isempty(t.data[1])
         @test isempty(t.data[2])
         @test t.column_labels == [Symbol("col A"), Symbol("col B")]
         @test t.column_label_index == Dict(Symbol("col A") => 1, Symbol("col B") => 2)
 
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "LeadingMixed", "B:C"; first_row=2, stop_in_empty_row=false, keep_empty_rows=true, stop_in_row_function=x -> ismissing(x.cell_values[1]))
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "LeadingMixed",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=false,
+            keep_empty_rows=true,
+            stop_in_row_function=x -> ismissing(x.cell_values[1]),
+        )
         @test isempty(t.data[1])
         @test isempty(t.data[2])
         @test t.column_labels == [Symbol("col A"), Symbol("col B")]
         @test t.column_label_index == Dict(Symbol("col A") => 1, Symbol("col B") => 2)
 
-        t = XLSX.readtable(joinpath(data_directory, "EmptyTableRows.xlsx"), "LeadingMixed", "B:C"; first_row=2, stop_in_empty_row=true)
+        t = XLSX.readtable(
+            joinpath(data_directory, "EmptyTableRows.xlsx"),
+            "LeadingMixed",
+            "B:C";
+            first_row=2,
+            stop_in_empty_row=true,
+        )
         @test isempty(t.data[1])
         @test isempty(t.data[2])
         @test t.column_labels == [Symbol("col A"), Symbol("col B")]
         @test t.column_label_index == Dict(Symbol("col A") => 1, Symbol("col B") => 2)
-
     end
 
     @testset "normalizenames" begin
@@ -200,43 +524,61 @@ end
 
         XLSX.writetable("mytest.xlsx", data, cols; overwrite=true)
         SAVE_FILES && save_outfile("mytest.xlsx")
-        df = DataFrames.DataFrame(XLSX.readtable("mytest.xlsx", "Sheet1", normalizenames=true))
+        df = DataFrames.DataFrame(
+            XLSX.readtable("mytest.xlsx", "Sheet1", normalizenames=true)
+        )
         @test DataFrames.names(df) == Any["_1_col", "col_2", "_local", "col_4"]
 
         isfile("mytest.xlsx") && rm("mytest.xlsx")
-
     end
 
     @testset "missing_strings" begin # issue #90
-        t = XLSX.readtable(joinpath(data_directory, "missing_strings.xlsx"); missing_strings="N/A", stop_in_empty_row=false)
+        t = XLSX.readtable(
+            joinpath(data_directory, "missing_strings.xlsx");
+            missing_strings="N/A",
+            stop_in_empty_row=false,
+        )
         test_data = Vector{Any}(undef, 2)
         test_data[1] = [1, 2, 3, missing, 4, 5]
         test_data[2] = [4, 5, 6, "Null", 7, 8]
         check_test_data(t.data, test_data)
 
-        t = XLSX.readtable(joinpath(data_directory, "missing_strings.xlsx"); missing_strings="Null", stop_in_empty_row=false)
+        t = XLSX.readtable(
+            joinpath(data_directory, "missing_strings.xlsx");
+            missing_strings="Null",
+            stop_in_empty_row=false,
+        )
         test_data = Vector{Any}(undef, 2)
         test_data[1] = [1, 2, 3, "N/A", 4, 5]
         test_data[2] = [4, 5, 6, missing, 7, 8]
         check_test_data(t.data, test_data)
 
-        t = XLSX.readtable(joinpath(data_directory, "missing_strings.xlsx"); missing_strings=["Null", "N/A"], stop_in_empty_row=false)
+        t = XLSX.readtable(
+            joinpath(data_directory, "missing_strings.xlsx");
+            missing_strings=["Null", "N/A"],
+            stop_in_empty_row=false,
+        )
         test_data = Vector{Any}(undef, 2)
         test_data[1] = [1, 2, 3, missing, 4, 5]
         test_data[2] = [4, 5, 6, missing, 7, 8]
         check_test_data(t.data, test_data)
 
-        t = XLSX.readtable(joinpath(data_directory, "missing_strings.xlsx"); missing_strings=["Null", "N/A"], stop_in_empty_row=false, keep_empty_rows=true)
+        t = XLSX.readtable(
+            joinpath(data_directory, "missing_strings.xlsx");
+            missing_strings=["Null", "N/A"],
+            stop_in_empty_row=false,
+            keep_empty_rows=true,
+        )
         test_data = Vector{Any}(undef, 2)
         test_data[1] = [missing, 1, 2, 3, missing, missing, 4, 5]
         test_data[2] = [missing, 4, 5, 6, missing, missing, 7, 8]
         check_test_data(t.data, test_data)
-
     end
 
     @testset "Read DataFrame" begin
-
-        df = XLSX.readto(joinpath(data_directory, "general.xlsx"), "table4", "F:G", DataFrames.DataFrame)
+        df = XLSX.readto(
+            joinpath(data_directory, "general.xlsx"), "table4", "F:G", DataFrames.DataFrame
+        )
         @test names(df) == ["H2", "H3"]
         @test size(df) == (2, 2)
         @test df[1, :H2] == "C3"
@@ -244,7 +586,9 @@ end
         @test ismissing(df[1, 2])
         @test ismissing(df[2, 1])
 
-        df = XLSX.readto(joinpath(data_directory, "general.xlsx"), "table4", DataFrames.DataFrame)
+        df = XLSX.readto(
+            joinpath(data_directory, "general.xlsx"), "table4", DataFrames.DataFrame
+        )
         @test names(df) == ["H1", "H2", "H3"]
         @test size(df) == (3, 3)
         @test df[1, :H2] == "C3"
@@ -261,11 +605,13 @@ end
         @test df[5, 2] == Dates.DateTime(2018, 04, 16, 19, 19, 51)
 
         @test_throws XLSX.XLSXError XLSX.readto(joinpath(data_directory, "general.xlsx"))           # No sink
-        @test_throws XLSX.XLSXError df = XLSX.readto(joinpath(data_directory, "general.xlsx"), 3)        # No sink
-        @test_throws XLSX.XLSXError df = XLSX.readto(joinpath(data_directory, "general.xlsx"), 3, "F:G") # No sink
-
+        @test_throws XLSX.XLSXError df = XLSX.readto(
+            joinpath(data_directory, "general.xlsx"), 3
+        )        # No sink
+        @test_throws XLSX.XLSXError df = XLSX.readto(
+            joinpath(data_directory, "general.xlsx"), 3, "F:G"
+        ) # No sink
     end
-
 
     # ===========================================================================
     # Source-not-found and bad-argument paths on the public read entry points
@@ -277,7 +623,9 @@ end
 
         @test_throws XLSX.XLSXError XLSX.readtable(missing_file)
         @test_throws XLSX.XLSXError XLSX.readtable(missing_file, "Sheet1")
-        @test_throws XLSX.XLSXError XLSX.readtable(missing_file, "Sheet1", XLSX.ColumnRange("A:B"))
+        @test_throws XLSX.XLSXError XLSX.readtable(
+            missing_file, "Sheet1", XLSX.ColumnRange("A:B")
+        )
     end
 
     @testset "readtable - columns argument is not a valid column range" begin
@@ -285,7 +633,9 @@ end
         XLSX.writetable(outfile, [[1, 2], [3, 4]], ["a", "b"]; overwrite=true)
         SAVE_FILES && save_outfile(outfile)
 
-        @test throws_with(() -> XLSX.readtable(outfile, 1, "not a range"), "column range", "cell range")
+        @test throws_with(
+            () -> XLSX.readtable(outfile, 1, "not a range"), "column range", "cell range"
+        )
         @test throws_with(() -> XLSX.readtable(outfile, 1, "A1"), "column range")   # a cell, not a range
 
         isfile(outfile) && rm(outfile)
@@ -299,23 +649,51 @@ end
         XLSX.openxlsx(outfile; mode="w") do xf
             s = xf[1]
             s["A1:C1"] = ["Team" "Quiz" "Place"]
-            for r in 2:4; s[r, 1] = "team $r"; s[r, 2] = "q"; s[r, 3] = r; end
+            for r in 2:4
+                s[r, 1] = "team $r"
+                s[r, 2] = "q"
+                s[r, 3] = r
+            end
             # row 5 empty
             s["A6:C6"] = ["Quizzer" "Team" "Score"]
-            for r in 7:21; s[r, 1] = "quizzer $r"; s[r, 2] = "t"; s[r, 3] = 10r; end
-            s[22, 1] = "Total"; s[22, 2] = "-"; s[22, 3] = 0   # just past the second range
+            for r in 7:21
+                s[r, 1] = "quizzer $r"
+                s[r, 2] = "t"
+                s[r, 3] = 10r
+            end
+            s[22, 1] = "Total"
+            s[22, 2] = "-"
+            s[22, 3] = 0   # just past the second range
         end
         SAVE_FILES && save_outfile(outfile)
         sheet = XLSX.sheetnames(XLSX.readxlsx(outfile))[1]
 
         readers = [
             "readtable" => (r; kw...) -> XLSX.readtable(outfile, sheet, r; kw...),
-            "readtable, cursor" => (r; kw...) -> (XLSX._READTABLE_SCAN[] = false;
-                                                 try XLSX.readtable(outfile, sheet, r; kw...) finally XLSX._READTABLE_SCAN[] = true end),
-            "readtable, cache" => (r; kw...) -> (XLSX._READTABLE_VALUE_ROWS[] = false;
-                                                try XLSX.readtable(outfile, sheet, r; kw...) finally XLSX._READTABLE_VALUE_ROWS[] = true end),
-            "gettable" => (r; kw...) -> XLSX.gettable(XLSX.readxlsx(outfile)[sheet], r; kw...),
-            "gettable, uncached" => (r; kw...) -> XLSX.openxlsx(f -> XLSX.gettable(f[sheet], r; kw...), outfile; enable_cache=false),
+            "readtable, cursor" =>
+                (r; kw...) -> (
+                    XLSX._READTABLE_SCAN[]=false;
+                    try
+                        XLSX.readtable(outfile, sheet, r; kw...)
+                    finally
+                        XLSX._READTABLE_SCAN[] = true
+                    end
+                ),
+            "readtable, cache" =>
+                (r; kw...) -> (
+                    XLSX._READTABLE_VALUE_ROWS[]=false;
+                    try
+                        XLSX.readtable(outfile, sheet, r; kw...)
+                    finally
+                        XLSX._READTABLE_VALUE_ROWS[] = true
+                    end
+                ),
+            "gettable" =>
+                (r; kw...) -> XLSX.gettable(XLSX.readxlsx(outfile)[sheet], r; kw...),
+            "gettable, uncached" =>
+                (r; kw...) -> XLSX.openxlsx(
+                    f -> XLSX.gettable(f[sheet], r; kw...), outfile; enable_cache=false
+                ),
         ]
         for (name, read_table) in readers
             @testset "$name" begin
@@ -329,17 +707,24 @@ end
                 @test Tables.columnnames(read_table("B6:C21")) == [:Team, :Score]
                 # the other keywords still apply inside the range
                 t3 = read_table("A1:C8"; stop_in_empty_row=false, keep_empty_rows=true)
-                @test length(Tables.getcolumn(t3, 1)) == 7 && ismissing(Tables.getcolumn(t3, 1)[4])
-                @test Tables.getcolumn(read_table("A6:C21"; stop_in_row_function=r -> r[:Score] == 100), :Score) == [70, 80, 90]
-                @test Tables.getcolumn(read_table("A6:C21"; first_row=6), :Score) == 10 .* (7:21)
+                @test length(Tables.getcolumn(t3, 1)) == 7 &&
+                    ismissing(Tables.getcolumn(t3, 1)[4])
+                @test Tables.getcolumn(
+                    read_table("A6:C21"; stop_in_row_function=r -> r[:Score] == 100), :Score
+                ) == [70, 80, 90]
+                @test Tables.getcolumn(read_table("A6:C21"; first_row=6), :Score) ==
+                    10 .* (7:21)
                 @test throws_with(() -> read_table("A6:C21"; first_row=7), "first_row")
                 @test Tables.columnnames(read_table("A7:C9"; header=false)) == [:A, :B, :C]
                 # a column range is unchanged: the first table
                 @test Tables.getcolumn(read_table("A:C"), :Place) == [2, 3, 4]
             end
         end
-        @test Tables.getcolumn(XLSX.readtable(outfile, sheet, XLSX.CellRange("A6:C21")), :Score) == 10 .* (7:21)
-        @test XLSX.readto(outfile, sheet, "A6:C21", DataFrames.DataFrame).Score == 10 .* (7:21)
+        @test Tables.getcolumn(
+            XLSX.readtable(outfile, sheet, XLSX.CellRange("A6:C21")), :Score
+        ) == 10 .* (7:21)
+        @test XLSX.readto(outfile, sheet, "A6:C21", DataFrames.DataFrame).Score ==
+            10 .* (7:21)
         rows = collect(XLSX.eachtablerow(XLSX.readxlsx(outfile)[sheet], "A6:C21"))
         @test length(rows) == 15 && rows[end][:Score] == 210
 
@@ -348,7 +733,6 @@ end
 end
 
 @testset "DataTable and gettable(sheet)" begin
-
     @test Tables.istable(XLSX.DataTable)
 
     @testset "Index" begin
@@ -385,14 +769,30 @@ end
     @test plaintext == "XLSX.DataTable with 6 columns and 8 rows."
 
     data, col_names = dtable.data, dtable.column_labels
-    @test col_names == [Symbol("Column B"), Symbol("Column C"), Symbol("Column D"), Symbol("Column E"), Symbol("Column F"), Symbol("Column G")]
+    @test col_names == [
+        Symbol("Column B"),
+        Symbol("Column C"),
+        Symbol("Column D"),
+        Symbol("Column E"),
+        Symbol("Column F"),
+        Symbol("Column G"),
+    ]
 
     test_data = Vector{Any}(undef, 6)
     test_data[1] = collect(1:8)
     test_data[2] = ["Str1", missing, "Str1", "Str1", "Str2", "Str2", "Str2", "Str2"]
     test_data[3] = [Date(2018, 4, 21) + Dates.Day(i) for i in 0:7]
     test_data[4] = [missing, missing, missing, missing, missing, "a", "b", missing]
-    test_data[5] = [0.2001132319, 0.2793987377, 0.0950591677, 0.0744023067, 0.8242278091, 0.6205883578, 0.9174151018, 0.6749604883]
+    test_data[5] = [
+        0.2001132319,
+        0.2793987377,
+        0.0950591677,
+        0.0744023067,
+        0.8242278091,
+        0.6205883578,
+        0.9174151018,
+        0.6749604883,
+    ]
     test_data[6] = [missing for i in 1:8]
 
     check_test_data(data, test_data)
@@ -436,7 +836,14 @@ end
 
     dtable = XLSX.gettable(s, stop_in_row_function=stop_function)
     data, col_names = dtable.data, dtable.column_labels
-    @test col_names == [Symbol("Column B"), Symbol("Column C"), Symbol("Column D"), Symbol("Column E"), Symbol("Column F"), Symbol("Column G")]
+    @test col_names == [
+        Symbol("Column B"),
+        Symbol("Column C"),
+        Symbol("Column D"),
+        Symbol("Column E"),
+        Symbol("Column F"),
+        Symbol("Column G"),
+    ]
 
     test_data = Vector{Any}(undef, 6)
     test_data[1] = collect(1:4)
@@ -450,26 +857,46 @@ end
 
     dtable = XLSX.gettable(s, stop_in_empty_row=false)
     data, col_names = dtable.data, dtable.column_labels
-    @test col_names == [Symbol("Column B"), Symbol("Column C"), Symbol("Column D"), Symbol("Column E"), Symbol("Column F"), Symbol("Column G")]
+    @test col_names == [
+        Symbol("Column B"),
+        Symbol("Column C"),
+        Symbol("Column D"),
+        Symbol("Column E"),
+        Symbol("Column F"),
+        Symbol("Column G"),
+    ]
 
     # test keep_empty_rows
-    for (stop_in_empty_row, keep_empty_rows, n_rows) in [
-        (false, false, 9),
-        (false, true, 11),
-        (true, false, 8),
-        (true, true, 8)
-    ]
-        dtable = XLSX.gettable(s; stop_in_empty_row=stop_in_empty_row, keep_empty_rows=keep_empty_rows)
-        @test all(col_name -> length(Tables.getcolumn(dtable, col_name)) == n_rows, Tables.columnnames(dtable))
+    for (stop_in_empty_row, keep_empty_rows, n_rows) in
+        [(false, false, 9), (false, true, 11), (true, false, 8), (true, true, 8)]
+        dtable = XLSX.gettable(
+            s; stop_in_empty_row=stop_in_empty_row, keep_empty_rows=keep_empty_rows
+        )
+        @test all(
+            col_name -> length(Tables.getcolumn(dtable, col_name)) == n_rows,
+            Tables.columnnames(dtable),
+        )
     end
 
     test_data = Vector{Any}(undef, 6)
     test_data[1] = [1, 2, 3, 4, 5, 6, 7, 8, "trash"]
-    test_data[2] = ["Str1", missing, "Str1", "Str1", "Str2", "Str2", "Str2", "Str2", missing]
+    test_data[2] = [
+        "Str1", missing, "Str1", "Str1", "Str2", "Str2", "Str2", "Str2", missing
+    ]
     test_data[3] = Any[Date(2018, 4, 21) + Dates.Day(i) for i in 0:7]
     push!(test_data[3], "trash")
     test_data[4] = [missing, missing, missing, missing, missing, "a", "b", missing, missing]
-    test_data[5] = [0.2001132319, 0.2793987377, 0.0950591677, 0.0744023067, 0.8242278091, 0.6205883578, 0.9174151018, 0.6749604883, "trash"]
+    test_data[5] = [
+        0.2001132319,
+        0.2793987377,
+        0.0950591677,
+        0.0744023067,
+        0.8242278091,
+        0.6205883578,
+        0.9174151018,
+        0.6749604883,
+        "trash",
+    ]
     test_data[6] = Any[missing for i in 1:8]
     push!(test_data[6], "trash")
 
@@ -686,7 +1113,9 @@ end
         test_data[3] = [10, 20, 30, 40, 50, 60, 70, 80, 90]
         test_data[4] = [100, 200, 300, 400, 500, 600, 700, 800, 900]
         test_data[5] = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
-        test_data[6] = Any["Hello", Date(2025, 12, 19), 3, 3.33, "Hello", Date(2025, 12, 19), 3, 3.33, true]
+        test_data[6] = Any[
+            "Hello", Date(2025, 12, 19), 3, 3.33, "Hello", Date(2025, 12, 19), 3, 3.33, true
+        ]
 
         f = XLSX.openxlsx(joinpath(data_directory, "HTable.xlsx"), mode="rw")
         dtable = XLSX.gettransposedtable(f[1])
@@ -700,55 +1129,132 @@ end
         dtable = XLSX.readtransposedtable(joinpath(data_directory, "HTable.xlsx"))
         data, colnames = dtable.data, dtable.column_labels
         @test colnames == Symbol.(["Year", "Col A", "Col B", "Col C", "Col D", "Col E"])
-        dtable = XLSX.readtransposedtable(joinpath(data_directory, "HTable.xlsx"); normalizenames=true)
+        dtable = XLSX.readtransposedtable(
+            joinpath(data_directory, "HTable.xlsx"); normalizenames=true
+        )
         data, colnames = dtable.data, dtable.column_labels
         @test colnames == Symbol.(["Year", "Col_A", "Col_B", "Col_C", "Col_D", "Col_E"])
         check_test_data(data, test_data)
 
-        dtable = XLSX.readtransposedtable(joinpath(data_directory, "HTable.xlsx"), "Offset", "2:7")
+        dtable = XLSX.readtransposedtable(
+            joinpath(data_directory, "HTable.xlsx"), "Offset", "2:7"
+        )
         data, colnames = dtable.data, dtable.column_labels
         @test colnames == Symbol.(["Year", "Col A", "Col B", "Col C", "Col D", "Col E"])
         check_test_data(data, test_data)
 
-        dtable = XLSX.readtransposedtable(joinpath(data_directory, "HTable.xlsx"), "Multiple", "2:7")
+        dtable = XLSX.readtransposedtable(
+            joinpath(data_directory, "HTable.xlsx"), "Multiple", "2:7"
+        )
         data, colnames = dtable.data, dtable.column_labels
         @test colnames == Symbol.(["Year", "Col A", "Col B", "Col C", "Col D", "Col E"])
         check_test_data(data, test_data)
 
-        @test_throws XLSX.XLSXError XLSX.readtransposedtable(joinpath(data_directory, "HTable.xlsx"), "Multiple", "2:9") # Beyond worksheet dimension
-        @test_throws XLSX.XLSXError XLSX.readtransposedtable(joinpath(data_directory, "HTable.xlsx"), "Multiple", "b:d") # Invalid row range
+        @test_throws XLSX.XLSXError XLSX.readtransposedtable(
+            joinpath(data_directory, "HTable.xlsx"), "Multiple", "2:9"
+        ) # Beyond worksheet dimension
+        @test_throws XLSX.XLSXError XLSX.readtransposedtable(
+            joinpath(data_directory, "HTable.xlsx"), "Multiple", "b:d"
+        ) # Invalid row range
         test_data[1] = [1840, 1841, 1842, 1843, 1844, 1845, 1846, 1847, 1848]
         test_data[2] = [12.4, 12.6, 12.8, 13.0, 13.2, 13.4, 13.6, 13.8, 14.0]
         test_data[3] = [0.045, 0.046, 0.047, 0.048, 0.049, 0.050, 0.051, 0.052, 0.053]
         test_data[4] = [true, true, false, true, false, true, true, true, false]
-        test_data[5] = [Time(10, 22), Time(10, 23), Time(10, 24), Time(10, 25), Time(10, 26), Time(10, 27), Time(10, 28), Time(10, 29), Time(10, 30)]
-        test_data[6] = Any["Hello", Date(2025, 12, 19), 3, 3.33, "Hello", Date(2025, 12, 19), 3, 3.33, true]
-        dtable = XLSX.readtransposedtable(joinpath(data_directory, "HTable.xlsx"), "Multiple", "2:7"; first_column="M")
+        test_data[5] = [
+            Time(10, 22),
+            Time(10, 23),
+            Time(10, 24),
+            Time(10, 25),
+            Time(10, 26),
+            Time(10, 27),
+            Time(10, 28),
+            Time(10, 29),
+            Time(10, 30),
+        ]
+        test_data[6] = Any[
+            "Hello", Date(2025, 12, 19), 3, 3.33, "Hello", Date(2025, 12, 19), 3, 3.33, true
+        ]
+        dtable = XLSX.readtransposedtable(
+            joinpath(data_directory, "HTable.xlsx"), "Multiple", "2:7"; first_column="M"
+        )
         data, colnames = dtable.data, dtable.column_labels
         @test colnames == Symbol.(["date", "name1", "name2", "name3", "name4", "name5"])
         check_test_data(data, test_data)
 
-        @test_throws XLSX.XLSXError XLSX.readtransposedtable(joinpath(data_directory, "HTable.xlsx"), "Multiple", "2:7"; first_column=4.2) # Invalid first_column
-        @test_throws XLSX.XLSXError XLSX.readtransposedtable(joinpath(data_directory, "HTable.xlsx"), "Multiple", "2:7"; first_column=200) # first_column beyond worksheet dimension
+        @test_throws XLSX.XLSXError XLSX.readtransposedtable(
+            joinpath(data_directory, "HTable.xlsx"), "Multiple", "2:7"; first_column=4.2
+        ) # Invalid first_column
+        @test_throws XLSX.XLSXError XLSX.readtransposedtable(
+            joinpath(data_directory, "HTable.xlsx"), "Multiple", "2:7"; first_column=200
+        ) # first_column beyond worksheet dimension
 
-        dtable = XLSX.readtransposedtable(joinpath(data_directory, "HTable.xlsx"), "Multiple", "2:7"; first_column=13, column_labels=["year", "Col_2", "Col_3", "Col_4", "Col_5", "Col_6"])
+        dtable = XLSX.readtransposedtable(
+            joinpath(data_directory, "HTable.xlsx"),
+            "Multiple",
+            "2:7";
+            first_column=13,
+            column_labels=["year", "Col_2", "Col_3", "Col_4", "Col_5", "Col_6"],
+        )
         data, colnames = dtable.data, dtable.column_labels
         @test colnames == Symbol.(["year", "Col_2", "Col_3", "Col_4", "Col_5", "Col_6"])
         check_test_data(data, test_data)
 
-        @test_throws XLSX.XLSXError XLSX.readtransposedtable(joinpath(data_directory, "HTable.xlsx"), "Multiple", "2:7"; first_column=13, column_labels=["Col_2", "Col_3", "Col_4", "Col_5", "Col_6"]) # Missing one label
+        @test_throws XLSX.XLSXError XLSX.readtransposedtable(
+            joinpath(data_directory, "HTable.xlsx"),
+            "Multiple",
+            "2:7";
+            first_column=13,
+            column_labels=["Col_2", "Col_3", "Col_4", "Col_5", "Col_6"],
+        ) # Missing one label
 
         test_data[1] = Any["date", 1840, 1841, 1842, 1843, 1844, 1845, 1846, 1847, 1848]
         test_data[2] = Any["name1", 12.4, 12.6, 12.8, 13.0, 13.2, 13.4, 13.6, 13.8, 14.0]
-        test_data[3] = Any["name2", 0.045, 0.046, 0.047, 0.048, 0.049, 0.050, 0.051, 0.052, 0.053]
+        test_data[3] = Any[
+            "name2", 0.045, 0.046, 0.047, 0.048, 0.049, 0.050, 0.051, 0.052, 0.053
+        ]
         test_data[4] = Any["name3", true, true, false, true, false, true, true, true, false]
-        test_data[5] = Any["name4", Time(10, 22), Time(10, 23), Time(10, 24), Time(10, 25), Time(10, 26), Time(10, 27), Time(10, 28), Time(10, 29), Time(10, 30)]
-        test_data[6] = Any["name5", "Hello", Date(2025, 12, 19), 3, 3.33, "Hello", Date(2025, 12, 19), 3, 3.33, true]
-        dtable = XLSX.readtransposedtable(joinpath(data_directory, "HTable.xlsx"), "Multiple", "2:7"; first_column=13, header=false, column_labels=["year", "Col2", "Col3", "Col4", "Col5", "Col6"])
+        test_data[5] = Any[
+            "name4",
+            Time(10, 22),
+            Time(10, 23),
+            Time(10, 24),
+            Time(10, 25),
+            Time(10, 26),
+            Time(10, 27),
+            Time(10, 28),
+            Time(10, 29),
+            Time(10, 30),
+        ]
+        test_data[6] = Any[
+            "name5",
+            "Hello",
+            Date(2025, 12, 19),
+            3,
+            3.33,
+            "Hello",
+            Date(2025, 12, 19),
+            3,
+            3.33,
+            true,
+        ]
+        dtable = XLSX.readtransposedtable(
+            joinpath(data_directory, "HTable.xlsx"),
+            "Multiple",
+            "2:7";
+            first_column=13,
+            header=false,
+            column_labels=["year", "Col2", "Col3", "Col4", "Col5", "Col6"],
+        )
         data, colnames = dtable.data, dtable.column_labels
         @test colnames == Symbol.(["year", "Col2", "Col3", "Col4", "Col5", "Col6"])
 
-        dtable = XLSX.readtransposedtable(joinpath(data_directory, "HTable.xlsx"), "Multiple", "2:7"; first_column=13, header=false)
+        dtable = XLSX.readtransposedtable(
+            joinpath(data_directory, "HTable.xlsx"),
+            "Multiple",
+            "2:7";
+            first_column=13,
+            header=false,
+        )
         data, colnames = dtable.data, dtable.column_labels
         @test colnames == Symbol.(["Col_1", "Col_2", "Col_3", "Col_4", "Col_5", "Col_6"])
 
@@ -757,7 +1263,9 @@ end
         test_data[2] = [10, 20, 30, 40]
         test_data[3] = [15, 25, 35, 40]
         test_data[4] = [20, 30, 40, 50]
-        dtable = XLSX.readtransposedtable(joinpath(data_directory, "HTable.xlsx"), "Example")
+        dtable = XLSX.readtransposedtable(
+            joinpath(data_directory, "HTable.xlsx"), "Example"
+        )
         data, colnames = dtable.data, dtable.column_labels
         @test colnames == Symbol.(["Category", "Variable 1", "Variable 2", "Variable 3"])
         check_test_data(data, test_data)
@@ -779,14 +1287,17 @@ end
         @test colnames == Symbol.(["Category", "Variable 1", "Variable 2", "Variable 3"])
         check_test_data(data, test_data)
         SAVE_FILES && save_outfile(f)
-
     end
 
     @testset "TableRow getindex with a vector or range of columns" begin
         f = XLSX.newxlsx()
         sh = f[1]
-        sh["A1"] = "a"; sh["B1"] = "b"; sh["C1"] = "c"
-        sh["A2"] = 1;   sh["B2"] = 2;   sh["C2"] = 3
+        sh["A1"] = "a"
+        sh["B1"] = "b"
+        sh["C1"] = "c"
+        sh["A2"] = 1
+        sh["B2"] = 2
+        sh["C2"] = 3
 
         r = first(XLSX.eachtablerow(sh))
         @test r[1:2] == [1, 2]
@@ -800,10 +1311,14 @@ end
         # every value reads back as `missing`, so it can't anchor the table.
         f = XLSX.newxlsx()
         sh = f[1]
-        sh["A1"] = 1; sh["B1"] = 2
-        sh["A1"] = missing; sh["B1"] = missing
-        sh["A2"] = "a"; sh["B2"] = "b"
-        sh["A3"] = 1;   sh["B3"] = 2
+        sh["A1"] = 1
+        sh["B1"] = 2
+        sh["A1"] = missing
+        sh["B1"] = missing
+        sh["A2"] = "a"
+        sh["B2"] = "b"
+        sh["A3"] = 1
+        sh["B3"] = 2
 
         dt = XLSX.gettable(sh)
         @test dt.column_labels == [:a, :b]
@@ -841,16 +1356,32 @@ end
             anyv = Any[vals...]
             T = XLSX.infer_eltype(anyv)
             want = T === Any ? anyv : convert(Vector{T}, anyv)
-            return eltype(got) == eltype(want) && isequal(got, want) &&
+            return eltype(got) == eltype(want) &&
+                   isequal(got, want) &&
                    all(typeof(a) == typeof(b) for (a, b) in zip(got, want))
         end
         d, dt, tm = Dates.Date(2024, 1, 2), Dates.DateTime(2024, 1, 2, 3), Dates.Time(4, 5)
         cases = [
-            Any[1.5, 2.5], Any[missing, 1.5], Any[1.5, missing], Any[missing, missing], Any[],
-            Any["a", missing, "b"], Any[1, 2], Any[1, 2.5], Any[1, 2.5, "x"], Any[true, 1], Any[true, false],
-            Any[d, dt], Any[d, missing, dt], Any[tm, 1.5], Any[1, 2.5, "a", true, d],
-            Any[missing, 1, 2.5, "a", true, d, dt, tm], Any[Int32(1), 2], Any[Int32(1), "a"],
-            Any[missing, missing, 1.5, 2.5, "a"], Any["a", 1, missing, 2.5],
+            Any[1.5, 2.5],
+            Any[missing, 1.5],
+            Any[1.5, missing],
+            Any[missing, missing],
+            Any[],
+            Any["a", missing, "b"],
+            Any[1, 2],
+            Any[1, 2.5],
+            Any[1, 2.5, "x"],
+            Any[true, 1],
+            Any[true, false],
+            Any[d, dt],
+            Any[d, missing, dt],
+            Any[tm, 1.5],
+            Any[1, 2.5, "a", true, d],
+            Any[missing, 1, 2.5, "a", true, d, dt, tm],
+            Any[Int32(1), 2],
+            Any[Int32(1), "a"],
+            Any[missing, missing, 1.5, 2.5, "a"],
+            Any["a", 1, missing, 2.5],
         ]
         for vals in cases
             @test check_builder(vals)
@@ -870,34 +1401,64 @@ end
 
         # End to end, through both gettable loops
         io = IOBuffer()
-        XLSX.writetable(io, Any[[1, 2.5, 3], [1.5, missing, 2.5], Any["a", 1, true]], ["n", "m", "x"])
+        XLSX.writetable(
+            io, Any[[1, 2.5, 3], [1.5, missing, 2.5], Any["a", 1, true]], ["n", "m", "x"]
+        )
         bytes = take!(io)
         for stop in (nothing, r -> false), infer in (true, false)
-            t = XLSX.readtable(IOBuffer(bytes), "Sheet1"; infer_eltypes=infer, stop_in_row_function=stop)
-            @test eltype.(t.data) == (infer ? [Float64, Union{Missing,Float64}, Any] : [Any, Any, Any])
+            t = XLSX.readtable(
+                IOBuffer(bytes), "Sheet1"; infer_eltypes=infer, stop_in_row_function=stop
+            )
+            @test eltype.(t.data) ==
+                (infer ? [Float64, Union{Missing,Float64}, Any] : [Any, Any, Any])
             @test isequal(t.data[3], Any["a", 1, true]) && t.data[3][2] isa Int64
         end
     end
 end
 
 @testset "writetable" begin
-
     @testset "single" begin
-        col_names = ["Integers", "Strings", "Floats", "Booleans", "Dates", "Times", "DateTimes", "AbstractStrings", "Rational", "Irrationals", "MixedStringNothingMissing"]
+        col_names = [
+            "Integers",
+            "Strings",
+            "Floats",
+            "Booleans",
+            "Dates",
+            "Times",
+            "DateTimes",
+            "AbstractStrings",
+            "Rational",
+            "Irrationals",
+            "MixedStringNothingMissing",
+        ]
         data = Vector{Any}(undef, 11)
         data[1] = [1, 2, missing, UInt8(4)]
         data[2] = ["Hey", "You", "Out", "There"]
         data[3] = [101.5, 102.5, missing, 104.5]
         data[4] = [true, false, missing, true]
         data[5] = [Date(2018, 2, 1), Date(2018, 3, 1), Date(2018, 5, 20), Date(2018, 6, 2)]
-        data[6] = [Dates.Time(19, 10), Dates.Time(19, 20), Dates.Time(19, 30), Dates.Time(0, 0)]
-        data[7] = [Dates.DateTime(2018, 5, 20, 19, 10), Dates.DateTime(2018, 5, 20, 19, 20), Dates.DateTime(2018, 5, 20, 19, 30), Dates.DateTime(2018, 5, 20, 19, 40)]
+        data[6] = [
+            Dates.Time(19, 10), Dates.Time(19, 20), Dates.Time(19, 30), Dates.Time(0, 0)
+        ]
+        data[7] = [
+            Dates.DateTime(2018, 5, 20, 19, 10),
+            Dates.DateTime(2018, 5, 20, 19, 20),
+            Dates.DateTime(2018, 5, 20, 19, 30),
+            Dates.DateTime(2018, 5, 20, 19, 40),
+        ]
         data[8] = SubString.(["Hey", "You", "Out", "There"], 1, 2)
         data[9] = [1 // 2, 1 // 3, missing, 22 // 3]
         data[10] = [pi, sqrt(2), missing, sqrt(5)]
         data[11] = [nothing, "middle", missing, nothing]
 
-        XLSX.writetable("output_table.xlsx", data, col_names, overwrite=true, sheetname="report", anchor_cell="B2")
+        XLSX.writetable(
+            "output_table.xlsx",
+            data,
+            col_names,
+            overwrite=true,
+            sheetname="report",
+            anchor_cell="B2",
+        )
         SAVE_FILES && save_outfile("output_table.xlsx")
         @test isfile("output_table.xlsx")
 
@@ -921,7 +1482,12 @@ end
         report_2_data[1] = [Date(2017, 2, 1), Date(2018, 2, 1)]
         report_2_data[2] = [10.2, 10.3]
 
-        XLSX.writetable("output_tables.xlsx", overwrite=true, REPORT_A=(report_1_data, report_1_column_names), REPORT_B=(report_2_data, report_2_column_names))
+        XLSX.writetable(
+            "output_tables.xlsx",
+            overwrite=true,
+            REPORT_A=(report_1_data, report_1_column_names),
+            REPORT_B=(report_2_data, report_2_column_names),
+        )
         SAVE_FILES && save_outfile("output_tables.xlsx")
         @test isfile("output_tables.xlsx")
 
@@ -936,7 +1502,14 @@ end
         @test labels[1] == :COLUMN_A
         @test labels[2] == :COLUMN_B
         check_test_data(data, report_2_data)
-        XLSX.writetable("output_tables.xlsx", [("REPORT_A", report_1_data, report_1_column_names), ("REPORT_B", report_2_data, report_2_column_names)], overwrite=true)
+        XLSX.writetable(
+            "output_tables.xlsx",
+            [
+                ("REPORT_A", report_1_data, report_1_column_names),
+                ("REPORT_B", report_2_data, report_2_column_names),
+            ],
+            overwrite=true,
+        )
         SAVE_FILES && save_outfile("output_tables.xlsx")
 
         dtable = XLSX.readtable("output_tables.xlsx", "REPORT_A")
@@ -953,7 +1526,14 @@ end
 
         report_1_column_names = [:HEADER_A, :HEADER_B]
         report_2_column_names = [:COLUMN_A, :COLUMN_B]
-        XLSX.writetable("output_tables.xlsx", [("REPORT_A", report_1_data, report_1_column_names), ("REPORT_B", report_2_data, report_2_column_names)], overwrite=true)
+        XLSX.writetable(
+            "output_tables.xlsx",
+            [
+                ("REPORT_A", report_1_data, report_1_column_names),
+                ("REPORT_B", report_2_data, report_2_column_names),
+            ],
+            overwrite=true,
+        )
         SAVE_FILES && save_outfile("output_tables.xlsx")
 
         dtable = XLSX.readtable("output_tables.xlsx", "REPORT_A")
@@ -975,7 +1555,14 @@ end
         report_2_data = Vector{Any}(undef, 2)
         report_2_data[1] = [Date(2017, 2, 1), Date(2018, 2, 1)]
         report_2_data[2] = [10.2, 10.3]
-        XLSX.writetable("output_tables.xlsx", [("REPORT_A", report_1_data, report_1_column_names), ("REPORT_B", report_2_data, report_2_column_names)], overwrite=true)
+        XLSX.writetable(
+            "output_tables.xlsx",
+            [
+                ("REPORT_A", report_1_data, report_1_column_names),
+                ("REPORT_B", report_2_data, report_2_column_names),
+            ],
+            overwrite=true,
+        )
         SAVE_FILES && save_outfile("output_tables.xlsx")
 
         dtable = XLSX.readtable("output_tables.xlsx", "REPORT_A")
@@ -992,39 +1579,98 @@ end
     end
 
     @testset "multiple, with anchor_cell" begin # OpenDocumentSpreadsheets.jl#18
-        nt = (x = [1.5, 2.5], y = ["p", "q"])
-        nt2 = (z = [true, false],)
+        nt = (x=[1.5, 2.5], y=["p", "q"])
+        nt2 = (z=[true, false],)
         # one cell for every sheet, in each multi-sheet form
-        XLSX.writetable("anchors.xlsx", "A" => nt, :B => nt2; overwrite=true, anchor_cell="A3")
+        XLSX.writetable(
+            "anchors.xlsx", "A" => nt, :B => nt2; overwrite=true, anchor_cell="A3"
+        )
         r = XLSX.readxlsx("anchors.xlsx")
-        @test r["A"]["A3:B5"] == Any["x" "y"; 1.5 "p"; 2.5 "q"] && vec(r["B"]["A3:A5"]) == Any["z", true, false]
+        @test r["A"]["A3:B5"] == Any["x" "y"; 1.5 "p"; 2.5 "q"] &&
+            vec(r["B"]["A3:A5"]) == Any["z", true, false]
         @test all(ismissing, r["A"]["A1:B2"]) && all(ismissing, r["B"]["A1:A2"])
-        XLSX.writetable("anchors.xlsx", ["A" => nt, "B" => nt2]; overwrite=true, anchor_cell=XLSX.CellRef("C2"))
+        XLSX.writetable(
+            "anchors.xlsx",
+            ["A" => nt, "B" => nt2];
+            overwrite=true,
+            anchor_cell=XLSX.CellRef("C2"),
+        )
         r = XLSX.readxlsx("anchors.xlsx")
         @test r["A"]["C2"] == "x" && r["B"]["C3"] == true
-        XLSX.writetable("anchors.xlsx"; overwrite=true, anchor_cell="B2", S1=(Any[[1, 2]], ["k"]), S2=(Any[["v"]], ["w"]))
+        XLSX.writetable(
+            "anchors.xlsx";
+            overwrite=true,
+            anchor_cell="B2",
+            S1=(Any[[1, 2]], ["k"]),
+            S2=(Any[["v"]], ["w"]),
+        )
         r = XLSX.readxlsx("anchors.xlsx")
-        @test XLSX.sheetnames(r) == ["S1", "S2"] && vec(r["S1"]["B2:B4"]) == Any["k", 1, 2] && r["S2"]["B3"] == "v"
-        XLSX.writetable("anchors.xlsx", [("first", Any[[1, 2]], ["k"]), ("second", Any[["x"]], ["v"])]; overwrite=true, anchor_cell="D4")
+        @test XLSX.sheetnames(r) == ["S1", "S2"] &&
+            vec(r["S1"]["B2:B4"]) == Any["k", 1, 2] &&
+            r["S2"]["B3"] == "v"
+        XLSX.writetable(
+            "anchors.xlsx",
+            [("first", Any[[1, 2]], ["k"]), ("second", Any[["x"]], ["v"])];
+            overwrite=true,
+            anchor_cell="D4",
+        )
         r = XLSX.readxlsx("anchors.xlsx")
         @test r["first"]["D5"] == 1 && r["second"]["D4"] == "v"
         # one per sheet, as a vector or tuple
-        XLSX.writetable("anchors.xlsx", "A" => nt, "B" => nt2; overwrite=true, anchor_cell=["A3", XLSX.CellRef("B5")])
+        XLSX.writetable(
+            "anchors.xlsx",
+            "A" => nt,
+            "B" => nt2;
+            overwrite=true,
+            anchor_cell=["A3", XLSX.CellRef("B5")],
+        )
         r = XLSX.readxlsx("anchors.xlsx")
         @test r["A"]["A3"] == "x" && r["B"]["B5"] == "z" && ismissing(r["B"]["A3"])
-        XLSX.writetable("anchors.xlsx", "A" => nt, "B" => nt2; overwrite=true, anchor_cell=("C1", "A2"), as_table=true)
+        XLSX.writetable(
+            "anchors.xlsx",
+            "A" => nt,
+            "B" => nt2;
+            overwrite=true,
+            anchor_cell=("C1", "A2"),
+            as_table=true,
+        )
         r = XLSX.readxlsx("anchors.xlsx")
         @test r["A"]["C1"] == "x" && r["B"]["A2"] == "z"
         # wrong count, bad value, streaming
-        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx", "A" => nt, "B" => nt2; anchor_cell=["A3"])
-        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx", "A" => nt, "B" => nt2; anchor_cell=3)
-        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx"; anchor_cell=["A3"], S1=(Any[[1]], ["k"]), S2=(Any[[2]], ["k"]))
+        @test_throws XLSX.XLSXError XLSX.writetable(
+            "anchors_bad.xlsx", "A" => nt, "B" => nt2; anchor_cell=["A3"]
+        )
+        @test_throws XLSX.XLSXError XLSX.writetable(
+            "anchors_bad.xlsx", "A" => nt, "B" => nt2; anchor_cell=3
+        )
+        @test_throws XLSX.XLSXError XLSX.writetable(
+            "anchors_bad.xlsx";
+            anchor_cell=["A3"],
+            S1=(Any[[1]], ["k"]),
+            S2=(Any[[2]], ["k"]),
+        )
         @test !isfile("anchors_bad.xlsx")
-        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx", "A" => nt, "B" => nt2; anchor_cell="A3", streaming=true)
-        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx", [("first", Any[[1]], ["k"])]; anchor_cell="B2", streaming=true)
-        @test_throws XLSX.XLSXError XLSX.writetable("anchors_bad.xlsx"; anchor_cell="B2", streaming=true, S1=(Any[[1]], ["k"]))
+        @test_throws XLSX.XLSXError XLSX.writetable(
+            "anchors_bad.xlsx", "A" => nt, "B" => nt2; anchor_cell="A3", streaming=true
+        )
+        @test_throws XLSX.XLSXError XLSX.writetable(
+            "anchors_bad.xlsx",
+            [("first", Any[[1]], ["k"])];
+            anchor_cell="B2",
+            streaming=true,
+        )
+        @test_throws XLSX.XLSXError XLSX.writetable(
+            "anchors_bad.xlsx"; anchor_cell="B2", streaming=true, S1=(Any[[1]], ["k"])
+        )
         @test !isfile("anchors_bad.xlsx")
-        XLSX.writetable("anchors.xlsx", "A" => nt, "B" => nt2; overwrite=true, anchor_cell=["A1", "A1"], streaming=true)
+        XLSX.writetable(
+            "anchors.xlsx",
+            "A" => nt,
+            "B" => nt2;
+            overwrite=true,
+            anchor_cell=["A1", "A1"],
+            streaming=true,
+        )
         @test XLSX.readxlsx("anchors.xlsx")["B"]["A1"] == "z"
     end
 
@@ -1075,19 +1721,28 @@ end
     end
 
     @testset "NaN and Inf" begin # Issues #342 and #179
-        col_names = ["Integers", "Strings", "Floats", "Booleans", "Dates", "Times", "DateTimes"]
+        col_names = [
+            "Integers", "Strings", "Floats", "Booleans", "Dates", "Times", "DateTimes"
+        ]
         data = Vector{Any}(undef, 7)
         data[1] = [1, 2, missing, 4]
         data[2] = ["Hey", "You", "Out", "There"]
         data[3] = [-Inf, Inf, missing, NaN]
         data[4] = [true, false, missing, true]
         data[5] = [Date(2018, 2, 1), Date(2018, 3, 1), Date(2018, 5, 20), Date(2018, 6, 2)]
-        data[6] = [Dates.Time(19, 10), Dates.Time(19, 20), Dates.Time(19, 30), Dates.Time(19, 40)]
-        data[7] = [Dates.DateTime(2018, 5, 20, 19, 10), Dates.DateTime(2018, 5, 20, 19, 20), Dates.DateTime(2018, 5, 20, 19, 30), Dates.DateTime(2018, 5, 20, 19, 40)]
+        data[6] = [
+            Dates.Time(19, 10), Dates.Time(19, 20), Dates.Time(19, 30), Dates.Time(19, 40)
+        ]
+        data[7] = [
+            Dates.DateTime(2018, 5, 20, 19, 10),
+            Dates.DateTime(2018, 5, 20, 19, 20),
+            Dates.DateTime(2018, 5, 20, 19, 30),
+            Dates.DateTime(2018, 5, 20, 19, 40),
+        ]
         table = NamedTuple{Tuple(Symbol(x) for x in col_names)}(Tuple(data))
 
-        f=XLSX.newxlsx()
-        s=f[1]
+        f = XLSX.newxlsx()
+        s = f[1]
         XLSX.writetable!(s, table)
         @test s["C2"] == "-Inf"
         @test s["C3"] == "Inf"
@@ -1098,20 +1753,18 @@ end
         XLSX.writetable("mytest.xlsx", data, col_names; overwrite=true)
         SAVE_FILES && save_outfile("mytest.xlsx")
 
-        f2=XLSX.readxlsx("mytest.xlsx")
-        s2=f2[1]
+        f2 = XLSX.readxlsx("mytest.xlsx")
+        s2 = f2[1]
         @test s2["C2"] == "-Inf"
         @test s2["C3"] == "Inf"
         @test ismissing(s2["C4"])
         @test s2["C5"] == "NaN"
 
-        df=XLSX.readto("mytest.xlsx", DataFrames.DataFrame)
+        df = XLSX.readto("mytest.xlsx", DataFrames.DataFrame)
         @test all(isequal.(df.Floats, ["-Inf", "Inf", missing, "NaN"]))
-
     end
 
     @testset "writetable shape hints" begin
-
         df = DataFrames.DataFrame(a=[1, 2], b=["x", "y"])
         cols = [[1, 2], ["x", "y"]]
         colnames = ["a", "b"]
@@ -1122,7 +1775,9 @@ end
         SAVE_FILES && save_outfile("hint.xlsx")
         @test XLSX.sheetnames(XLSX.readxlsx("hint.xlsx")) == ["REPORT"]
 
-        XLSX.writetable("hint.xlsx", [("REPORT", DataFrames.eachcol(df), colnames)]; overwrite=true)
+        XLSX.writetable(
+            "hint.xlsx", [("REPORT", DataFrames.eachcol(df), colnames)]; overwrite=true
+        )
         SAVE_FILES && save_outfile("hint.xlsx")
         @test XLSX.sheetnames(XLSX.readxlsx("hint.xlsx")) == ["REPORT"]
 
@@ -1130,7 +1785,9 @@ end
         SAVE_FILES && save_outfile("hint.xlsx")
         @test XLSX.sheetnames(XLSX.readxlsx("hint.xlsx")) == ["REPORT"]
 
-        XLSX.writetable("hint.xlsx", [(:A, cols, colnames), ("B", cols, colnames)]; overwrite=true)
+        XLSX.writetable(
+            "hint.xlsx", [(:A, cols, colnames), ("B", cols, colnames)]; overwrite=true
+        )
         SAVE_FILES && save_outfile("hint.xlsx")
         @test XLSX.sheetnames(XLSX.readxlsx("hint.xlsx")) == ["A", "B"]
 
@@ -1165,32 +1822,48 @@ end
 
         # --- still rejected, with a hint naming the actual problem ---
 
-        @test throws_with(() -> XLSX.writetable("hint.xlsx", [("REPORT", cols)]),
-                        "(sheetname, data, columnnames)", "2-tuple")
+        @test throws_with(
+            () -> XLSX.writetable("hint.xlsx", [("REPORT", cols)]),
+            "(sheetname, data, columnnames)",
+            "2-tuple",
+        )
 
-        @test throws_with(() -> XLSX.writetable("hint.xlsx", Any[("REPORT", cols, colnames), 42]),
-                        "(sheetname, data, columnnames)", "element 2", "not a tuple")
+        @test throws_with(
+            () -> XLSX.writetable("hint.xlsx", Any[("REPORT", cols, colnames), 42]),
+            "(sheetname, data, columnnames)",
+            "element 2",
+            "not a tuple",
+        )
 
-        @test throws_with(() -> XLSX.writetable("hint.xlsx", [(1, cols, colnames)]),
-                        "(sheetname, data, columnnames)", "neither `AbstractString` nor `Symbol`")
+        @test throws_with(
+            () -> XLSX.writetable("hint.xlsx", [(1, cols, colnames)]),
+            "(sheetname, data, columnnames)",
+            "neither `AbstractString` nor `Symbol`",
+        )
 
-        @test throws_with(() -> XLSX.writetable("hint.xlsx", [1 => df]),
-                        "Sheet name must be an `AbstractString` or `Symbol`", string(Int))
+        @test throws_with(
+            () -> XLSX.writetable("hint.xlsx", [1 => df]),
+            "Sheet name must be an `AbstractString` or `Symbol`",
+            string(Int),
+        )
 
-        @test throws_with(() -> XLSX.writetable("hint.xlsx", 1 => df),
-                        "name => table", string(Int))
+        @test throws_with(
+            () -> XLSX.writetable("hint.xlsx", 1 => df), "name => table", string(Int)
+        )
 
         # `writetable!` writes into an existing sheet, so a pair is never valid there
         XLSX.openxlsx("hint.xlsx", mode="w") do xf
-            @test throws_with(() -> XLSX.writetable!(xf[1], :REPORT => df),
-                            "name => table", "Symbol")
+            @test throws_with(
+                () -> XLSX.writetable!(xf[1], :REPORT => df), "name => table", "Symbol"
+            )
         end
         SAVE_FILES && save_outfile("hint.xlsx")
 
         # --- no hint appended where none applies ---
 
-        @test throws_with(() -> XLSX.writetable("hint.xlsx", 42),
-                        "does not implement Tables.jl interface")
+        @test throws_with(
+            () -> XLSX.writetable("hint.xlsx", 42), "does not implement Tables.jl interface"
+        )
         @test XLSX._shape_hint(Any[]) == ""
         @test XLSX._shape_hint(42) == ""
         @test XLSX._shape_hint([1, 2, 3]) == ""
@@ -1200,8 +1873,9 @@ end
         m_fallback = which(XLSX.writetable, Tuple{String,Int})
 
         # `#3` still owns its own shape; the fallback is a fallback
-        @test which(XLSX.writetable,
-                    Tuple{String,Vector{Tuple{String,Vector{Any},Vector{String}}}}) !== m_fallback
+        @test which(
+            XLSX.writetable, Tuple{String,Vector{Tuple{String,Vector{Any},Vector{String}}}}
+        ) !== m_fallback
 
         # `#6` wins over `#4` for a single pair, and over `#1` for two
         @test which(XLSX.writetable, Tuple{String,Pair{String,Any}}) !== m_fallback
@@ -1209,13 +1883,23 @@ end
         @test which(XLSX.writetable, Tuple{String,Pair{String,Any},Pair{String,Any}}) !==
             which(XLSX.writetable, Tuple{String,Vector{Any},Vector{String}})
 
-        @test throws_with(() -> XLSX.writetable("hint.xlsx"; Sales=df),
-                      "must be a `(data, columnnames)` tuple", "writetable(filename, :Sales => table)")
+        @test throws_with(
+            () -> XLSX.writetable("hint.xlsx"; Sales=df),
+            "must be a `(data, columnnames)` tuple",
+            "writetable(filename, :Sales => table)",
+        )
 
-        @test throws_with(() -> XLSX.writetable("hint.xlsx"; Sales=(cols, colnames, 42)),
-                      "must be a `(data, columnnames)` tuple")
+        @test throws_with(
+            () -> XLSX.writetable("hint.xlsx"; Sales=(cols, colnames, 42)),
+            "must be a `(data, columnnames)` tuple",
+        )
         # valid form unaffected
-        XLSX.writetable("hint.xlsx"; overwrite=true, REPORT_A=(cols, colnames), REPORT_B=(cols, colnames))
+        XLSX.writetable(
+            "hint.xlsx";
+            overwrite=true,
+            REPORT_A=(cols, colnames),
+            REPORT_B=(cols, colnames),
+        )
         SAVE_FILES && save_outfile("hint.xlsx")
         @test XLSX.sheetnames(XLSX.readxlsx("hint.xlsx")) == ["REPORT_A", "REPORT_B"]
 
@@ -1226,18 +1910,38 @@ end
     # `sheet[ref] = v` makes, cell for cell, with the same shared strings and styles.
     @testset "fill as setindex" begin
         n = 40
-        png = joinpath(data_directory, only(filter(f -> endswith(f, ".png"), readdir(data_directory))))
+        png = joinpath(
+            data_directory, only(filter(f -> endswith(f, ".png"), readdir(data_directory)))
+        )
         cols = Any[
-            Int64.(1:n), Int8[i % 100 for i in 1:n], [i // 3 for i in 1:n], Float32[i % 7 == 0 ? NaN32 : i / 3 for i in 1:n],
-            [i % 5 == 0 ? Inf : i / 7 for i in 1:n], [i % 3 == 0 ? missing : Date(2020) + Day(i) for i in 1:n],
-            [i % 4 == 0 ? nothing : Time(1, i % 60) for i in 1:n], [DateTime(2021) + Minute(i) for i in 1:n],
-            [isodd(i) for i in 1:n], [SubString("abc$i", 2) for i in 1:n], [i % 3 == 0 ? "" : "x\u0001y$(i % 4)" for i in 1:n],
-            [isodd(i) ? "s$i" : i for i in 1:n], ['c' for _ in 1:n],
+            Int64.(1:n),
+            Int8[i % 100 for i in 1:n],
+            [i // 3 for i in 1:n],
+            Float32[i % 7 == 0 ? NaN32 : i / 3 for i in 1:n],
+            [i % 5 == 0 ? Inf : i / 7 for i in 1:n],
+            [i % 3 == 0 ? missing : Date(2020) + Day(i) for i in 1:n],
+            [i % 4 == 0 ? nothing : Time(1, i % 60) for i in 1:n],
+            [DateTime(2021) + Minute(i) for i in 1:n],
+            [isodd(i) for i in 1:n],
+            [SubString("abc$i", 2) for i in 1:n],
+            [i % 3 == 0 ? "" : "x\u0001y$(i % 4)" for i in 1:n],
+            [isodd(i) ? "s$i" : i for i in 1:n],
+            ['c' for _ in 1:n],
             [i <= 2 ? XLSX.CellImage(png) : missing for i in 1:n],
         ]
         names = ["c$i" for i in eachindex(cols)]
-        for (file, anchor) in [(nothing, "A1"), (nothing, "C5"), ("general.xlsx", "A40"), ("Book_1904.xlsx", "F30")]
-            open_one() = isnothing(file) ? XLSX.newxlsx() : XLSX.openxlsx(joinpath(data_directory, file); mode="rw")
+        for (file, anchor) in [
+            (nothing, "A1"),
+            (nothing, "C5"),
+            ("general.xlsx", "A40"),
+            ("Book_1904.xlsx", "F30"),
+        ]
+            open_one() =
+                if isnothing(file)
+                    XLSX.newxlsx()
+                else
+                    XLSX.openxlsx(joinpath(data_directory, file); mode="rw")
+                end
             xf_fill, xf_cells = open_one(), open_one()
             a = XLSX.CellRef(anchor)
             XLSX.writetable!(xf_fill[1], cols, names; anchor_cell=a)
@@ -1251,12 +1955,30 @@ end
             f, g = xf_fill[1], xf_cells[1]
             @test XLSX.get_dimension(f) == XLSX.get_dimension(g)
             @test sort(collect(keys(f.cache.cells))) == sort(collect(keys(g.cache.cells)))
-            @test all(r -> sort(collect(keys(f.cache.cells[r]))) == sort(collect(keys(g.cache.cells[r]))), keys(f.cache.cells))
-            same(x, y) = x.ref == y.ref && x.value == y.value && x.style == y.style && x.datatype == y.datatype && x.meta == y.meta
-            @test all(r -> all(c -> same(f.cache.cells[r][c], g.cache.cells[r][c]), keys(f.cache.cells[r])), keys(f.cache.cells))
-            @test XLSX.get_sst(XLSX.get_workbook(f)).unformatted == XLSX.get_sst(XLSX.get_workbook(g)).unformatted
+            @test all(
+                r ->
+                    sort(collect(keys(f.cache.cells[r]))) ==
+                    sort(collect(keys(g.cache.cells[r]))),
+                keys(f.cache.cells),
+            )
+            same(x, y) =
+                x.ref == y.ref &&
+                x.value == y.value &&
+                x.style == y.style &&
+                x.datatype == y.datatype &&
+                x.meta == y.meta
+            @test all(
+                r -> all(
+                    c -> same(f.cache.cells[r][c], g.cache.cells[r][c]),
+                    keys(f.cache.cells[r]),
+                ),
+                keys(f.cache.cells),
+            )
+            @test XLSX.get_sst(XLSX.get_workbook(f)).unformatted ==
+                XLSX.get_sst(XLSX.get_workbook(g)).unformatted
             @test f.sst_count == g.sst_count
-            @test XLSX.XML.write(XLSX.styles_xmlroot(XLSX.get_workbook(f))) == XLSX.XML.write(XLSX.styles_xmlroot(XLSX.get_workbook(g)))
+            @test XLSX.XML.write(XLSX.styles_xmlroot(XLSX.get_workbook(f))) ==
+                XLSX.XML.write(XLSX.styles_xmlroot(XLSX.get_workbook(g)))
             @test XLSX.getdata(f, a.row_number + 7, a.column_number + 3) == "NaN"   # Excel has no NaN
         end
     end
@@ -1280,8 +2002,12 @@ end
         end
         @test s.cache.cells[3][1].style == bold
         @test XLSX.getdata(s, 3, 2) == Date(2021)
-        @test XLSX.styles_is_datetime(XLSX.get_workbook(s), XLSX.CellDataFormat(s.cache.cells[3][2].style))
-        @test all(r -> all(c -> s.cache.cells[r][c].style == t.cache.cells[r][c].style, 1:2), 1:4)
+        @test XLSX.styles_is_datetime(
+            XLSX.get_workbook(s), XLSX.CellDataFormat(s.cache.cells[3][2].style)
+        )
+        @test all(
+            r -> all(c -> s.cache.cells[r][c].style == t.cache.cells[r][c].style, 1:2), 1:4
+        )
     end
 
     # delete files created by this testset
@@ -1295,17 +2021,112 @@ end
     f = XLSX.readxlsx(joinpath(data_directory, "general.xlsx"))
     s = f["table"]
     ct = XLSX.eachtablerow(s) |> Tables.columntable
-    @test isequal(ct, NamedTuple{(Symbol("Column B"), Symbol("Column C"), Symbol("Column D"), Symbol("Column E"), Symbol("Column F"), Symbol("Column G"))}(([1, 2, 3, 4, 5, 6, 7, 8], Union{Missing,String}["Str1", missing, "Str1", "Str1", "Str2", "Str2", "Str2", "Str2"], Date[Date(2018, 04, 21), Date(2018, 04, 22), Date(2018, 04, 23), Date(2018, 04, 24), Date(2018, 04, 25), Date(2018, 04, 26), Date(2018, 04, 27), Date(2018, 04, 28)], Union{Missing,String}[missing, missing, missing, missing, missing, "a", "b", missing], [0.2001132319106511, 0.27939873773400004, 0.09505916768351352, 0.07440230673248627, 0.82422780912015, 0.620588357787471, 0.9174151017732964, 0.6749604882690108], Missing[missing, missing, missing, missing, missing, missing, missing, missing])))
+    @test isequal(
+        ct,
+        NamedTuple{(
+            Symbol("Column B"),
+            Symbol("Column C"),
+            Symbol("Column D"),
+            Symbol("Column E"),
+            Symbol("Column F"),
+            Symbol("Column G"),
+        )}((
+            [1, 2, 3, 4, 5, 6, 7, 8],
+            Union{Missing,String}[
+                "Str1", missing, "Str1", "Str1", "Str2", "Str2", "Str2", "Str2"
+            ],
+            Date[
+                Date(2018, 04, 21),
+                Date(2018, 04, 22),
+                Date(2018, 04, 23),
+                Date(2018, 04, 24),
+                Date(2018, 04, 25),
+                Date(2018, 04, 26),
+                Date(2018, 04, 27),
+                Date(2018, 04, 28),
+            ],
+            Union{Missing,String}[
+                missing, missing, missing, missing, missing, "a", "b", missing
+            ],
+            [
+                0.2001132319106511,
+                0.27939873773400004,
+                0.09505916768351352,
+                0.07440230673248627,
+                0.82422780912015,
+                0.620588357787471,
+                0.9174151017732964,
+                0.6749604882690108,
+            ],
+            Missing[missing, missing, missing, missing, missing, missing, missing, missing],
+        )),
+    )
     rt = XLSX.eachtablerow(s) |> Tables.rowtable
     rt2 = [
-        NamedTuple{(Symbol("Column B"), Symbol("Column C"), Symbol("Column D"), Symbol("Column E"), Symbol("Column F"), Symbol("Column G"))}((1, "Str1", Date(2018, 04, 21), missing, 0.2001132319106511, missing)),
-        NamedTuple{(Symbol("Column B"), Symbol("Column C"), Symbol("Column D"), Symbol("Column E"), Symbol("Column F"), Symbol("Column G"))}((2, missing, Date(2018, 04, 22), missing, 0.27939873773400004, missing)),
-        NamedTuple{(Symbol("Column B"), Symbol("Column C"), Symbol("Column D"), Symbol("Column E"), Symbol("Column F"), Symbol("Column G"))}((3, "Str1", Date(2018, 04, 23), missing, 0.09505916768351352, missing)),
-        NamedTuple{(Symbol("Column B"), Symbol("Column C"), Symbol("Column D"), Symbol("Column E"), Symbol("Column F"), Symbol("Column G"))}((4, "Str1", Date(2018, 04, 24), missing, 0.07440230673248627, missing)),
-        NamedTuple{(Symbol("Column B"), Symbol("Column C"), Symbol("Column D"), Symbol("Column E"), Symbol("Column F"), Symbol("Column G"))}((5, "Str2", Date(2018, 04, 25), missing, 0.82422780912015, missing)),
-        NamedTuple{(Symbol("Column B"), Symbol("Column C"), Symbol("Column D"), Symbol("Column E"), Symbol("Column F"), Symbol("Column G"))}((6, "Str2", Date(2018, 04, 26), "a", 0.620588357787471, missing)),
-        NamedTuple{(Symbol("Column B"), Symbol("Column C"), Symbol("Column D"), Symbol("Column E"), Symbol("Column F"), Symbol("Column G"))}((7, "Str2", Date(2018, 04, 27), "b", 0.9174151017732964, missing)),
-        NamedTuple{(Symbol("Column B"), Symbol("Column C"), Symbol("Column D"), Symbol("Column E"), Symbol("Column F"), Symbol("Column G"))}((8, "Str2", Date(2018, 04, 28), missing, 0.6749604882690108, missing))
+        NamedTuple{(
+            Symbol("Column B"),
+            Symbol("Column C"),
+            Symbol("Column D"),
+            Symbol("Column E"),
+            Symbol("Column F"),
+            Symbol("Column G"),
+        )}((1, "Str1", Date(2018, 04, 21), missing, 0.2001132319106511, missing)),
+        NamedTuple{(
+            Symbol("Column B"),
+            Symbol("Column C"),
+            Symbol("Column D"),
+            Symbol("Column E"),
+            Symbol("Column F"),
+            Symbol("Column G"),
+        )}((2, missing, Date(2018, 04, 22), missing, 0.27939873773400004, missing)),
+        NamedTuple{(
+            Symbol("Column B"),
+            Symbol("Column C"),
+            Symbol("Column D"),
+            Symbol("Column E"),
+            Symbol("Column F"),
+            Symbol("Column G"),
+        )}((3, "Str1", Date(2018, 04, 23), missing, 0.09505916768351352, missing)),
+        NamedTuple{(
+            Symbol("Column B"),
+            Symbol("Column C"),
+            Symbol("Column D"),
+            Symbol("Column E"),
+            Symbol("Column F"),
+            Symbol("Column G"),
+        )}((4, "Str1", Date(2018, 04, 24), missing, 0.07440230673248627, missing)),
+        NamedTuple{(
+            Symbol("Column B"),
+            Symbol("Column C"),
+            Symbol("Column D"),
+            Symbol("Column E"),
+            Symbol("Column F"),
+            Symbol("Column G"),
+        )}((5, "Str2", Date(2018, 04, 25), missing, 0.82422780912015, missing)),
+        NamedTuple{(
+            Symbol("Column B"),
+            Symbol("Column C"),
+            Symbol("Column D"),
+            Symbol("Column E"),
+            Symbol("Column F"),
+            Symbol("Column G"),
+        )}((6, "Str2", Date(2018, 04, 26), "a", 0.620588357787471, missing)),
+        NamedTuple{(
+            Symbol("Column B"),
+            Symbol("Column C"),
+            Symbol("Column D"),
+            Symbol("Column E"),
+            Symbol("Column F"),
+            Symbol("Column G"),
+        )}((7, "Str2", Date(2018, 04, 27), "b", 0.9174151017732964, missing)),
+        NamedTuple{(
+            Symbol("Column B"),
+            Symbol("Column C"),
+            Symbol("Column D"),
+            Symbol("Column E"),
+            Symbol("Column F"),
+            Symbol("Column G"),
+        )}((8, "Str2", Date(2018, 04, 28), missing, 0.6749604882690108, missing)),
     ]
     @test isequal(rt, rt2)
     ct = XLSX.eachtablerow(f["table2"]) |> Tables.columntable
@@ -1339,11 +2160,20 @@ end
     data[3] = [101.5, 102.5, missing, 104.5]
     data[4] = [true, false, missing, true]
     data[5] = [Date(2018, 2, 1), Date(2018, 3, 1), Date(2018, 5, 20), Date(2018, 6, 2)]
-    data[6] = [Dates.Time(19, 10), Dates.Time(19, 20), Dates.Time(19, 30), Dates.Time(19, 40)]
-    data[7] = [Dates.DateTime(2018, 5, 20, 19, 10), Dates.DateTime(2018, 5, 20, 19, 20), Dates.DateTime(2018, 5, 20, 19, 30), Dates.DateTime(2018, 5, 20, 19, 40)]
+    data[6] = [
+        Dates.Time(19, 10), Dates.Time(19, 20), Dates.Time(19, 30), Dates.Time(19, 40)
+    ]
+    data[7] = [
+        Dates.DateTime(2018, 5, 20, 19, 10),
+        Dates.DateTime(2018, 5, 20, 19, 20),
+        Dates.DateTime(2018, 5, 20, 19, 30),
+        Dates.DateTime(2018, 5, 20, 19, 40),
+    ]
     table = NamedTuple{Tuple(Symbol(x) for x in col_names)}(Tuple(data))
 
-    XLSX.writetable("output_table.xlsx", table, overwrite=true, sheetname="report", anchor_cell="B2")
+    XLSX.writetable(
+        "output_table.xlsx", table, overwrite=true, sheetname="report", anchor_cell="B2"
+    )
     SAVE_FILES && save_outfile("output_table.xlsx")
     @test isfile("output_table.xlsx")
 
@@ -1367,9 +2197,13 @@ end
 
     # multiple tables in same file
     table2 = (a=[1, 2, 3, 4], b=["a", "b", "c", "d"])
-    XLSX.writetable("output_table3.xlsx", "report1" => table, "report2" => table2; overwrite=true)
+    XLSX.writetable(
+        "output_table3.xlsx", "report1" => table, "report2" => table2; overwrite=true
+    )
     SAVE_FILES && save_outfile("output_table3.xlsx")
-    XLSX.writetable("output_table4.xlsx", ["report1" => table, "report2" => table2]; overwrite=true)
+    XLSX.writetable(
+        "output_table4.xlsx", ["report1" => table, "report2" => table2]; overwrite=true
+    )
     SAVE_FILES && save_outfile("output_table4.xlsx")
     for file in ["output_table4.xlsx", "output_table3.xlsx"]
         try
@@ -1421,21 +2255,38 @@ end
         @test sheet["D150"] ≈ 2.3
         @test sheet["E150"] == "virginica"
         XLSX.setFormula(f[1], "G1", "=GROUPBY(E1:E151,A1:D151,AVERAGE,3,1)")
-        @test XLSX.get_formula_from_cache(sheet, XLSX.CellRef("G1")) == XLSX.Formula("_xlfn.GROUPBY(E1:E151,A1:D151,_xleta.AVERAGE,3,1)", "array", "G1:G1", nothing)
+        @test XLSX.get_formula_from_cache(sheet, XLSX.CellRef("G1")) == XLSX.Formula(
+            "_xlfn.GROUPBY(E1:E151,A1:D151,_xleta.AVERAGE,3,1)", "array", "G1:G1", nothing
+        )
         f[1]["M1"] = "versicolor"
         XLSX.setFormula(f[1], "M2", "=VLOOKUP(M1,G1#,3,FALSE)")
-        @test XLSX.get_formula_from_cache(sheet, XLSX.CellRef("M2")) == XLSX.Formula("=VLOOKUP(M1,_xlfn.ANCHORARRAY(G1),3,FALSE)", "array", "M2:M2", nothing)
+        @test XLSX.get_formula_from_cache(sheet, XLSX.CellRef("M2")) == XLSX.Formula(
+            "=VLOOKUP(M1,_xlfn.ANCHORARRAY(G1),3,FALSE)", "array", "M2:M2", nothing
+        )
         XLSX.setFormula(f[1], "G1", "=GROUPBY(E1:E151,A1:D151,STDEV.P,3,1)")
-        @test XLSX.get_formula_from_cache(sheet, XLSX.CellRef("G1")) == XLSX.Formula("_xlfn.GROUPBY(E1:E151,A1:D151,_xleta.STDEV.P,3,1)", "array", "G1:G1", nothing)
-        XLSX.setFormula(f[1], "G10", "_xlfn.GROUPBY(E1:E151,A1:D151,_xlfn.LAMBDA(_xlpm.x,AVERAGE(_xlpm.x)),3,1)"; raw=true)
-        @test XLSX.get_formula_from_cache(sheet, XLSX.CellRef("G10")) == XLSX.Formula("_xlfn.GROUPBY(E1:E151,A1:D151,_xlfn.LAMBDA(_xlpm.x,AVERAGE(_xlpm.x)),3,1)", "array", "G10:G10", nothing)
+        @test XLSX.get_formula_from_cache(sheet, XLSX.CellRef("G1")) == XLSX.Formula(
+            "_xlfn.GROUPBY(E1:E151,A1:D151,_xleta.STDEV.P,3,1)", "array", "G1:G1", nothing
+        )
+        XLSX.setFormula(
+            f[1],
+            "G10",
+            "_xlfn.GROUPBY(E1:E151,A1:D151,_xlfn.LAMBDA(_xlpm.x,AVERAGE(_xlpm.x)),3,1)";
+            raw=true,
+        )
+        @test XLSX.get_formula_from_cache(sheet, XLSX.CellRef("G10")) == XLSX.Formula(
+            "_xlfn.GROUPBY(E1:E151,A1:D151,_xlfn.LAMBDA(_xlpm.x,AVERAGE(_xlpm.x)),3,1)",
+            "array",
+            "G10:G10",
+            nothing,
+        )
         SAVE_FILES && save_outfile(f)
     end
 
     @testset "type inference in `eachtablerow`" begin
         f = XLSX.readxlsx(joinpath(data_directory, "general.xlsx"))
         df = XLSX.eachtablerow(f["lookup"], "B:J") |> DataFrames.DataFrame
-        @test eltype.(eachcol(df)) == [Int64, String, Int64, Any, Int64, String, Any, Int64, Int64]
+        @test eltype.(eachcol(df)) ==
+            [Int64, String, Int64, Any, Int64, String, Any, Int64, Int64]
     end
 
     @testset "empty shared strings read as missing (issue 460 follow-up)" begin
@@ -1445,7 +2296,7 @@ end
             dt = XLSX.readtable(f, "Numbers"; infer_eltypes=true)
             col = XLSX.Tables.getcolumn(dt, Symbol("Test column"))
             @test length(col) == 7
-            @test eltype(col) == Union{Missing, Float64}
+            @test eltype(col) == Union{Missing,Float64}
             @test count(ismissing, col) == 2
             @test col[1] === 5761420.0   # Int promoted to Float64
             @test eltype(XLSX.Tables.getcolumn(dt, :ID)) == Int64
@@ -1476,6 +2327,7 @@ end
         @test got.column_labels == want.column_labels
         @test isequal(got.data, want.data)
     end
-    @test XLSX.readtransposedtable(IOBuffer(read(path))).column_labels == XLSX.readtransposedtable(path).column_labels
+    @test XLSX.readtransposedtable(IOBuffer(read(path))).column_labels ==
+        XLSX.readtransposedtable(path).column_labels
     @test_throws XLSX.XLSXError XLSX.readtransposedtable(path, "No such sheet")
 end

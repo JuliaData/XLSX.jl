@@ -29,35 +29,47 @@ function _inherit_formats!(ws::Worksheet, e::RowColEdit)
     plain = styles_cell_xf(wb, 0)
     memo = Dict{Tuple{UInt32,String},UInt32}()
     # Style `s` with border `border` in place of its own, and 0 if that leaves no formatting.
-    restyle(s::Integer, border::AbstractString = "0") = get!(memo, (UInt32(s), String(border))) do
-        s == 0 && border == "0" && return UInt32(0)
-        x = styles_cell_xf(wb, Int(s))
-        get(x, "borderId", "0") == border || (x = copynode(x); x["borderId"] = border)
-        x == plain && return UInt32(0)
-        return UInt32(styles_add_cell_xf(wb, x).id)
-    end
+    restyle(s::Integer, border::AbstractString="0") =
+        get!(memo, (UInt32(s), String(border))) do
+            s == 0 && border == "0" && return UInt32(0)
+            x = styles_cell_xf(wb, Int(s))
+            get(x, "borderId", "0") == border || (x=copynode(x); x["borderId"]=border)
+            x == plain && return UInt32(0)
+            return UInt32(styles_add_cell_xf(wb, x).id)
+        end
     news = e.at:min(e.at + e.count - 1, _edit_max(e))
-    e.axis === :row ? _inherit_rows!(ws, e.at - 1, news, restyle) :
-                      _inherit_columns!(ws, e.at - 1, news, restyle)
+    if e.axis === :row
+        _inherit_rows!(ws, e.at - 1, news, restyle)
+    else
+        _inherit_columns!(ws, e.at - 1, news, restyle)
+    end
     _uncollapse_groups!(ws, e)
     _grow_format_ranges!(_sheet_root(ws), e)
     return nothing
 end
 
-_styled_empty_cell(r::Int, c::Int, s::UInt32) = Cell(CellRef(r, c), UInt64(0), s, UInt16(0), CT_EMPTY, false)
+function _styled_empty_cell(r::Int, c::Int, s::UInt32)
+    return Cell(CellRef(r, c), UInt64(0), s, UInt16(0), CT_EMPTY, false)
+end
 
 function _inherit_rows!(ws::Worksheet, src::Int, news::UnitRange{Int}, restyle::Function)
     cache = ws.cache
     colborder = _column_style_borders(ws)
     srccells = get(cache.cells, src, _newrow())
     ht = get(cache.row_ht, src, nothing)
-    attrs = isnothing(ws.unhandled_attributes) ? nothing : get(ws.unhandled_attributes, src, nothing)
+    attrs = if isnothing(ws.unhandled_attributes)
+        nothing
+    else
+        get(ws.unhandled_attributes, src, nothing)
+    end
     rowattrs = Dict{String,String}()
     if !isnothing(attrs)
         haskey(attrs, "outlineLevel") && (rowattrs["outlineLevel"] = attrs["outlineLevel"])
-        isnothing(ht) || !haskey(attrs, "customHeight") || (rowattrs["customHeight"] = attrs["customHeight"])
+        isnothing(ht) ||
+            !haskey(attrs, "customHeight") ||
+            (rowattrs["customHeight"] = attrs["customHeight"])
         s = haskey(attrs, "s") ? restyle(parse(UInt32, attrs["s"])) : UInt32(0)
-        s == 0 || (rowattrs["s"] = string(s); rowattrs["customFormat"] = "1")
+        s == 0 || (rowattrs["s"]=string(s); rowattrs["customFormat"]="1")
     end
     for r in news
         cells = _newrow()
@@ -71,7 +83,8 @@ function _inherit_rows!(ws::Worksheet, src::Int, news::UnitRange{Int}, restyle::
         cache.row_ht[r] = ht
         push!(cache.rows_in_cache, r)
         if !isempty(rowattrs)
-            isnothing(ws.unhandled_attributes) && (ws.unhandled_attributes = Dict{Int,Dict{String,String}}())
+            isnothing(ws.unhandled_attributes) &&
+                (ws.unhandled_attributes = Dict{Int,Dict{String,String}}())
             ws.unhandled_attributes[r] = copy(rowattrs)
         end
     end
@@ -82,8 +95,10 @@ end
 
 function _inherit_columns!(ws::Worksheet, src::Int, news::UnitRange{Int}, restyle::Function)
     uh = something(ws.unhandled_attributes, Dict{Int,Dict{String,String}}())
-    rowborder(r) = (s = get(get(uh, r, Dict{String,String}()), "s", "0");
-                    get(styles_cell_xf(get_workbook(ws), parse(Int, s)), "borderId", "0"))
+    rowborder(r) = (
+        s=get(get(uh, r, Dict{String,String}()), "s", "0");
+        get(styles_cell_xf(get_workbook(ws), parse(Int, s)), "borderId", "0")
+    )
     for row in values(ws.cache.cells), col in news
         c = _rowcell(row, src)
         isnothing(c) && continue
@@ -99,7 +114,9 @@ function _inherit_columns!(ws::Worksheet, src::Int, news::UnitRange{Int}, restyl
     isnothing(i) && return nothing
     cols = XML.children(root)[i]
     defs = xml_elements(cols)
-    k = findfirst(d -> parse(Int, d["min"]) <= src <= parse(Int, get(d, "max", d["min"])), defs)
+    k = findfirst(
+        d -> parse(Int, d["min"]) <= src <= parse(Int, get(d, "max", d["min"])), defs
+    )
     isnothing(k) && return nothing
     d = defs[k]
     hi = parse(Int, get(d, "max", d["min"]))
@@ -113,7 +130,10 @@ function _inherit_columns!(ws::Worksheet, src::Int, news::UnitRange{Int}, restyl
         s == 0 ? remove_attr!(new, "style") : (new["style"] = string(s))
     end
     # A default width alone (no customWidth) formats nothing, and Excel writes no definition for it.
-    plain = all(p -> first(p) in ("min", "max", "width"), something(XML.attributes(new), Pair{String,String}[]))
+    plain = all(
+        p -> first(p) in ("min", "max", "width"),
+        something(XML.attributes(new), Pair{String,String}[]),
+    )
     new["min"] = d["min"]
     new["max"] = string(hi)
     if new == d                                            # the same definition: it widens
@@ -150,7 +170,12 @@ function _uncollapse_groups!(ws::Worksheet, e::RowColEdit)
     news = e.at:min(e.at + e.count - 1, _edit_max(e))
     root = _sheet_root(ws)
     pr = first_element_with_tag(first_element_with_tag(root, "sheetPr"), "outlinePr")
-    after = get(something(pr, XML.Element("outlinePr")), e.axis === :row ? "summaryBelow" : "summaryRight", "1") != "0"
+    after =
+        get(
+            something(pr, XML.Element("outlinePr")),
+            e.axis === :row ? "summaryBelow" : "summaryRight",
+            "1",
+        ) != "0"
     # Each row's (column's) outline level, and how to clear its collapsed marker.
     if e.axis === :row
         uh = ws.unhandled_attributes
@@ -161,8 +186,16 @@ function _uncollapse_groups!(ws::Worksheet, e::RowColEdit)
         i = findfirst(c -> localname(c) == "cols", XML.children(root))
         isnothing(i) && return nothing
         defs = xml_elements(XML.children(root)[i])
-        def_of = c -> findfirst(d -> parse(Int, d["min"]) <= c <= parse(Int, get(d, "max", d["min"])), defs)
-        level_of = c -> (k = def_of(c); isnothing(k) ? 0 : parse(Int, get(defs[k], "outlineLevel", "0")))
+        def_of =
+            c -> findfirst(
+                d -> parse(Int, d["min"]) <= c <= parse(Int, get(d, "max", d["min"])),
+                defs,
+            )
+        level_of =
+            c -> (
+                k=def_of(c);
+                isnothing(k) ? 0 : parse(Int, get(defs[k], "outlineLevel", "0"))
+            )
         uncollapse! = function (c)
             k = def_of(c)
             isnothing(k) && return nothing
@@ -224,11 +257,16 @@ function _grow_sqref(sqref::AbstractString, e::RowColEdit)::String
     grow(area) = begin
         parts = [match(_REF_PART, p) for p in split(area, ':')]
         (any(isnothing, parts) || any(m -> isnothing(m[cap]), parts)) && return area
-        pos = [e.axis === :row ? parse(Int, m[4]) : decode_column_number(m[2]) for m in parts]
+        pos = [
+            e.axis === :row ? parse(Int, m[4]) : decode_column_number(m[2]) for m in parts
+        ]
         maximum(pos) == e.at - 1 || return area
         last_new = min(e.at + e.count - 1, _edit_max(e))
-        ends = length(parts) == 1 ? [(parts[1], pos[1]), (parts[1], last_new)] :   # a cell becomes a range
-               [(m, i == argmax(pos) ? last_new : p) for (i, (m, p)) in enumerate(zip(parts, pos))]
+        ends = if length(parts) == 1
+            [(parts[1], pos[1]), (parts[1], last_new)]   # a cell becomes a range
+        else   # a cell becomes a range
+            [(m, i == argmax(pos) ? last_new : p) for (i, (m, p)) in enumerate(zip(parts, pos))]
+        end
         return join((_ref_part_text(m, e, p, true) for (m, p) in ends), ':')
     end
     return join((grow(a) for a in split(sqref)), ' ')

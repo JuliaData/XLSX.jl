@@ -46,7 +46,8 @@ const _CX_STYLE_BY_SERIES = ("clusteredColumn", "funnel", "boxWhisker")
 # that the chart does not have.
 function _style_parts(c::AbstractChart)
     style = colors = nothing
-    for (_, (path, rt)) in rid_to_target(c.package, c.path, (REL_CHART_STYLE, REL_CHART_COLORS))
+    for (_, (path, rt)) in
+        rid_to_target(c.package, c.path, (REL_CHART_STYLE, REL_CHART_COLORS))
         root = xml_root_element(get_xml_data(c.package, path))
         rt == REL_CHART_STYLE ? (style = root) : (colors = root)
     end
@@ -74,7 +75,13 @@ function _waterfall_index(c::ChartEx, i::Integer, point::Integer)
     (isnothing(vals) || !(1 <= point <= size(vals, 1))) && return nothing
     v = vals[point, 1]
     v isa Real || return nothing
-    return v > 0 ? 0 : v < 0 ? 1 : nothing
+    return if v > 0
+        0
+    elseif v < 0
+        1
+    else
+        nothing
+    end
 end
 
 # k for a treemap or sunburst point: its top-level category, numbered in order of
@@ -90,11 +97,14 @@ end
 # The object number k of series `i` (or one of its points), or `nothing`.
 function _cx_style_index(c::ChartEx, i::Integer, point, pareto::Bool)
     root = _cx_root(c)
-    ser  = _cx_series_node(c, root, i; pareto)
+    ser = _cx_series_node(c, root, i; pareto)
     layout = _cx_attr(ser, "layoutId")
-    fmt    = _cx_attr(ser, "formatIdx")               # written once a series has been deleted
-    layout in _CX_STYLE_BY_SERIES &&
-        return isnothing(fmt) ? findfirst(s -> s === ser, _cx_series_nodes(root)) - 1 : tryparse(Int, fmt)
+    fmt = _cx_attr(ser, "formatIdx")               # written once a series has been deleted
+    layout in _CX_STYLE_BY_SERIES && return if isnothing(fmt)
+        findfirst(s -> s === ser, _cx_series_nodes(root)) - 1
+    else
+        tryparse(Int, fmt)
+    end
     isnothing(fmt) || return nothing
     isnothing(point) && return nothing                # the series has no single colour
     layout == "waterfall" && return _waterfall_index(c, i, point)
@@ -113,7 +123,9 @@ function _cycle_color(colors::XML.Node, k::Integer)::Union{Nothing,XML.Node}
     isempty(clrs) && return nothing
     base = clrs[k % length(clrs) + 1]
     isempty(vars) && return base
-    return _with_children(base, vcat(_elements(base), _elements(vars[(k ÷ length(clrs)) % length(vars) + 1])))
+    return _with_children(
+        base, vcat(_elements(base), _elements(vars[(k ÷ length(clrs)) % length(vars) + 1]))
+    )
 end
 
 # The colour a style reference (`cs:fillRef`) supplies for `phClr`: the computed
@@ -128,20 +140,24 @@ end
 
 # `fill` with every `phClr` replaced by `clr`, the placeholder's own transforms
 # applied after the colour's.
-_with_placeholder(fill::XML.Node, clr::XML.Node) =
+function _with_placeholder(fill::XML.Node, clr::XML.Node)
     _rewrite(fill) do e
         localname(e) == "schemeClr" && get_attr(e, "val") == "phClr" || return e
         return _with_children(clr, vcat(_elements(clr), _elements(e)))
     end
+end
 
-_has_placeholder(n::XML.Node) =
-    (localname(n) == "schemeClr" && get_attr(n, "val") == "phClr") ||
-    any(_has_placeholder, XML.eachelement(n))
+function _has_placeholder(n::XML.Node)
+    return (localname(n) == "schemeClr" && get_attr(n, "val") == "phClr") ||
+           any(_has_placeholder, XML.eachelement(n))
+end
 
 # The style rung for the fill of series `i` (or one of its points): a FormatSite
 # whose container is the style's `cs:dataPoint` entry and whose props are an
 # `a:spPr` holding the resolved fill. `nothing` where the style gives no answer.
-function _cx_style_fill_site(c::ChartEx, i::Integer; point, pareto::Bool)::Union{Nothing,FormatSite}
+function _cx_style_fill_site(
+    c::ChartEx, i::Integer; point, pareto::Bool
+)::Union{Nothing,FormatSite}
     style, colors = _style_parts(c)
     (isnothing(style) || isnothing(colors)) && return nothing
     k = _cx_style_index(c, i, point, pareto)
@@ -151,12 +167,12 @@ function _cx_style_fill_site(c::ChartEx, i::Integer; point, pareto::Bool)::Union
 
     entry = first_element_with_tag(style, "dataPoint")
     isnothing(entry) && return nothing
-    ref    = first_element_with_tag(entry, "fillRef")
+    ref = first_element_with_tag(entry, "fillRef")
     refclr = _ref_color(ref, clr)
     refclr === :unknown && return nothing
     fill = fill_element(first_element_with_tag(entry, "spPr"))
     if isnothing(fill)
-        idx  = isnothing(ref) ? nothing : tryparse(Int, get_attr(ref, "idx"))
+        idx = isnothing(ref) ? nothing : tryparse(Int, get_attr(ref, "idx"))
         fill = theme_fill_style(_wb(c), idx)
         isnothing(fill) && return nothing
     end

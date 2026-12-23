@@ -21,9 +21,13 @@ function save_outfile(xf::XLSX.XLSXFile)
     label = sanitize_filename(current_testset_label())
     # Excel won't open a macro-enabled workbook saved with an `.xlsx` extension
     src_ext = xf.source isa AbstractString ? lowercase(splitext(xf.source)[2]) : ""
-    ext = (src_ext in (".xlsm", ".xltm") || xf.template_type == XLSX.XLTMTemplate) ? ".xlsm" : ".xlsx"
+    ext = if (src_ext in (".xlsm", ".xltm") || xf.template_type == XLSX.XLTMTemplate)
+        ".xlsm"
+    else
+        ".xlsx"
+    end
     fname = "outfile_$(lpad(outfile_counter[], 3, '0'))_$(label)$(ext)"
-    XLSX.writexlsx(joinpath(outdir, fname), xf)
+    return XLSX.writexlsx(joinpath(outdir, fname), xf)
 end
 
 function save_outfile(name::AbstractString)
@@ -31,7 +35,7 @@ function save_outfile(name::AbstractString)
     label = sanitize_filename(current_testset_label())
     ext = splitext(name)[2]  # preserves ".xlsx", ".xlsm", ".xltx", ".xltm", etc.
     fname = "outfile_$(lpad(outfile_counter[], 3, '0'))_$(label)$(ext)"
-    cp(name, joinpath(outdir, fname))
+    return cp(name, joinpath(outdir, fname))
 end
 
 function save_outfile(io::IO)
@@ -41,16 +45,15 @@ function save_outfile(io::IO)
     pos = position(io)
     seekstart(io)
     open(joinpath(outdir, fname), "w") do out
-        write(out, io)
+        return write(out, io)
     end
-    seek(io, pos)
+    return seek(io, pos)
 end
 
 # ── Checking table data ───────────────────────────────────────────────────────
 
 # Checks whether `data` equals `test_data`
 function check_test_data(data::Vector{S}, test_data::Vector{T}) where {S,T}
-
     @test length(data) == length(test_data)
 
     function size_of_data(d::Vector{T}) where {T}
@@ -70,7 +73,8 @@ function check_test_data(data::Vector{S}, test_data::Vector{T}) where {S,T}
 
         if test_value === nothing
             @test ismissing(value)
-        elseif ismissing(test_value) || (isa(test_value, AbstractString) && isempty(test_value))
+        elseif ismissing(test_value) ||
+            (isa(test_value, AbstractString) && isempty(test_value))
             @test ismissing(value) || (isa(value, AbstractString) && isempty(value))
         else
             if isa(test_value, Integer) || isa(value, Integer)
@@ -86,7 +90,7 @@ function check_test_data(data::Vector{S}, test_data::Vector{T}) where {S,T}
         end
     end
 
-    nothing
+    return nothing
 end
 
 # ── Patching xlsx files ───────────────────────────────────────────────────────
@@ -127,15 +131,25 @@ const _DIFF_STYLES = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 
 # A one-sheet workbook with `rows_xml` in its `<sheetData>`, or with the whole worksheet
 # XML `sheet_xml` when given.
-function _diff_build_xlsx(rows_xml::AbstractString, sst::Vector{String};
-                          sheet_xml::Union{Nothing,String} = nothing)::Vector{UInt8}
-    sst_xml = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" *
+function _diff_build_xlsx(
+    rows_xml::AbstractString, sst::Vector{String}; sheet_xml::Union{Nothing,String}=nothing
+)::Vector{UInt8}
+    sst_xml =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" *
         "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"$(length(sst))\" uniqueCount=\"$(length(sst))\">" *
-        join(isempty(s) ? "<si><t/></si>" : "<si><t xml:space=\"preserve\">$s</t></si>" for s in sst) * "</sst>"
-    sheet_xml = !isnothing(sheet_xml) ? sheet_xml : "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" *
+        join(
+            isempty(s) ? "<si><t/></si>" : "<si><t xml:space=\"preserve\">$s</t></si>" for
+            s in sst
+        ) *
+        "</sst>"
+    sheet_xml = if !isnothing(sheet_xml)
+        sheet_xml
+    else
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" *
         "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" " *
         "xmlns:x14ac=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac\">" *
         "<sheetData>$rows_xml</sheetData></worksheet>"
+    end
     io = IOBuffer()
     ZipArchives.ZipWriter(io) do w
         ZipArchives.zip_writefile(w, "[Content_Types].xml", codeunits(_DIFF_CT))
@@ -144,7 +158,9 @@ function _diff_build_xlsx(rows_xml::AbstractString, sst::Vector{String};
         ZipArchives.zip_writefile(w, "xl/_rels/workbook.xml.rels", codeunits(_DIFF_WBRELS))
         ZipArchives.zip_writefile(w, "xl/styles.xml", codeunits(_DIFF_STYLES))
         ZipArchives.zip_writefile(w, "xl/sharedStrings.xml", codeunits(sst_xml))
-        ZipArchives.zip_writefile(w, "xl/worksheets/sheet1.xml", codeunits(sheet_xml))
+        return ZipArchives.zip_writefile(
+            w, "xl/worksheets/sheet1.xml", codeunits(sheet_xml)
+        )
     end
     return take!(io)
 end

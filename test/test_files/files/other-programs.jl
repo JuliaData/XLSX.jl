@@ -5,11 +5,30 @@
 @testset "other programs" begin
     producers = ("openpyxl", "xlsxwriter", "exceljs", "poi", "libreoffice")
     fixture(p) = joinpath(data_directory, "producer_$p.xlsx")
-    reread(xf) = (io = IOBuffer(); XLSX.writexlsx(io, xf); XLSX.opentemplate(IOBuffer(take!(io))))
+    reread(xf) =
+        (io=IOBuffer(); XLSX.writexlsx(io, xf); XLSX.opentemplate(IOBuffer(take!(io))))
 
-    texts = ["plain", "Ünïcödé 日本語 😀", "  both ends  ", "two\nlines", "a < b & \"c\"", "bold and plain"]
+    texts = [
+        "plain",
+        "Ünïcödé 日本語 😀",
+        "  both ends  ",
+        "two\nlines",
+        "a < b & \"c\"",
+        "bold and plain",
+    ]
     numbers = [42, 3.14159, 1.5e300, -7]
-    formulas = ["=B8*2", "=B8*3", "=\"x\"&\"y\"", "=B8>1", "=NA()", "=E7*10", "=E8*10", "=E9*10", "=SUM(E7:E9*E7:E9)", "=E7:E9*2"]
+    formulas = [
+        "=B8*2",
+        "=B8*3",
+        "=\"x\"&\"y\"",
+        "=B8>1",
+        "=NA()",
+        "=E7*10",
+        "=E8*10",
+        "=E9*10",
+        "=SUM(E7:E9*E7:E9)",
+        "=E7:E9*2",
+    ]
 
     # The values in B2:B19, which every file has
     function check_values(s)
@@ -43,18 +62,26 @@
                     @test vec(s["D7:D13"]) == [10, 20, 30, 14, 2, 4, 6]
                     @test vec(m["A1:A2"]) == [42, 18]
                     # D3 was given no result: XlsxWriter saves 0, and LibreOffice calculates it
-                    @test isequal(s["D3"], get(Dict("xlsxwriter" => 0, "libreoffice" => 126), p, missing))
+                    @test isequal(
+                        s["D3"],
+                        get(Dict("xlsxwriter" => 0, "libreoffice" => 126), p, missing),
+                    )
                 end
 
                 runs = XLSX.getRichTextString(s, "B7").runs
                 @test [r.text for r in runs] == ["bold", " and plain"]
                 font = XLSX.getFont(s, "A1").font
-                @test font["name"]["val"] == "Arial" && parse(Float64, font["sz"]["val"]) == 14
+                @test font["name"]["val"] == "Arial" &&
+                    parse(Float64, font["sz"]["val"]) == 14
                 @test haskey(font, "b") && font["color"]["rgb"] == "FFFF0000"
                 @test XLSX.getBorder(s, "A1").border["bottom"]["style"] == "thin"
-                @test XLSX.getAlignment(s, "A1").alignment["alignment"]["horizontal"] == "center"
-                @test endswith(XLSX.getFill(s, "B19").fill["patternFill"]["fgrgb"], "FFFF00")
-                @test XLSX.getText(s, "B18") == "25.0%" && XLSX.getText(s, "B14") == "2024-02-29"
+                @test XLSX.getAlignment(s, "A1").alignment["alignment"]["horizontal"] ==
+                    "center"
+                @test endswith(
+                    XLSX.getFill(s, "B19").fill["patternFill"]["fgrgb"], "FFFF00"
+                )
+                @test XLSX.getText(s, "B18") == "25.0%" &&
+                    XLSX.getText(s, "B14") == "2024-02-29"
 
                 t = only(XLSX.tables(o))
                 @test t.name == "Sales" && t.ref == XLSX.CellRange("A1:C4")
@@ -62,9 +89,16 @@
                 @test dt.column_labels == [:Region, :Units, :Price]
                 @test dt.data == [["North", "South", "East"], [3, 6, 9], [1.5, 2.5, 3.5]]
                 cfs = [string(r) => c.type for (r, c) in XLSX.getConditionalFormats(o)]
-                @test cfs == (p == "libreoffice" ? ["B2:B4" => "cellIs"] : ["B2:B4" => "cellIs", "C2:C4" => "colorScale"])
+                @test cfs == (
+                    if p == "libreoffice"
+                        ["B2:B4" => "cellIs"]
+                    else
+                        ["B2:B4" => "cellIs", "C2:C4" => "colorScale"]
+                    end
+                )
                 dv = only(XLSX.getDataValidations(o))
-                @test (string(dv.range), dv.type, dv.formula1) == ("E4:E4", :list, "\"Yes,No\"")
+                @test (string(dv.range), dv.type, dv.formula1) ==
+                    ("E4:E4", :list, "\"Yes,No\"")
                 note = only(XLSX.getComments(p == "exceljs" ? m : o))
                 @test note.ref == "E5" && note.text == "A note"
                 links = XLSX.getHyperlinks(o)
@@ -80,7 +114,8 @@
                 @test img.to == get(Dict("poi" => "F12", "libreoffice" => "E11"), p, "E10")
                 charts = XLSX.Charts.getCharts(o)
                 @test length(charts) == (p == "exceljs" ? 0 : 1)
-                all(c -> c.from == "I2" && XLSX.CellRef(c.to).row_number > 10, charts) || @test false
+                all(c -> c.from == "I2" && XLSX.CellRef(c.to).row_number > 10, charts) ||
+                    @test false
             end
 
             @testset "reading without the cache" begin
@@ -95,9 +130,11 @@
                 xf = reread(XLSX.opentemplate(fixture(p)))
                 check_values(xf["Data"])
                 @test [XLSX.getFormula(xf["Data"], "D$i") for i in 2:11] == formulas
-                @test XLSX.getRowHeight(xf["Data"], "A1") == 30 && 20 <= XLSX.getColumnWidth(xf["Data"], "A1") < 21
+                @test XLSX.getRowHeight(xf["Data"], "A1") == 30 &&
+                    20 <= XLSX.getColumnWidth(xf["Data"], "A1") < 21
                 @test XLSX.getMergedCells(xf["Objects"]) == [XLSX.CellRange("E1:G2")]
-                @test length(XLSX.getImages(xf)) == 1 && length(XLSX.tables(xf["Objects"])) == 1
+                @test length(XLSX.getImages(xf)) == 1 &&
+                    length(XLSX.tables(xf["Objects"])) == 1
                 SAVE_FILES && save_outfile(xf)
             end
 
@@ -109,12 +146,17 @@
                 XLSX.setFormula(s, "H2", "=B8+1")
                 XLSX.setFont(s, "B9"; bold=true)
                 XLSX.setFill(s, "A2:A4"; pattern="solid", fgColor="FFCCCCFF")
-                XLSX.setBorder(s, "A5:B6"; allsides=["style" => "thin", "color" => "FF000000"])
+                XLSX.setBorder(
+                    s, "A5:B6"; allsides=["style" => "thin", "color" => "FF000000"]
+                )
                 XLSX.clearFormulaValues(xf)
                 xf = reread(xf)
                 s = xf["Data"]
-                @test s["B8"] == 50 && s["B3"] == "Ωmega" && XLSX.getFormula(s, "H2") == "=B8+1"
-                @test all(ismissing, s["D2:D13"]) && [XLSX.getFormula(s, "D$i") for i in 2:11] == formulas
+                @test s["B8"] == 50 &&
+                    s["B3"] == "Ωmega" &&
+                    XLSX.getFormula(s, "H2") == "=B8+1"
+                @test all(ismissing, s["D2:D13"]) &&
+                    [XLSX.getFormula(s, "D$i") for i in 2:11] == formulas
                 @test XLSX.getFill(s, "A3").fill["patternFill"]["fgrgb"] == "FFCCCCFF"
                 SAVE_FILES && save_outfile(xf)
             end
@@ -134,11 +176,14 @@
                 @test string(only(XLSX.getDataValidations(o)).range) == "F6:F6"
                 # LibreOffice's picture is set not to move with the cells
                 @test only(XLSX.getImages(o)).from == (p == "libreoffice" ? "E9" : "F11")
-                @test XLSX.getFormula(m, "A1") == "=Data!B7" && XLSX.getFormula(m, "A2") == "=SUM(Objects!C3:C6)"
+                @test XLSX.getFormula(m, "A1") == "=Data!B7" &&
+                    XLSX.getFormula(m, "A2") == "=SUM(Objects!C3:C6)"
                 if p != "exceljs"
                     @test only(XLSX.getComments(o)).ref == "F7"
                     # and its box, or Excel can't open the file
-                    vml = XLSX._vml_string(xf, XLSX._legacy_vml_path(xf, XLSX._sheet_path(o)))
+                    vml = XLSX._vml_string(
+                        xf, XLSX._legacy_vml_path(xf, XLSX._sheet_path(o))
+                    )
                     @test occursin(r"<x:Row>6</x:Row>\s*<x:Column>5</x:Column>", vml)
                 end
                 SAVE_FILES && save_outfile(xf)
@@ -164,7 +209,9 @@
                 xf = XLSX.opentemplate(fixture(p))
                 o = xf["Objects"]
                 XLSX.addComment(o, "E12", "Second note")
-                XLSX.addImage(o, "E20", joinpath(data_directory, "producers", "picture.png"))
+                XLSX.addImage(
+                    o, "E20", joinpath(data_directory, "producers", "picture.png")
+                )
                 @test XLSX.deleteImage(o, "E9") == 1
                 @test [i.from for i in XLSX.getImages(o)] == ["E20"]
                 p == "exceljs" || XLSX.deleteComment(o, "E5")
@@ -172,7 +219,8 @@
                 xf = reread(xf)
                 @test [c.ref for c in XLSX.getComments(xf["Objects"])] == ["E12"]
                 @test [i.from for i in XLSX.getImages(xf["Objects"])] == ["E20"]
-                @test isnothing(XLSX.getMergedCells(xf["Objects"])) || isempty(XLSX.getMergedCells(xf["Objects"]))
+                @test isnothing(XLSX.getMergedCells(xf["Objects"])) ||
+                    isempty(XLSX.getMergedCells(xf["Objects"]))
                 SAVE_FILES && save_outfile(xf)
             end
         end
@@ -180,8 +228,12 @@
 
     @testset "pictures placed by one corner" begin
         # openpyxl's picture is 60 by 40 pixels at E9: where it ends depends on the cells
-        for (width, height, hide, to) in ((nothing, nothing, false, "E10"), (2, 10, false, "H11"), (nothing, 60, false, "E9"),
-                                          (nothing, nothing, true, "F11"))
+        for (width, height, hide, to) in (
+            (nothing, nothing, false, "E10"),
+            (2, 10, false, "H11"),
+            (nothing, 60, false, "E9"),
+            (nothing, nothing, true, "F11"),
+        )
             xf = XLSX.opentemplate(fixture("openpyxl"))
             o = xf["Objects"]
             o["H15"] = 1
@@ -202,7 +254,8 @@
     @testset "a spilling formula from XlsxWriter" begin
         xf = XLSX.opentemplate(fixture("xlsxwriter"))
         s = xf["Data"]
-        @test vec(s["G2:G4"]) == [3, 2, 1] && occursin("SORT(E7:E9,,-1)", XLSX.getFormula(s, "G2"))
+        @test vec(s["G2:G4"]) == [3, 2, 1] &&
+            occursin("SORT(E7:E9,,-1)", XLSX.getFormula(s, "G2"))
         s["G2"] = "gone"
         @test isequal(vec(s["G2:G4"]), ["gone", missing, missing])
     end
@@ -210,7 +263,7 @@
     @testset "note boxes with other prefixes" begin
         vml = """<xml xmlns:ns0="urn:schemas-microsoft-com:office:office" xmlns:ns1="urn:schemas-microsoft-com:vml" xmlns:z="other"><ns1:shape id="ns1" ns0:x="1" z:y="2"/><ns1:b></ns1:b></xml>"""
         @test XLSX._usual_vml_prefixes(vml) ==
-              """<xml xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:z="other"><v:shape id="ns1" o:x="1" z:y="2"/><v:b></v:b></xml>"""
+            """<xml xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:z="other"><v:shape id="ns1" o:x="1" z:y="2"/><v:b></v:b></xml>"""
         usual = XLSX._empty_vml(1)
         @test XLSX._usual_vml_prefixes(usual) === usual
         taken = replace(vml, "xmlns:z" => "xmlns:v")   # `v` means something else: left alone
@@ -222,8 +275,12 @@
         # XLSX.jl writes one at midnight.
         xf = XLSX.newxlsx()
         s = xf[1]
-        for (i, (code, T)) in enumerate(("yyyy-mm-dd" => Date, "d mmm yy" => Date, "yyyy-mm-dd hh:mm" => DateTime,
-                                         "[\$-409]d/m/yyyy h:mm AM/PM" => DateTime))
+        for (i, (code, T)) in enumerate((
+            "yyyy-mm-dd" => Date,
+            "d mmm yy" => Date,
+            "yyyy-mm-dd hh:mm" => DateTime,
+            "[\$-409]d/m/yyyy h:mm AM/PM" => DateTime,
+        ))
             s[i, 1] = DateTime(2024, 2, 29)
             XLSX.setFormat(s, i, 1; format=code)
         end

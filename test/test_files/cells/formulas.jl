@@ -1,30 +1,40 @@
 @testset "formulas" begin
-
     @testset "simple formulas" begin
         f = XLSX.newxlsx("mySheet")
-        for i = 1:10
+        for i in 1:10
             f[1][i, 1] = i
         end
         f[1]["B1:B10"] = 10
         XLSX.setFormula(f[1], "C1:C10", "=A1+B1")
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C1")) == XLSX.ReferencedFormula("=A1+B1", 0, "C1:C10", nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C2")) == XLSX.FormulaReference(0, nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C10")) == XLSX.FormulaReference(0, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C1")) ==
+            XLSX.ReferencedFormula("=A1+B1", 0, "C1:C10", nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C2")) ==
+            XLSX.FormulaReference(0, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C10")) ==
+            XLSX.FormulaReference(0, nothing)
         XLSX.setFormula(f[1], 11, 1:3, "sum(A1:A10)")
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C11")) == XLSX.FormulaReference(1, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C11")) ==
+            XLSX.FormulaReference(1, nothing)
         XLSX.setFormula(f[1], 11, 4, "=sum(A1:C10)")
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("D11")) == XLSX.Formula("=sum(A1:C10)", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("D11")) ==
+            XLSX.Formula("=sum(A1:C10)", nothing, nothing, nothing)
         XLSX.setFormula(f, "mySheet!A11:C11", "=A10/\$D11")
         XLSX.writexlsx("formulas.xlsx", f, overwrite=true)
         SAVE_FILES && save_outfile("formulas.xlsx")
 
         f = XLSX.openxlsx("formulas.xlsx", mode="rw")
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C1")) == XLSX.ReferencedFormula("A1+B1", 0, "C1:C10", nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C2")) == XLSX.FormulaReference(0, nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C10")) == XLSX.FormulaReference(0, nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("A11")) == XLSX.ReferencedFormula("A10/\$D11", 1, "A11:C11", nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C11")) == XLSX.FormulaReference(1, nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("D11")) == XLSX.Formula("sum(A1:C10)", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C1")) ==
+            XLSX.ReferencedFormula("A1+B1", 0, "C1:C10", nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C2")) ==
+            XLSX.FormulaReference(0, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C10")) ==
+            XLSX.FormulaReference(0, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("A11")) ==
+            XLSX.ReferencedFormula("A10/\$D11", 1, "A11:C11", nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C11")) ==
+            XLSX.FormulaReference(1, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("D11")) ==
+            XLSX.Formula("sum(A1:C10)", nothing, nothing, nothing)
 
         SAVE_FILES && save_outfile(f)
         f = XLSX.newxlsx("mySheet")
@@ -40,33 +50,55 @@
         s2[1:12, 1:12] = ""
         XLSX.setFormula(s1, 1, :, "=max(mySheet!A1:A12)")
         XLSX.setFormula(s1, "2", "=min(\$A1:A1)")
-        XLSX.setFormula(s2,:,:,"=mySheet!A\$1+mySheet!A1")
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B1")) == XLSX.ReferencedFormula("=\$A1+A1", 0, "B1:L12", nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B2")) == XLSX.FormulaReference(0, nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("L10")) == XLSX.FormulaReference(0, nothing)
-        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("A1")) == XLSX.Formula("=max(mySheet!A1:A12)", nothing, nothing, nothing)
-        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("G1")) == XLSX.Formula("=max(mySheet!G1:G12)", nothing, nothing, nothing)
-        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("L1")) == XLSX.Formula("=max(mySheet!L1:L12)", nothing, nothing, nothing)
-        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("A2")) == XLSX.ReferencedFormula("=min(\$A1:A1)", 0, "A2:L2", nothing)
-        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("L2")) == XLSX.FormulaReference(0, nothing)
-        @test XLSX.get_formula_from_cache(f[3], XLSX.CellRef("A1")) == XLSX.Formula("=mySheet!A\$1+mySheet!A1", nothing, nothing, nothing)
-        @test XLSX.get_formula_from_cache(f[3], XLSX.CellRef("F6")) == XLSX.Formula("=mySheet!F\$1+mySheet!F6", nothing, nothing, nothing)
-        @test XLSX.get_formula_from_cache(f[3], XLSX.CellRef("L12")) == XLSX.Formula("=mySheet!L\$1+mySheet!L12", nothing, nothing, nothing)
+        XLSX.setFormula(s2, :, :, "=mySheet!A\$1+mySheet!A1")
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B1")) ==
+            XLSX.ReferencedFormula("=\$A1+A1", 0, "B1:L12", nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B2")) ==
+            XLSX.FormulaReference(0, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("L10")) ==
+            XLSX.FormulaReference(0, nothing)
+        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("A1")) ==
+            XLSX.Formula("=max(mySheet!A1:A12)", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("G1")) ==
+            XLSX.Formula("=max(mySheet!G1:G12)", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("L1")) ==
+            XLSX.Formula("=max(mySheet!L1:L12)", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("A2")) ==
+            XLSX.ReferencedFormula("=min(\$A1:A1)", 0, "A2:L2", nothing)
+        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("L2")) ==
+            XLSX.FormulaReference(0, nothing)
+        @test XLSX.get_formula_from_cache(f[3], XLSX.CellRef("A1")) ==
+            XLSX.Formula("=mySheet!A\$1+mySheet!A1", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(f[3], XLSX.CellRef("F6")) ==
+            XLSX.Formula("=mySheet!F\$1+mySheet!F6", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(f[3], XLSX.CellRef("L12")) ==
+            XLSX.Formula("=mySheet!L\$1+mySheet!L12", nothing, nothing, nothing)
         XLSX.writexlsx("formulas.xlsx", f, overwrite=true)
         SAVE_FILES && save_outfile("formulas.xlsx")
 
         f = XLSX.openxlsx("formulas.xlsx", mode="rw")
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B1")) == XLSX.ReferencedFormula("\$A1+A1", 0, "B1:L12", nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B2")) == XLSX.FormulaReference(0, nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("L10")) == XLSX.FormulaReference(0, nothing)
-        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("A1")) == XLSX.Formula("max(mySheet!A1:A12)", nothing, nothing, nothing)
-        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("G1")) == XLSX.Formula("max(mySheet!G1:G12)", nothing, nothing, nothing)
-        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("L1")) == XLSX.Formula("max(mySheet!L1:L12)", nothing, nothing, nothing)
-        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("A2")) == XLSX.ReferencedFormula("min(\$A1:A1)", 0, "A2:L2", nothing)
-        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("L2")) == XLSX.FormulaReference(0, nothing)
-        @test XLSX.get_formula_from_cache(f[3], XLSX.CellRef("A1")) == XLSX.Formula("mySheet!A\$1+mySheet!A1", nothing, nothing, nothing)
-        @test XLSX.get_formula_from_cache(f[3], XLSX.CellRef("F6")) == XLSX.Formula("mySheet!F\$1+mySheet!F6", nothing, nothing, nothing)
-        @test XLSX.get_formula_from_cache(f[3], XLSX.CellRef("L12")) == XLSX.Formula("mySheet!L\$1+mySheet!L12", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B1")) ==
+            XLSX.ReferencedFormula("\$A1+A1", 0, "B1:L12", nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B2")) ==
+            XLSX.FormulaReference(0, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("L10")) ==
+            XLSX.FormulaReference(0, nothing)
+        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("A1")) ==
+            XLSX.Formula("max(mySheet!A1:A12)", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("G1")) ==
+            XLSX.Formula("max(mySheet!G1:G12)", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("L1")) ==
+            XLSX.Formula("max(mySheet!L1:L12)", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("A2")) ==
+            XLSX.ReferencedFormula("min(\$A1:A1)", 0, "A2:L2", nothing)
+        @test XLSX.get_formula_from_cache(f[2], XLSX.CellRef("L2")) ==
+            XLSX.FormulaReference(0, nothing)
+        @test XLSX.get_formula_from_cache(f[3], XLSX.CellRef("A1")) ==
+            XLSX.Formula("mySheet!A\$1+mySheet!A1", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(f[3], XLSX.CellRef("F6")) ==
+            XLSX.Formula("mySheet!F\$1+mySheet!F6", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(f[3], XLSX.CellRef("L12")) ==
+            XLSX.Formula("mySheet!L\$1+mySheet!L12", nothing, nothing, nothing)
         isfile("formulas.xlsx") && rm("formulas.xlsx")
 
         SAVE_FILES && save_outfile(f)
@@ -78,45 +110,69 @@
         XLSX.setFormula(s, "mySheet!3:4", "=\$A1+B1")
         XLSX.setFormula(s, "mySheet!F:G", "=E\$1+E1")
         XLSX.setFormula(s, "J10", "=A1+10")
-        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("D2")) == XLSX.FormulaReference(0, nothing)
-        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("D4")) == XLSX.FormulaReference(1, nothing)
-        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("G4")) == XLSX.FormulaReference(2, nothing)
-        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("J10")) == XLSX.Formula("=A1+10", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("D2")) ==
+            XLSX.FormulaReference(0, nothing)
+        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("D4")) ==
+            XLSX.FormulaReference(1, nothing)
+        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("G4")) ==
+            XLSX.FormulaReference(2, nothing)
+        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("J10")) ==
+            XLSX.Formula("=A1+10", nothing, nothing, nothing)
         XLSX.setFormula(s, :, 10, "=\$A\$1+5")
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("J1")) == XLSX.ReferencedFormula("=\$A\$1+5", 3, "J1:J10", nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("J2")) == XLSX.FormulaReference(3, nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("J8")) == XLSX.FormulaReference(3, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("J1")) ==
+            XLSX.ReferencedFormula("=\$A\$1+5", 3, "J1:J10", nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("J2")) ==
+            XLSX.FormulaReference(3, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("J8")) ==
+            XLSX.FormulaReference(3, nothing)
         XLSX.setFormula(s, 10, :, "=\$A\$1+6")
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("A10")) == XLSX.ReferencedFormula("=\$A\$1+6", 4, "A10:J10", nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B10")) == XLSX.FormulaReference(4, nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("G10")) == XLSX.FormulaReference(4, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("A10")) ==
+            XLSX.ReferencedFormula("=\$A\$1+6", 4, "A10:J10", nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B10")) ==
+            XLSX.FormulaReference(4, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("G10")) ==
+            XLSX.FormulaReference(4, nothing)
         SAVE_FILES && save_outfile(f)
     end
     @testset "dynamic array" begin
         f = XLSX.openxlsx(joinpath(data_directory, "Unique.xlsx"), mode="rw")
-        @test XLSX.getcell(f[1], "C1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("C1"), "", "", "1", "1", true)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C1")) == XLSX.Formula("_xlfn.UNIQUE(A1:A9)", "array", "C1:C3", nothing)
+        @test XLSX.getcell(f[1], "C1") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("C1"), "", "", "1", "1", true)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C1")) ==
+            XLSX.Formula("_xlfn.UNIQUE(A1:A9)", "array", "C1:C3", nothing)
         s = f[1]
         XLSX.setFormula(s, "B1", "=A1")
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B1")) == XLSX.Formula("=A1", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B1")) ==
+            XLSX.Formula("=A1", nothing, nothing, nothing)
         XLSX.setFormula(s, "B2:B10", "=A2+B1")
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B2")) == XLSX.ReferencedFormula("=A2+B1", 0, "B2:B10", nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B5")) == XLSX.FormulaReference(0, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B2")) ==
+            XLSX.ReferencedFormula("=A2+B1", 0, "B2:B10", nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B5")) ==
+            XLSX.FormulaReference(0, nothing)
         XLSX.setFormula(s, "D1", "=sort(B1:B10,,-1)")
-        @test XLSX.getcell(f[1], "D1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("D1"), "", "", "", "1", true)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("D1")) == XLSX.Formula("=_xlfn.SORT(B1:B10,,-1)", "array", "D1:D1", nothing)
+        @test XLSX.getcell(f[1], "D1") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("D1"), "", "", "", "1", true)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("D1")) ==
+            XLSX.Formula("=_xlfn.SORT(B1:B10,,-1)", "array", "D1:D1", nothing)
         XLSX.writexlsx("formulas.xlsx", f, overwrite=true)
         SAVE_FILES && save_outfile("formulas.xlsx")
 
         f = XLSX.opentemplate("formulas.xlsx")
-        @test XLSX.getcell(f[1], "C1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("C1"), "", "", "1", "1", true)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C1")) == XLSX.Formula("_xlfn.UNIQUE(A1:A9)", "array", "C1:C3", nothing)
+        @test XLSX.getcell(f[1], "C1") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("C1"), "", "", "1", "1", true)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("C1")) ==
+            XLSX.Formula("_xlfn.UNIQUE(A1:A9)", "array", "C1:C3", nothing)
         s = f[1]
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B1")) == XLSX.Formula("A1", nothing, nothing, nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B2")) == XLSX.ReferencedFormula("A2+B1", 0, "B2:B10", nothing)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B5")) == XLSX.FormulaReference(0, nothing)
-        @test XLSX.getcell(f[1], "D1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("D1"), "", "", "", "1", true)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("D1")) == XLSX.Formula("_xlfn.SORT(B1:B10,,-1)", "array", "D1:D1", nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B1")) ==
+            XLSX.Formula("A1", nothing, nothing, nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B2")) ==
+            XLSX.ReferencedFormula("A2+B1", 0, "B2:B10", nothing)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B5")) ==
+            XLSX.FormulaReference(0, nothing)
+        @test XLSX.getcell(f[1], "D1") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("D1"), "", "", "", "1", true)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("D1")) ==
+            XLSX.Formula("_xlfn.SORT(B1:B10,,-1)", "array", "D1:D1", nothing)
         isfile("formulas.xlsx") && rm("formulas.xlsx")
 
         SAVE_FILES && save_outfile(f)
@@ -125,8 +181,10 @@
         s[1:5, 1] = [x for x in 3:3:15]
         s[1:5, 2] = ""
         XLSX.setFormula(s, "mySheet!B1", "=sort(A1:A5, , -1)")
-        @test XLSX.getcell(f[1], "B1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B1"), "", "", "", "1", true)
-        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B1")) == XLSX.Formula("=_xlfn.SORT(A1:A5, , -1)", "array", "B1:B1", nothing)
+        @test XLSX.getcell(f[1], "B1") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B1"), "", "", "", "1", true)
+        @test XLSX.get_formula_from_cache(f[1], XLSX.CellRef("B1")) ==
+            XLSX.Formula("=_xlfn.SORT(A1:A5, , -1)", "array", "B1:B1", nothing)
         XLSX.setFormula(s, "C1", "=if(A1:A5>30, \"High\", \"Low\")")
         XLSX.setFormula(s, "D1", "=OFFSET(A2:A5, -1, 0)")
         XLSX.setFormula(s, "E1", "=CHOOSE(1,A1:A2,A3:A4)")
@@ -154,7 +212,8 @@
         @test XLSX.getFormula(s, 2, 2) == "=A2+B1"
         @test XLSX.getFormula(f, "Sheet1!B10") == "=A10+B9"
         @test XLSX.getFormula(s, "D1") == "=INT(B1:B10/100)+1"
-        @test XLSX.getFormula(s, "E1") == "=_xlfn.GROUPBY(_xlfn.ANCHORARRAY(D1),B1:B10,_xleta.sum)"
+        @test XLSX.getFormula(s, "E1") ==
+            "=_xlfn.GROUPBY(_xlfn.ANCHORARRAY(D1),B1:B10,_xleta.sum)"
         @test XLSX.getFormula(s, "H1") == "=frequency(_xlfn.ANCHORARRAY(D1),G1:G6)"
         SAVE_FILES && save_outfile(f)
     end
@@ -169,31 +228,75 @@
 
             # Spill references inside functions
             ("=VLOOKUP(M1,G1#,3,FALSE)", "=VLOOKUP(M1,ANCHORARRAY(G1),3,FALSE)", "vlookup"),
-            ("=SUM(Table1[Column]#)", "=SUM(ANCHORARRAY(Table1[Column]))", "sum_structured"),
-            ("=IF(G1#>0, G1#, 0)", "=IF(ANCHORARRAY(G1)>0, ANCHORARRAY(G1), 0)", "if_branch"),
-            ("=INDEX(Table1[Column]#, 2)", "=INDEX(ANCHORARRAY(Table1[Column]), 2)", "index_structured"),
-            ("=FILTER(G1#, G1#>0)", "=FILTER(ANCHORARRAY(G1), ANCHORARRAY(G1)>0)", "filter"),
+            (
+                "=SUM(Table1[Column]#)",
+                "=SUM(ANCHORARRAY(Table1[Column]))",
+                "sum_structured",
+            ),
+            (
+                "=IF(G1#>0, G1#, 0)",
+                "=IF(ANCHORARRAY(G1)>0, ANCHORARRAY(G1), 0)",
+                "if_branch",
+            ),
+            (
+                "=INDEX(Table1[Column]#, 2)",
+                "=INDEX(ANCHORARRAY(Table1[Column]), 2)",
+                "index_structured",
+            ),
+            (
+                "=FILTER(G1#, G1#>0)",
+                "=FILTER(ANCHORARRAY(G1), ANCHORARRAY(G1)>0)",
+                "filter",
+            ),
 
             # Multiple spill references
             ("=G1#+H1#", "=ANCHORARRAY(G1)+ANCHORARRAY(H1)", "add_two"),
             ("=SUM(G1#,H1#)", "=SUM(ANCHORARRAY(G1),ANCHORARRAY(H1))", "sum_two"),
-            ("=IF(G1#>H1#, G1#, H1#)", "=IF(ANCHORARRAY(G1)>ANCHORARRAY(H1), ANCHORARRAY(G1), ANCHORARRAY(H1))", "if_compare"),
-            ("=VLOOKUP(M1,G1#,3,FALSE)+VLOOKUP(M2,H1#,2,FALSE)", "=VLOOKUP(M1,ANCHORARRAY(G1),3,FALSE)+VLOOKUP(M2,ANCHORARRAY(H1),2,FALSE)", "vlookup_double"),
+            (
+                "=IF(G1#>H1#, G1#, H1#)",
+                "=IF(ANCHORARRAY(G1)>ANCHORARRAY(H1), ANCHORARRAY(G1), ANCHORARRAY(H1))",
+                "if_compare",
+            ),
+            (
+                "=VLOOKUP(M1,G1#,3,FALSE)+VLOOKUP(M2,H1#,2,FALSE)",
+                "=VLOOKUP(M1,ANCHORARRAY(G1),3,FALSE)+VLOOKUP(M2,ANCHORARRAY(H1),2,FALSE)",
+                "vlookup_double",
+            ),
 
             # Sheet and workbook prefixes
-            ("='Sales Data'!Table1[Revenue]#", "=ANCHORARRAY('Sales Data'!Table1[Revenue])", "sheet_structured"),
-            ("='[Book1.xlsx]Sheet1'!A1#", "=ANCHORARRAY('[Book1.xlsx]Sheet1'!A1)", "book_sheet"),
+            (
+                "='Sales Data'!Table1[Revenue]#",
+                "=ANCHORARRAY('Sales Data'!Table1[Revenue])",
+                "sheet_structured",
+            ),
+            (
+                "='[Book1.xlsx]Sheet1'!A1#",
+                "=ANCHORARRAY('[Book1.xlsx]Sheet1'!A1)",
+                "book_sheet",
+            ),
             ("=Sheet1!\$B\$2#", "=ANCHORARRAY(Sheet1!\$B\$2)", "absolute_sheet"),
-            ("=Table1[[#All],[Column]]#", "=ANCHORARRAY(Table1[[#All],[Column]])", "multi_structured"),
-            ("='Table 1'[[#All],[Column]]#", "=ANCHORARRAY('Table 1'[[#All],[Column]])", "quoted_structured"),
-            ("='My Table'[[#Headers],[Column1],[Column2]]#", "=ANCHORARRAY('My Table'[[#Headers],[Column1],[Column2]])", "quoted_multi_structured"),
+            (
+                "=Table1[[#All],[Column]]#",
+                "=ANCHORARRAY(Table1[[#All],[Column]])",
+                "multi_structured",
+            ),
+            (
+                "='Table 1'[[#All],[Column]]#",
+                "=ANCHORARRAY('Table 1'[[#All],[Column]])",
+                "quoted_structured",
+            ),
+            (
+                "='My Table'[[#Headers],[Column1],[Column2]]#",
+                "=ANCHORARRAY('My Table'[[#Headers],[Column1],[Column2]])",
+                "quoted_multi_structured",
+            ),
 
             # Non-spill references (should remain unchanged)
             ("=G1", "=G1", "plain_cell"),
             ("=Sheet1!A1", "=Sheet1!A1", "plain_sheet"),
             ("=Table1[Column]", "=Table1[Column]", "plain_structured"),
             ("=VLOOKUP(M1,G1,3,FALSE)", "=VLOOKUP(M1,G1,3,FALSE)", "vlookup_plain"),
-            ("=SUM(A1:A10)", "=SUM(A1:A10)", "sum_range")
+            ("=SUM(A1:A10)", "=SUM(A1:A10)", "sum_range"),
         ]
         for (input, expected, label) in SPILL_REF_TESTS
             output = XLSX.anchor_spill_refs(input)
@@ -214,64 +317,97 @@
     end
 
     @testset "ReferencedFormulae" begin
-
         f = XLSX.openxlsx(joinpath(data_directory, "reftest.xlsx"), mode="rw")
 
         s = f[1]
         wb = XLSX.get_workbook(s)
-        @test XLSX.getcell(s, "A2") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A2"), "", "", "20", "", true)
-        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("A2")) == XLSX.ReferencedFormula("SUM(O2:S2)", 0, "A2:A10", nothing)
-        @test XLSX.getcell(s, "A3") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A3"), "", "", "25", "", true)
-        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("A3")) == XLSX.FormulaReference(0, nothing)
+        @test XLSX.getcell(s, "A2") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A2"), "", "", "20", "", true)
+        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("A2")) ==
+            XLSX.ReferencedFormula("SUM(O2:S2)", 0, "A2:A10", nothing)
+        @test XLSX.getcell(s, "A3") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A3"), "", "", "25", "", true)
+        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("A3")) ==
+            XLSX.FormulaReference(0, nothing)
         s["A2"] = 3
-        @test XLSX.getcell(s, "A2") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A2"), "", "", "3", "", false)
-        @test XLSX.getcell(s, "A3") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A3"), "", "", "25", "", true)
-        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("A3")) == XLSX.ReferencedFormula("SUM(O3:S3)", 4, "A3:A10", nothing)
-        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("A4")) == XLSX.FormulaReference(4, nothing)
+        @test XLSX.getcell(s, "A2") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A2"), "", "", "3", "", false)
+        @test XLSX.getcell(s, "A3") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A3"), "", "", "25", "", true)
+        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("A3")) ==
+            XLSX.ReferencedFormula("SUM(O3:S3)", 4, "A3:A10", nothing)
+        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("A4")) ==
+            XLSX.FormulaReference(4, nothing)
 
         s2 = f[2]
-        @test XLSX.getcell(s2, "A1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A1"), "", "", "54", "", true)
-        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A1")) == XLSX.Formula("SECOND(NOW())", nothing, nothing, Dict("ca" => "1"))
-        @test XLSX.getcell(s2, "A2") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A2"), "", "", "54", "", true)
-        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A2")) == XLSX.ReferencedFormula("SECOND(NOW())", 1, "A2:A5", Dict("ca" => "1"))
+        @test XLSX.getcell(s2, "A1") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A1"), "", "", "54", "", true)
+        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A1")) ==
+            XLSX.Formula("SECOND(NOW())", nothing, nothing, Dict("ca" => "1"))
+        @test XLSX.getcell(s2, "A2") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A2"), "", "", "54", "", true)
+        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A2")) ==
+            XLSX.ReferencedFormula("SECOND(NOW())", 1, "A2:A5", Dict("ca" => "1"))
         s2["A2"] = 3
-        @test XLSX.getcell(s2, "A2") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A2"), "", "", "3", "", false)
+        @test XLSX.getcell(s2, "A2") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A2"), "", "", "3", "", false)
         @test (XLSX.get_formula_from_cache(s2, XLSX.CellRef("A3"))).id == 2
-        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A3")).unhandled == Dict("ca" => "1")
+        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A3")).unhandled ==
+            Dict("ca" => "1")
         @test XLSX.getcell(s2, "A3").formula == true
-        @test XLSX.getcell(s2, "A3") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A3"), "", "", "54", "", true)
-        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A3")) == XLSX.ReferencedFormula("SECOND(NOW())", 2, "A3:A5", Dict("ca" => "1"))
-        @test XLSX.getcell(s2, "B1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B1"), "", "", "54", "", true)
-        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("B1")) == XLSX.ReferencedFormula("SECOND(NOW())", 0, "B1:C5", Dict("ca" => "1"))
+        @test XLSX.getcell(s2, "A3") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A3"), "", "", "54", "", true)
+        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A3")) ==
+            XLSX.ReferencedFormula("SECOND(NOW())", 2, "A3:A5", Dict("ca" => "1"))
+        @test XLSX.getcell(s2, "B1") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B1"), "", "", "54", "", true)
+        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("B1")) ==
+            XLSX.ReferencedFormula("SECOND(NOW())", 0, "B1:C5", Dict("ca" => "1"))
         s2["B1"] = 3
-        @test XLSX.getcell(s2, "B1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B1"), "", "", "3", "", false)
-        @test XLSX.getcell(s2, "B2") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B2"), "", "", "54", "", true)
-        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("B2")) == XLSX.ReferencedFormula("SECOND(NOW())", 3, "B2:C5", Dict("ca" => "1"))
-        @test XLSX.getcell(s2, "C1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("C1"), "", "", "54", "", true)
-        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("C1")) == XLSX.Formula("SECOND(NOW())", nothing, nothing, Dict("ca" => "1"))
+        @test XLSX.getcell(s2, "B1") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B1"), "", "", "3", "", false)
+        @test XLSX.getcell(s2, "B2") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B2"), "", "", "54", "", true)
+        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("B2")) ==
+            XLSX.ReferencedFormula("SECOND(NOW())", 3, "B2:C5", Dict("ca" => "1"))
+        @test XLSX.getcell(s2, "C1") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("C1"), "", "", "54", "", true)
+        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("C1")) ==
+            XLSX.Formula("SECOND(NOW())", nothing, nothing, Dict("ca" => "1"))
 
         XLSX.writexlsx("mytest.xlsx", f, overwrite=true)
         SAVE_FILES && save_outfile("mytest.xlsx")
         f2 = XLSX.openxlsx("mytest.xlsx", mode="rw")
 
         s = f2[1]
-        @test XLSX.getcell(s, "A2") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A2"), "", "", "3", "", false)
-        @test XLSX.getcell(s, "A3") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A3"), "", "", "25", "", true)
-        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("A3")) == XLSX.ReferencedFormula("SUM(O3:S3)", 4, "A3:A10", nothing)
+        @test XLSX.getcell(s, "A2") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A2"), "", "", "3", "", false)
+        @test XLSX.getcell(s, "A3") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A3"), "", "", "25", "", true)
+        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("A3")) ==
+            XLSX.ReferencedFormula("SUM(O3:S3)", 4, "A3:A10", nothing)
 
         s2 = f2[2]
-        @test XLSX.getcell(s2, "A2") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A2"), "", "", "3", "", false)
+        @test XLSX.getcell(s2, "A2") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A2"), "", "", "3", "", false)
         @test (XLSX.get_formula_from_cache(s2, XLSX.CellRef("A3"))).id == 2
-        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A3")).unhandled == Dict("ca" => "1")
-        @test XLSX.getcell(s2, "A3") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A3"), "", "", "54", "", true)
-        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A3")) == XLSX.ReferencedFormula("SECOND(NOW())", 2, "A3:A5", Dict("ca" => "1"))
-        @test XLSX.getcell(s2, "B1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B1"), "", "", "3", "", false)
-        @test XLSX.getcell(s2, "B2") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B2"), "", "", "54", "", true)
-        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("B2")) == XLSX.ReferencedFormula("SECOND(NOW())", 3, "B2:C5", Dict("ca" => "1"))
-        @test XLSX.getcell(s2, "C1") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("C1"), "", "", "54", "", true)
-        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("C1")) == XLSX.Formula("SECOND(NOW())", nothing, nothing, Dict("ca" => "1"))
+        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A3")).unhandled ==
+            Dict("ca" => "1")
+        @test XLSX.getcell(s2, "A3") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("A3"), "", "", "54", "", true)
+        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("A3")) ==
+            XLSX.ReferencedFormula("SECOND(NOW())", 2, "A3:A5", Dict("ca" => "1"))
+        @test XLSX.getcell(s2, "B1") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B1"), "", "", "3", "", false)
+        @test XLSX.getcell(s2, "B2") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B2"), "", "", "54", "", true)
+        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("B2")) ==
+            XLSX.ReferencedFormula("SECOND(NOW())", 3, "B2:C5", Dict("ca" => "1"))
+        @test XLSX.getcell(s2, "C1") ==
+            XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("C1"), "", "", "54", "", true)
+        @test XLSX.get_formula_from_cache(s2, XLSX.CellRef("C1")) ==
+            XLSX.Formula("SECOND(NOW())", nothing, nothing, Dict("ca" => "1"))
         SAVE_FILES && save_outfile(f2)
-
     end
     isfile("mytest.xlsx") && rm("mytest.xlsx")
 
@@ -300,7 +436,7 @@
         # The reference should be shifted one column right: A1 -> B1
         @test c1_formula.formula == "B1+1"
 
-#        XLSX.writexlsx("shift_test_out.xlsx", f, overwrite=true)
+        #        XLSX.writexlsx("shift_test_out.xlsx", f, overwrite=true)
         SAVE_FILES && save_outfile(f)
     end
 
@@ -308,20 +444,24 @@
     @testset "empty_v" begin
         xf = XLSX.openxlsx(joinpath(data_directory, "empty_v.xlsx"), mode="rw")
         sheet1 = xf["Sheet1"]
-        @test XLSX.getcell(sheet1, "A1") == XLSX.Cell(XLSX.get_workbook(xf), XLSX.CellRef("A1"), "str", "", "", "", true)
-        @test XLSX.get_formula_from_cache(sheet1, XLSX.CellRef("A1")) == XLSX.Formula("\"\"")
+        @test XLSX.getcell(sheet1, "A1") ==
+            XLSX.Cell(XLSX.get_workbook(xf), XLSX.CellRef("A1"), "str", "", "", "", true)
+        @test XLSX.get_formula_from_cache(sheet1, XLSX.CellRef("A1")) ==
+            XLSX.Formula("\"\"")
         XLSX.writexlsx("mytest.xlsx", xf, overwrite=true)
         SAVE_FILES && save_outfile("mytest.xlsx")
         xf2 = XLSX.readxlsx("mytest.xlsx")
         sheet1 = xf2["Sheet1"]
-        @test XLSX.getcell(xf2[1], "A1") == XLSX.Cell(XLSX.get_workbook(xf2), XLSX.CellRef("A1"), "str", "", "", "", true)
-        @test XLSX.get_formula_from_cache(sheet1, XLSX.CellRef("A1")) == XLSX.Formula("\"\"")
+        @test XLSX.getcell(xf2[1], "A1") ==
+            XLSX.Cell(XLSX.get_workbook(xf2), XLSX.CellRef("A1"), "str", "", "", "", true)
+        @test XLSX.get_formula_from_cache(sheet1, XLSX.CellRef("A1")) ==
+            XLSX.Formula("\"\"")
         isfile("mytest.xlsx") && rm("mytest.xlsx")
     end
 
     @testset "Formula types: emptiness, hashing and copying" begin
         @test XLSX.Formula() isa XLSX.EmptyFormula
-        f  = XLSX.Formula("SUM(A1:A2)")
+        f = XLSX.Formula("SUM(A1:A2)")
         rf = XLSX.ReferencedFormula("A1+1", 0, "B1:B3", Dict("t" => "shared"))
         fr = XLSX.FormulaReference(0, nothing)
         @test !isempty(f) && isempty(XLSX.Formula("")) && !isempty(rf) && !isempty(fr)
@@ -336,7 +476,6 @@
 end
 
 @testset "formulas on several sheets and threaded reads" begin
-
     f = XLSX.newxlsx()
     s = f[1]
     for row in 1:1000
@@ -368,7 +507,8 @@ end
     @testset "formula strings consistent across all sheets" begin
         for sheet_no in 1:3
             for row in [1, 50, 99, 500, 1000]
-                @test XLSX.getFormula(f2[sheet_no], "B$row") == XLSX.getFormula(f[1], "B$row")
+                @test XLSX.getFormula(f2[sheet_no], "B$row") ==
+                    XLSX.getFormula(f[1], "B$row")
             end
         end
     end
@@ -401,8 +541,8 @@ end
 
         xf = XLSX.newxlsx()
         sheet = xf[1]
-        sheet["A1"] = "n";
-        sheet["B1"] = "double n";
+        sheet["A1"] = "n"
+        sheet["B1"] = "double n"
         sheet["C1"] = "formula"
         for i in 1:N_FORMULAS
             sheet["A$(i+1)"] = i
@@ -419,38 +559,46 @@ end
             @test length(dt.data[1]) == N_FORMULAS
         end
     end
-
 end
 
 @testset "shared formulas and sheet edits" begin
     @testset "shift_excel_references shifts each reference in place" begin
         @test XLSX.shift_excel_references("=A1+A10", (1, 0)) == "=A2+A11"
-        @test XLSX.shift_excel_references("=LOG10(A1)+ATAN2(B1,C1)", (4, 0)) == "=LOG10(A5)+ATAN2(B5,C5)"
-        @test XLSX.shift_excel_references("=\$A\$1+A\$1+\$A1", (2, 1)) == "=\$A\$1+B\$1+\$A3"
-        @test XLSX.shift_excel_references("=\"A1\"&'Q1 2024'!B2&DATA2024!C3", (1, 0)) == "=\"A1\"&'Q1 2024'!B3&DATA2024!C4"
+        @test XLSX.shift_excel_references("=LOG10(A1)+ATAN2(B1,C1)", (4, 0)) ==
+            "=LOG10(A5)+ATAN2(B5,C5)"
+        @test XLSX.shift_excel_references("=\$A\$1+A\$1+\$A1", (2, 1)) ==
+            "=\$A\$1+B\$1+\$A3"
+        @test XLSX.shift_excel_references("=\"A1\"&'Q1 2024'!B2&DATA2024!C3", (1, 0)) ==
+            "=\"A1\"&'Q1 2024'!B3&DATA2024!C4"
         @test XLSX.shift_excel_references("=SUM(T[QTY1])+B1", (1, 0)) == "=SUM(T[QTY1])+B2"
     end
     @testset "getFormula on shared-formula children" begin
-        f = XLSX.newxlsx(); s = f[1]
+        f = XLSX.newxlsx()
+        s = f[1]
         s["A1:A5"] = 1
         XLSX.setFormula(s, "B1:B5", "=LOG10(A1)+A10")
         @test XLSX.getFormula(s, "B5") == "=LOG10(A5)+A14"
         SAVE_FILES && save_outfile(f)
     end
     @testset "setFormula with 2-argument IF and non-literal OFFSET size" begin
-        f = XLSX.newxlsx(); s = f[1]
+        f = XLSX.newxlsx()
+        s = f[1]
         @test XLSX.setFormula(s, "A1", "=IF(B1>0,1)") == "=IF(B1>0,1)"
-        @test XLSX.setFormula(s, "A2", "=SUM(OFFSET(B1,0,0,C1,D1))") == "=SUM(OFFSET(B1,0,0,C1,D1))"
+        @test XLSX.setFormula(s, "A2", "=SUM(OFFSET(B1,0,0,C1,D1))") ==
+            "=SUM(OFFSET(B1,0,0,C1,D1))"
         SAVE_FILES && save_outfile(f)
     end
     @testset "GROUPBY inside a larger formula keeps the rest" begin
-        f = XLSX.newxlsx(); s = f[1]
+        f = XLSX.newxlsx()
+        s = f[1]
         XLSX.setFormula(s, "G1", "=1+GROUPBY(E1:E9,A1:D9,SUM)")
-        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("G1")).formula == "=1+_xlfn.GROUPBY(E1:E9,A1:D9,_xleta.SUM)"
+        @test XLSX.get_formula_from_cache(s, XLSX.CellRef("G1")).formula ==
+            "=1+_xlfn.GROUPBY(E1:E9,A1:D9,_xleta.SUM)"
         SAVE_FILES && save_outfile(f)
     end
     @testset "overwriting the master of a wide shared formula" begin
-        f = XLSX.newxlsx(); s = f[1]
+        f = XLSX.newxlsx()
+        s = f[1]
         s["A1:A5"] = 1
         XLSX.setFormula(s, "B2:D3", "=A1+1")
         s["B2"] = 5
@@ -460,7 +608,9 @@ end
         SAVE_FILES && save_outfile(f)
     end
     @testset "renaming a sheet leaves similarly named sheets alone" begin
-        f = XLSX.newxlsx("Sheet1"); s2 = XLSX.addsheet!(f, "MySheet1"); s3 = XLSX.addsheet!(f, "Other")
+        f = XLSX.newxlsx("Sheet1")
+        s2 = XLSX.addsheet!(f, "MySheet1")
+        s3 = XLSX.addsheet!(f, "Other")
         s2["A1"] = 1
         XLSX.setFormula(s3, "A1", "=MySheet1!A1+Sheet1!A1")
         XLSX.setFormula(s2, "B1", "=A1*2")
@@ -470,7 +620,8 @@ end
         SAVE_FILES && save_outfile(f)
     end
     @testset "deleting a sheet" begin
-        f = XLSX.newxlsx("Sheet1"); s2 = XLSX.addsheet!(f, "MySheet1")
+        f = XLSX.newxlsx("Sheet1")
+        s2 = XLSX.addsheet!(f, "MySheet1")
         s2["A1"] = 1
         XLSX.setFormula(f[1], "B1:B3", "=A1+1")          # a shared formula on the deleted sheet
         XLSX.setFormula(s2, "B1", "=A1*2+Sheet1!A1:A2")
@@ -479,7 +630,8 @@ end
         @test XLSX.iserror(s2, "B1")
         SAVE_FILES && save_outfile(f)
 
-        f = XLSX.newxlsx("Q1 (2024)"); s2 = XLSX.addsheet!(f, "Other")
+        f = XLSX.newxlsx("Q1 (2024)")
+        s2 = XLSX.addsheet!(f, "Other")
         XLSX.setFormula(s2, "A1", "='Q1 (2024)'!A1*2")
         XLSX.deletesheet!(f, "Q1 (2024)")
         @test XLSX.getFormula(s2, "A1") == "=#REF!*2"
@@ -514,7 +666,10 @@ end
         @test s["B1"] == 6                                              # in memory too
         bytes = written_and_read(f)
         SAVE_FILES && save_outfile(f)
-        for r in (XLSX.readxlsx(IOBuffer(bytes))[1], XLSX.openxlsx(IOBuffer(bytes); enable_cache=false)[1])
+        for r in (
+            XLSX.readxlsx(IOBuffer(bytes))[1],
+            XLSX.openxlsx(IOBuffer(bytes); enable_cache=false)[1],
+        )
             @test r["B1"] == 6
             @test r["B2"] == 0.25
             @test r["B3"] == "n1"
@@ -591,7 +746,8 @@ end
         s = f[1]
         s["A1:F4"] = 1
         XLSX.addDefinedName(s, "parts", "B1:B2,D3")
-        for target in (("B1:B2,D3",), ("parts",), ([1, 3], 2), (2, 1:2:5), ([1, 2], :), (:, [2, 4]))
+        for target in
+            (("B1:B2,D3",), ("parts",), ([1, 3], 2), (2, 1:2:5), ([1, 2], :), (:, [2, 4]))
             @test_throws XLSX.XLSXError XLSX.setFormula(s, target..., "=A1")
             @test_throws XLSX.XLSXError XLSX.setFormula(s, target..., "=A1"; value=1)
         end
@@ -636,20 +792,22 @@ end
 @testset "function prefixes and arguments" begin
     @testset "non-ASCII text in a formula" begin
         xf = XLSX.newxlsx()
-        s  = xf[1]
+        s = xf[1]
         XLSX.setFormula(s, "A1", "=CONCAT(\"Größe \",B1)")
         @test XLSX.getFormula(s, "A1") == "=_xlfn.CONCAT(\"Größe \",B1)"
         XLSX.setFormula(s, "A2", "=TEXTJOIN(\"–\",TRUE,B1:B3)")
         @test XLSX.getFormula(s, "A2") == "=_xlfn.TEXTJOIN(\"–\",TRUE,B1:B3)"
         # commas and parentheses in a string are part of the argument
-        @test XLSX.split_function_args("=IF(\"é,(\",A1:B2,C1)"; fname="IF") == ["\"é,(\"", "A1:B2", "C1"]
-        @test XLSX.split_function_args("=INDEX(A1:B2,1,)"; fname="INDEX") == ["A1:B2", "1", ""]
+        @test XLSX.split_function_args("=IF(\"é,(\",A1:B2,C1)"; fname="IF") ==
+            ["\"é,(\"", "A1:B2", "C1"]
+        @test XLSX.split_function_args("=INDEX(A1:B2,1,)"; fname="INDEX") ==
+            ["A1:B2", "1", ""]
         @test XLSX._closing_paren("F(\")\",1)+1", 3) == 8
     end
 
     @testset "only calls are prefixed" begin
         xf = XLSX.newxlsx()
-        s  = xf[1]
+        s = xf[1]
         XLSX.addsheet!(xf, "Sort Data")
         XLSX.setFormula(s, "A1", "='Sort Data'!B2")                      # a sheet name
         @test XLSX.getFormula(s, "A1") == "='Sort Data'!B2"
@@ -665,7 +823,7 @@ end
 
     @testset "a value over a formula drops the formula" begin
         xf = XLSX.newxlsx()
-        s  = xf[1]
+        s = xf[1]
         XLSX.addsheet!(xf, "Sheet2")
         XLSX.setFormula(s, "A1", "=Sheet2!A1")
         s["A1"] = 5
@@ -677,7 +835,8 @@ end
 end
 
 @testset "a shared formula's master overwritten" begin
-    xf = XLSX.newxlsx(); s = xf[1]
+    xf = XLSX.newxlsx()
+    s = xf[1]
     XLSX.setFormula(s, "A1:C1", "=D1")
     XLSX.setFormula(s, "B1", "=99")
     s["C2"] = 1
@@ -686,7 +845,8 @@ end
     @test XLSX.getFormula(s, "C1") == "=F1"
     @test XLSX.getFormula(s, "A1") == "=5"
 
-    xf = XLSX.newxlsx(); s = xf[1]
+    xf = XLSX.newxlsx()
+    s = xf[1]
     XLSX.setFormula(s, "A1:C1", "=D1")
     s["B1"] = 7
     XLSX.setFormula(s, "A1", "=5")
@@ -695,7 +855,8 @@ end
 end
 
 @testset "a # in a string is not a spill reference" begin
-    xf = XLSX.newxlsx(); s = xf[1]
+    xf = XLSX.newxlsx()
+    s = xf[1]
     XLSX.setFormula(s, "A1", "=\"Item#\"&B1")
     @test XLSX.getFormula(s, "A1") == "=\"Item#\"&B1"
     XLSX.setFormula(s, "A2", "=SUM(B1#)&\"#\"")
@@ -704,7 +865,8 @@ end
 
 @testset "prefixes in ranges, and spill=false" begin
     fcache(ws, r) = XLSX.get_formula_from_cache(ws, XLSX.CellRef(r))
-    xf = XLSX.newxlsx(); s = xf[1]
+    xf = XLSX.newxlsx()
+    s = xf[1]
     XLSX.setFormula(s, "B1:B3", "=XLOOKUP(A1,C1:C3,D1:D3)")
     @test XLSX.getFormula(s, "B1") == "=_xlfn.XLOOKUP(A1,C1:C3,D1:D3)"
     XLSX.setFormula(s, "E1", "=SORT(A1:A3)"; spill=false)
@@ -719,12 +881,23 @@ end
 
 @testset "a What-If data table formula is kept" begin
     wb = XLSX.newxlsx().workbook
-    f = XLSX.parse_formula_from_element(wb, first(XML.children(XML.parse("<f t=\"dataTable\" ref=\"B2:B4\" dt2D=\"0\" dtr=\"0\" r1=\"A1\"/>", XML.LazyNode))))
+    f = XLSX.parse_formula_from_element(
+        wb,
+        first(
+            XML.children(
+                XML.parse(
+                    "<f t=\"dataTable\" ref=\"B2:B4\" dt2D=\"0\" dtr=\"0\" r1=\"A1\"/>",
+                    XML.LazyNode,
+                ),
+            ),
+        ),
+    )
     @test f isa XLSX.Formula && f.type == "dataTable" && f.ref == "B2:B4"
 end
 
 @testset "whole columns of a deleted sheet" begin
-    xf = XLSX.newxlsx(); s = xf[1]
+    xf = XLSX.newxlsx()
+    s = xf[1]
     XLSX.addsheet!(xf, "Data")
     XLSX.setFormula(s, "A1", "=COUNTA(Data!\$A:\$A)+SUM(Data!3:5)")
     XLSX.deletesheet!(xf, "Data")
@@ -732,15 +905,17 @@ end
 end
 
 @testset "a #REF! formula with get_external_refs" begin
-    xf = XLSX.newxlsx(); s = xf[1]
+    xf = XLSX.newxlsx()
+    s = xf[1]
     XLSX.addsheet!(xf, "Two")
     XLSX.setFormula(s, "A1", "=Two!A1")
     XLSX.deletesheet!(xf, "Two")
-    @test_throws XLSX.XLSXError XLSX.getFormula(s, "A1"; get_external_refs = true)
+    @test_throws XLSX.XLSXError XLSX.getFormula(s, "A1"; get_external_refs=true)
 end
 
 @testset "whole columns in shared formulas" begin
-    xf = XLSX.newxlsx(); s = xf[1]
+    xf = XLSX.newxlsx()
+    s = xf[1]
     XLSX.setFormula(s, "A1:C1", "=SUM(D:D)+SUM(\$D:\$E)")
     @test XLSX.getFormula(s, "B1") == "=SUM(E:E)+SUM(\$D:\$E)"
     XLSX.setFormula(s, "F1:F3", "=SUM(2:2)+A1")
@@ -751,7 +926,8 @@ end
 # spill (C1:C5), an array formula (D1:D3), a formula of each type (E1:E5), plain values
 # (A, F, G) and a data table (H9:H11, its formula in H8); in "Other", two more formulas.
 @testset "formula results" begin
-    fixture() = XLSX.openxlsx(joinpath(data_directory, "formula_results_excel.xlsx"); mode="rw")
+    fixture() =
+        XLSX.openxlsx(joinpath(data_directory, "formula_results_excel.xlsx"); mode="rw")
     function reread(xf)
         io = IOBuffer()
         XLSX.writexlsx(io, xf)
@@ -759,9 +935,14 @@ end
         return XLSX.openxlsx(IOBuffer(take!(io)); mode="rw")
     end
     col(s, c, n=5) = [s["$c$i"] for i in 1:n]
-    ref(s, c) = XLSX.get_workbook(s).formulas[XLSX.SheetCellRef(s.name, XLSX.CellRef(c))].ref
-    all_formulas(xf) = Dict(k => XLSX.getFormula(xf[k.sheet], k.cellref) for k in keys(XLSX.get_workbook(xf).formulas))
-    styles(s) = [c isa XLSX.EmptyCell ? 0 : Int(c.style) for c in XLSX.getcellrange(s, "A1:H11")]
+    ref(s, c) =
+        XLSX.get_workbook(s).formulas[XLSX.SheetCellRef(s.name, XLSX.CellRef(c))].ref
+    all_formulas(xf) = Dict(
+        k => XLSX.getFormula(xf[k.sheet], k.cellref) for
+        k in keys(XLSX.get_workbook(xf).formulas)
+    )
+    styles(s) =
+        [c isa XLSX.EmptyCell ? 0 : Int(c.style) for c in XLSX.getcellrange(s, "A1:H11")]
 
     @testset "clearFormulaValues: workbook" begin
         xf = fixture()
@@ -777,33 +958,65 @@ end
             @test s["F1"] == "kept" && s["F2"] == 42
             @test s["G9:G11"] == [1; 2; 3;;]
             @test all_formulas(x) == before && styles(s) == st
-            @test ref(s, "C1") == "C1:C5" && ref(s, "D1") == "D1:D3" && ref(s, "H9") == "H9:H11"
+            @test ref(s, "C1") == "C1:C5" &&
+                ref(s, "D1") == "D1:D3" &&
+                ref(s, "H9") == "H9:H11"
         end
     end
 
     @testset "clearFormulaValues: $what" for (what, clear, n, cleared) in [
-            ("sheet", s -> XLSX.clearFormulaValues(s), 14, ["B1", "C5", "E5", "H11"]),
-            ("cell", s -> XLSX.clearFormulaValues(s, "B2"), 1, ["B2"]),
-            ("range", s -> XLSX.clearFormulaValues(s, "B2:B4"), 3, ["B2", "B3", "B4"]),
-            ("columns", s -> XLSX.clearFormulaValues(s, "A:B"), 5, ["B1", "B5"]),
-            ("rows", s -> XLSX.clearFormulaValues(s, "5:5"), 3, ["B5", "C1", "C5", "E5"]),
-            ("areas", s -> XLSX.clearFormulaValues(s, "B1,E1:E2"), 3, ["B1", "E1", "E2"]),
-            ("mixed areas", s -> XLSX.clearFormulaValues(s, "B2:B3,E:E"), 7, ["B2", "B3", "E1", "E5"]),
-            ("with the sheet", s -> XLSX.clearFormulaValues(s, "Calc!B2:B4"), 3, ["B2", "B4"]),
-            ("from the workbook", s -> XLSX.clearFormulaValues(XLSX.get_xlsxfile(s), "Calc!B:B"), 5, ["B1", "B5"]),
-            ("row and column", s -> XLSX.clearFormulaValues(s, 1, 2), 1, ["B1"]),
-            ("unit ranges", s -> XLSX.clearFormulaValues(s, 2:3, 2:2), 2, ["B2", "B3"]),
-            ("colon", s -> XLSX.clearFormulaValues(s, :, 5), 5, ["E1", "E5"]),
-            ("part of a spill", s -> XLSX.clearFormulaValues(s, "C3"), 1, ["C1", "C2", "C3", "C4", "C5"]),
-            ("part of an array", s -> XLSX.clearFormulaValues(s, "D2:D9"), 1, ["D1", "D2", "D3"]),
-            ("part of a data table", s -> XLSX.clearFormulaValues(s, "H11"), 1, ["H9", "H10", "H11"]),
-            ("no formulas", s -> XLSX.clearFormulaValues(s, "A1:A5"), 0, String[]),
-            ("beyond the data", s -> XLSX.clearFormulaValues(s, "Z1:Z9"), 0, String[])]
+        ("sheet", s -> XLSX.clearFormulaValues(s), 14, ["B1", "C5", "E5", "H11"]),
+        ("cell", s -> XLSX.clearFormulaValues(s, "B2"), 1, ["B2"]),
+        ("range", s -> XLSX.clearFormulaValues(s, "B2:B4"), 3, ["B2", "B3", "B4"]),
+        ("columns", s -> XLSX.clearFormulaValues(s, "A:B"), 5, ["B1", "B5"]),
+        ("rows", s -> XLSX.clearFormulaValues(s, "5:5"), 3, ["B5", "C1", "C5", "E5"]),
+        ("areas", s -> XLSX.clearFormulaValues(s, "B1,E1:E2"), 3, ["B1", "E1", "E2"]),
+        (
+            "mixed areas",
+            s -> XLSX.clearFormulaValues(s, "B2:B3,E:E"),
+            7,
+            ["B2", "B3", "E1", "E5"],
+        ),
+        ("with the sheet", s -> XLSX.clearFormulaValues(s, "Calc!B2:B4"), 3, ["B2", "B4"]),
+        (
+            "from the workbook",
+            s -> XLSX.clearFormulaValues(XLSX.get_xlsxfile(s), "Calc!B:B"),
+            5,
+            ["B1", "B5"],
+        ),
+        ("row and column", s -> XLSX.clearFormulaValues(s, 1, 2), 1, ["B1"]),
+        ("unit ranges", s -> XLSX.clearFormulaValues(s, 2:3, 2:2), 2, ["B2", "B3"]),
+        ("colon", s -> XLSX.clearFormulaValues(s, :, 5), 5, ["E1", "E5"]),
+        (
+            "part of a spill",
+            s -> XLSX.clearFormulaValues(s, "C3"),
+            1,
+            ["C1", "C2", "C3", "C4", "C5"],
+        ),
+        (
+            "part of an array",
+            s -> XLSX.clearFormulaValues(s, "D2:D9"),
+            1,
+            ["D1", "D2", "D3"],
+        ),
+        (
+            "part of a data table",
+            s -> XLSX.clearFormulaValues(s, "H11"),
+            1,
+            ["H9", "H10", "H11"],
+        ),
+        ("no formulas", s -> XLSX.clearFormulaValues(s, "A1:A5"), 0, String[]),
+        ("beyond the data", s -> XLSX.clearFormulaValues(s, "Z1:Z9"), 0, String[]),
+    ]
         s = fixture()["Calc"]
-        values = Dict(c => s[c] for c in ("A1", "B1", "B2", "B5", "C1", "D1", "E1", "E5", "H8", "H9"))
+        values = Dict(
+            c => s[c] for c in ("A1", "B1", "B2", "B5", "C1", "D1", "E1", "E5", "H8", "H9")
+        )
         @test clear(s) == n
         @test all(c -> ismissing(s[c]), cleared)
-        what == "sheet" || @test all(isequal(s[c], v) || c in cleared || ismissing(s[c]) for (c, v) in values)
+        what == "sheet" || @test all(
+            isequal(s[c], v) || c in cleared || ismissing(s[c]) for (c, v) in values
+        )
         @test s["A1"] == 5
     end
 
@@ -824,14 +1037,20 @@ end
 
         path = joinpath(data_directory, "formula_results_excel.xlsx")
         @test_throws XLSX.XLSXError XLSX.clearFormulaValues(XLSX.readxlsx(path))
-        @test_throws XLSX.XLSXError XLSX.clearFormulaValues(XLSX.readxlsx(path)["Calc"], "B1")
+        @test_throws XLSX.XLSXError XLSX.clearFormulaValues(
+            XLSX.readxlsx(path)["Calc"], "B1"
+        )
         @test_throws XLSX.XLSXError XLSX.clearFormulaValues(s, "not a range")
         @test_throws XLSX.XLSXError XLSX.clearFormulaValues(s, "Elsewhere!A1")
     end
 
     @testset "writing over a formula with several results" begin
         # A new formula, a value, or nothing: the old results go, but not their formats
-        for write in (s -> XLSX.setFormula(s, "C1", "=SORT(A1:A5,,-1)"), s -> (s["C1"] = 99), s -> (s["C1"] = missing))
+        for write in (
+            s -> XLSX.setFormula(s, "C1", "=SORT(A1:A5,,-1)"),
+            s -> (s["C1"] = 99),
+            s -> (s["C1"] = missing),
+        )
             xf = fixture()
             s = xf["Calc"]
             style = XLSX.getcell(s, "C2").style
@@ -846,12 +1065,17 @@ end
         @test col(s, "D", 3) == [7, 8, 9]
         s["H9"] = 7                                    # a data table's first cell
         @test ismissing(s["H10"]) && ismissing(s["H11"])
-        s["E1"] = XLSX.RichTextString([XLSX.RichTextRun("a"), XLSX.RichTextRun("b", [:bold => true])])
+        s["E1"] = XLSX.RichTextString([
+            XLSX.RichTextRun("a"), XLSX.RichTextRun("b", [:bold => true])
+        ])
         @test isnothing(XLSX.getFormula(s, "E1")) && s["E1"] == "ab"
     end
 
     @testset "writing over one of the results" begin
-        for (write, v) in ((s -> (s["C3"] = "mine"), "mine"), (s -> XLSX.setFormula(s, "C3", "=1+1"; value=2), 2))
+        for (write, v) in (
+            (s -> (s["C3"] = "mine"), "mine"),
+            (s -> XLSX.setFormula(s, "C3", "=1+1"; value=2), 2),
+        )
             xf = fixture()
             s = xf["Calc"]
             write(s)
@@ -859,7 +1083,8 @@ end
                 @test isequal(col(x, "C"), [1, missing, v, missing, missing])
                 @test ref(x, "C1") in ("C1", "C1:C1")
                 @test !isnothing(XLSX.getFormula(x, "C1"))
-                x["C4"] = 4; x["C5"] = 5               # no longer the formula's
+                x["C4"] = 4
+                x["C5"] = 5               # no longer the formula's
                 @test x["C3"] == v && x["C4"] == 4
             end
         end
@@ -908,7 +1133,9 @@ end
         xf["Calc"]["J1"] = 1
         XLSX.deletesheet!(xf, "Calc")
         n = XLSX.addsheet!(xf, "Calc")
-        n["C1:C5"] = [1, 2, 3, 4, 5]; n["C3"] = 9; n["D2"] = 1
+        n["C1:C5"] = [1, 2, 3, 4, 5]
+        n["C3"] = 9
+        n["D2"] = 1
         @test col(n, "C") == [1, 2, 9, 4, 5]
     end
 end

@@ -1,5 +1,6 @@
 @testset "sheet view" begin
-    sheet_views(xf, ws) = only(XLSX._sheet_top_elements(xf, XLSX._sheet_path(ws), ("sheetViews",)))
+    sheet_views(xf, ws) =
+        only(XLSX._sheet_top_elements(xf, XLSX._sheet_path(ws), ("sheetViews",)))
     sheet_view(xf, ws) = first(XLSX.xml_elements(sheet_views(xf, ws)))
     view_xml(xf, ws) = replace(XML.write(sheet_views(xf, ws)), " tabSelected=\"0\"" => "")   # as addsheet! writes it; Excel leaves out the default
     function roundtrip(xf)
@@ -7,22 +8,57 @@
         XLSX.writexlsx(io, xf)
         return XLSX.readxlsx(IOBuffer(take!(io)))
     end
-    defaults = (zoom=100, view=:normal, showGridLines=true, showRowColHeaders=true, showZeros=true,
-                      rightToLeft=false, topLeftCell=XLSX.CellRef("A1"), activeCell=XLSX.CellRef("A1"), selection="A1")
+    defaults = (
+        zoom=100,
+        view=:normal,
+        showGridLines=true,
+        showRowColHeaders=true,
+        showZeros=true,
+        rightToLeft=false,
+        topLeftCell=XLSX.CellRef("A1"),
+        activeCell=XLSX.CellRef("A1"),
+        selection="A1",
+    )
 
     @testset "settings" begin
         xf = XLSX.newxlsx()
         s = xf[1]
         @test XLSX.getSheetView(s) == defaults
-        XLSX.setSheetView(s; zoom=150, showGridLines=false, showRowColHeaders=false, showZeros=false, rightToLeft=true)
+        XLSX.setSheetView(
+            s;
+            zoom=150,
+            showGridLines=false,
+            showRowColHeaders=false,
+            showZeros=false,
+            rightToLeft=true,
+        )
         v = XLSX.getSheetView(s)
-        @test (v.zoom, v.showGridLines, v.showRowColHeaders, v.showZeros, v.rightToLeft) == (150, false, false, false, true)
+        @test (v.zoom, v.showGridLines, v.showRowColHeaders, v.showZeros, v.rightToLeft) ==
+            (150, false, false, false, true)
         sv = sheet_view(xf, s)
         @test [first(p) for p in XLSX._atts_vector(sv)] ==            # in the schema's order, as Excel writes them
-              ["showGridLines", "showRowColHeaders", "showZeros", "rightToLeft", "tabSelected", "zoomScale", "zoomScaleNormal", "workbookViewId"]
-        XLSX.setSheetView(s; zoom=100, showGridLines=true, showRowColHeaders=true, showZeros=true, rightToLeft=false)
+            [
+            "showGridLines",
+            "showRowColHeaders",
+            "showZeros",
+            "rightToLeft",
+            "tabSelected",
+            "zoomScale",
+            "zoomScaleNormal",
+            "workbookViewId",
+        ]
+        XLSX.setSheetView(
+            s;
+            zoom=100,
+            showGridLines=true,
+            showRowColHeaders=true,
+            showZeros=true,
+            rightToLeft=false,
+        )
         @test XLSX.getSheetView(s) == defaults
-        @test Dict(XLSX._atts_vector(sheet_view(xf, s))) == Dict("tabSelected" => "1", "zoomScaleNormal" => "100", "workbookViewId" => "0")
+        @test Dict(XLSX._atts_vector(sheet_view(xf, s))) == Dict(
+            "tabSelected" => "1", "zoomScaleNormal" => "100", "workbookViewId" => "0"
+        )
 
         XLSX.setSheetView(s; topLeftCell="C10")
         @test XLSX.getSheetView(s).topLeftCell == XLSX.CellRef("C10")
@@ -32,7 +68,8 @@
         XLSX.setSheetView(s; view=:pageLayout, zoom=80)
         @test (XLSX.getSheetView(s).view, XLSX.getSheetView(s).zoom) == (:pageLayout, 80)
         XLSX.setSheetView(s; view=:pageBreakPreview)                     # Excel's first zoom for it
-        @test (XLSX.getSheetView(s).view, XLSX.getSheetView(s).zoom) == (:pageBreakPreview, 60)
+        @test (XLSX.getSheetView(s).view, XLSX.getSheetView(s).zoom) ==
+            (:pageBreakPreview, 60)
         XLSX.setSheetView(s; view=:pageLayout)                           # each view keeps its zoom
         @test XLSX.getSheetView(s).zoom == 80
         XLSX.setSheetView(s; view=:normal)
@@ -72,14 +109,20 @@
         @test (v.topLeftCell, v.activeCell) == (XLSX.CellRef("B15"), XLSX.CellRef("E20"))
         sv = sheet_view(xf, s)
         @test !haskey(sv, "topLeftCell")                                  # the scroll goes on the pane
-        @test [XLSX._selection_pane(c) for c in XLSX.xml_elements(sv) if XLSX.localname(c) == "selection"] ==
-              ["topRight", "bottomLeft", "bottomRight"]
+        @test [
+            XLSX._selection_pane(c) for
+            c in XLSX.xml_elements(sv) if XLSX.localname(c) == "selection"
+        ] == ["topRight", "bottomLeft", "bottomRight"]
         XLSX.setSheetView(s; selection="A1:C8")                           # on the active pane, as in Excel
-        @test occursin("<selection pane=\"bottomRight\" activeCell=\"A1\" sqref=\"A1:C8\"/>", view_xml(xf, s))
+        @test occursin(
+            "<selection pane=\"bottomRight\" activeCell=\"A1\" sqref=\"A1:C8\"/>",
+            view_xml(xf, s),
+        )
         @test_throws XLSX.XLSXError XLSX.setSheetView(s; topLeftCell="A15")   # in the frozen column
         @test_throws XLSX.XLSXError XLSX.setSheetView(s; topLeftCell="C2")    # in the frozen rows
         XLSX.setSheetView(s; zoom=120)                                    # the panes are kept
-        @test count("<selection", view_xml(xf, s)) == 3 && occursin("state=\"frozen\"", view_xml(xf, s))
+        @test count("<selection", view_xml(xf, s)) == 3 &&
+            occursin("state=\"frozen\"", view_xml(xf, s))
 
         XLSX.deletePanes(s)
         XLSX.splitPanes(s; nrows=2)                                       # a split pane scrolls anywhere
@@ -102,7 +145,13 @@
             XLSX.addsheet!(xf, n)
         end
         XLSX.setSheetView(xf["zoom"]; zoom=150)
-        XLSX.setSheetView(xf["flags"]; showGridLines=false, showRowColHeaders=false, showZeros=false, rightToLeft=true)
+        XLSX.setSheetView(
+            xf["flags"];
+            showGridLines=false,
+            showRowColHeaders=false,
+            showZeros=false,
+            rightToLeft=true,
+        )
         XLSX.setSheetView(xf["sel"]; selection="B2:D5,F7", activeCell="C3")
         XLSX.setSheetView(xf["scroll"]; topLeftCell="C10")
         XLSX.setSheetView(xf["pagebreak"]; view=:pageBreakPreview)
@@ -129,7 +178,9 @@
         @test_throws XLSX.XLSXError XLSX.setSheetView(s; view=:outline)
         @test_throws XLSX.XLSXError XLSX.setSheetView(s; view="normal")
         @test_throws XLSX.XLSXError XLSX.setSheetView(s; topLeftCell="A1:B2")
-        @test_throws XLSX.XLSXError XLSX.setSheetView(s; activeCell="Z99", selection="A1:B2")
+        @test_throws XLSX.XLSXError XLSX.setSheetView(
+            s; activeCell="Z99", selection="A1:B2"
+        )
         @test_throws XLSX.XLSXError XLSX.setSheetView(s; selection="B:C")
         @test_throws XLSX.XLSXError XLSX.setSheetView(s; selection=1)
         @test_throws XLSX.XLSXError XLSX.setSheetView(s; zoom=150, view=:sideways)  # nothing changes

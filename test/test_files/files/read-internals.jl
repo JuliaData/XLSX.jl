@@ -5,7 +5,7 @@
 # the branches they reach are mostly malformed-package paths that would otherwise
 # need a purpose-built .xlsx each.
 
-const _CT_SHEET    = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+const _CT_SHEET = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
 const _CT_TEMPLATE = "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml"
 
 # Locate a child of `root` by localname and an attribute value.
@@ -74,7 +74,9 @@ end
 
     @testset "parse_workbook! - root element is not <workbook>" begin
         xf = XLSX.newxlsx()
-        xf.data["xl/workbook.xml"] = parse("""<notAWorkbook xmlns="$_TRANS_MAIN"/>""", XLSX.XML.Node)
+        xf.data["xl/workbook.xml"] = parse(
+            """<notAWorkbook xmlns="$_TRANS_MAIN"/>""", XLSX.XML.Node
+        )
         @test_throws XLSX.XLSXError XLSX.parse_workbook!(xf)
     end
 
@@ -148,11 +150,13 @@ end
     # ===========================================================================
 
     @testset "_readentry_string matches zip_readentry" begin
-        for file in ("Bom - issue243.xlsx", "general.xlsx", "chart_kinds.xlsx", "issue62_71.xlsx")
+        for file in
+            ("Bom - issue243.xlsx", "general.xlsx", "chart_kinds.xlsx", "issue62_71.xlsx")
             zip = XLSX.ZipArchives.ZipReader(read(joinpath(data_directory, file)))
             for name in XLSX.ZipArchives.zip_names(zip)
                 (endswith(name, ".xml") || endswith(name, ".rels")) || continue
-                @test XLSX._readentry_string(zip, name) == String(XLSX.ZipArchives.zip_readentry(zip, name))
+                @test XLSX._readentry_string(zip, name) ==
+                    String(XLSX.ZipArchives.zip_readentry(zip, name))
             end
             @test_throws ArgumentError XLSX._readentry_string(zip, "absent.xml")
         end
@@ -173,9 +177,13 @@ end
     end
 
     @testset "_readentry_string does not copy the part" begin
-        zip = XLSX.ZipArchives.ZipReader(read(joinpath(data_directory, "Bom - issue243.xlsx")))
+        zip = XLSX.ZipArchives.ZipReader(
+            read(joinpath(data_directory, "Bom - issue243.xlsx"))
+        )
         name = "xl/worksheets/sheet1.xml"
-        n = XLSX.ZipArchives.zip_uncompressed_size(zip, XLSX.ZipArchives.zip_findlast_entry(zip, name))
+        n = XLSX.ZipArchives.zip_uncompressed_size(
+            zip, XLSX.ZipArchives.zip_findlast_entry(zip, name)
+        )
         @test n > 1_000_000
         XLSX._readentry_string(zip, name)
         @test (@allocated XLSX._readentry_string(zip, name)) < 1.5 * n
@@ -203,20 +211,28 @@ end
         fa = XLSX.FileArray(tmp)
         @test length(fa) == length(bytes)
         @test fa[1] == bytes[1] && fa[end] == bytes[end] && fa[blk + 1] == bytes[blk + 1]
-        for (start, n) in ((1, 10), (blk - 5, 10), (blk - 5, blk + 10), (1, length(bytes)), (2blk + 1, 12345))
+        for (start, n) in (
+            (1, 10),
+            (blk - 5, 10),
+            (blk - 5, blk + 10),
+            (1, length(bytes)),
+            (2blk + 1, 12345),
+        )
             dest = zeros(UInt8, n + 2)
             copyto!(dest, Int64(2), fa, Int64(start), Int64(n))
-            @test dest[2:n+1] == bytes[start:start+n-1]
+            @test dest[2:(n + 1)] == bytes[start:(start + n - 1)]
         end
         v = view(fa, (blk - 100):(2blk + 100))
         @test v isa XLSX.FileArray
         @test collect(v) == bytes[(blk - 100):(2blk + 100)]
         @test XLSX.FileArray(tmp, Int64(blk))[1] == bytes[blk + 1]
-        ranges = [rand(1:length(bytes) - 5000) .+ (0:4999) for _ in 1:64]
-        got = fetch.([Threads.@spawn begin
-            d = zeros(UInt8, 5000)
-            copyto!(d, Int64(1), fa, Int64(first(r)), Int64(5000))
-        end for r in ranges])
+        ranges = [rand(1:(length(bytes) - 5000)) .+ (0:4999) for _ in 1:64]
+        got = fetch.([
+            Threads.@spawn begin
+                d = zeros(UInt8, 5000)
+                copyto!(d, Int64(1), fa, Int64(first(r)), Int64(5000))
+            end for r in ranges
+        ])
         @test all(got[i] == bytes[ranges[i]] for i in eachindex(ranges))
 
         # A first read costs a small block; a long sequential read grows it to full size.
@@ -233,11 +249,14 @@ end
     # The file isn't held open after reading, so it can be deleted or overwritten
     # straight away, with no GC to release it (#482: this is why FileArray, not mmap).
     @testset "file not held open after reading" begin
-        for (what, rd) in (("openxlsx", p -> XLSX.openxlsx(p)),
-                           ("readtable", p -> XLSX.readtable(p, 1)),
-                           ("stream", p -> XLSX.openxlsx(p; enable_cache=false) do xf
-                               for _ in XLSX.eachrow(xf[1]) end
-                           end))
+        for (what, rd) in (
+            ("openxlsx", p -> XLSX.openxlsx(p)),
+            ("readtable", p -> XLSX.readtable(p, 1)),
+            ("stream", p -> XLSX.openxlsx(p; enable_cache=false) do xf
+                for _ in XLSX.eachrow(xf[1])
+                end
+            end),
+        )
             p = "not_held_open.xlsx"
             cp(joinpath(data_directory, "general.xlsx"), p)
             GC.enable(false)
@@ -258,12 +277,17 @@ end
 # Read-only, cache-on: the `<sheetData>` stub made at open is kept and swapped in by
 # the first `eachrow`, instead of splitting the sheet XML a second time (#462).
 @testset "sheet stub reuse" begin
-
     @testset "stub kept at open and swapped in after the cache fill" begin
         nsheets = 0
         for file in sort(readdir(data_directory))
-            any(ext -> endswith(lowercase(file), ext), (".xlsx", ".xlsm", ".xltx", ".xltm")) || continue
-            xf = try XLSX.readxlsx(joinpath(data_directory, file)) catch; continue end
+            any(
+                ext -> endswith(lowercase(file), ext), (".xlsx", ".xlsm", ".xltx", ".xltm")
+            ) || continue
+            xf = try
+                XLSX.readxlsx(joinpath(data_directory, file))
+            catch
+                continue
+            end
             wb = XLSX.get_workbook(xf)
             for ws in wb.sheets
                 XLSX.is_chartsheet(wb, ws.name) && continue
@@ -296,20 +320,20 @@ end
             doc = XLSX.get_xml_data(xf, target)
             @test !occursin("purl.oclc.org/ooxml", XML.write(doc))
             @test XLSX.readtable(joinpath(data_directory, file), ws.name).column_labels ==
-                  XLSX.gettable(ws).column_labels
+                XLSX.gettable(ws).column_labels
         end
     end
 
     @testset "no stubs where the cache isn't used lazily" begin
         file = joinpath(data_directory, "general.xlsx")
-        XLSX.openxlsx(file; enable_cache = false) do xf
+        XLSX.openxlsx(file; enable_cache=false) do xf
             @test isempty(xf.sheet_stubs)
             @test !isempty(collect(XLSX.eachrow(xf[1])))
         end
         # "rw" writes back on close, so use a copy
         copy_path = "general_copy.xlsx"
         cp(file, copy_path; force=true)
-        XLSX.openxlsx(copy_path; mode = "rw") do xf
+        XLSX.openxlsx(copy_path; mode="rw") do xf
             @test isempty(xf.sheet_stubs)
         end
         SAVE_FILES && save_outfile(copy_path)
@@ -340,9 +364,17 @@ end
 # by one gives, with each sheet filled once and every stub swapped in.
 @testset "first reads from several tasks at once" begin
     # Every cell's value, by row and column.
-    sheet_values(ws) = Dict((XLSX.row_number(c), XLSX.column_number(c)) => XLSX.getdata(ws, c)
-                            for r in XLSX.eachrow(ws) for c in values(r.rowcells))
-    for file in ("general.xlsx", "strict.xlsx", "book_1904_ptbr.xlsx", "TestData.xlsx", "Bom - issue243.xlsx")
+    sheet_values(ws) = Dict(
+        (XLSX.row_number(c), XLSX.column_number(c)) => XLSX.getdata(ws, c) for
+        r in XLSX.eachrow(ws) for c in values(r.rowcells)
+    )
+    for file in (
+        "general.xlsx",
+        "strict.xlsx",
+        "book_1904_ptbr.xlsx",
+        "TestData.xlsx",
+        "Bom - issue243.xlsx",
+    )
         path = joinpath(data_directory, file)
         wb = XLSX.get_workbook(XLSX.readxlsx(path))
         names = [s.name for s in wb.sheets if !XLSX.is_chartsheet(wb, s.name)]
@@ -352,7 +384,10 @@ end
         xf = XLSX.readxlsx(path)
         @test !(@atomic XLSX.get_sst(XLSX.get_workbook(xf)).is_loaded)
         # Two tasks for each sheet, so that some sheets are filled while another task waits.
-        tasks = [Threads.@spawn((n, sheet_values(xf[n]), XLSX.eachrow(xf[n]))) for n in names for _ in 1:2]
+        tasks = [
+            Threads.@spawn((n, sheet_values(xf[n]), XLSX.eachrow(xf[n]))) for n in names for
+            _ in 1:2
+        ]
         results = fetch.(tasks)
         @test all(isequal(v, expected[n]) for (n, v, _) in results)   # cells may hold `missing`
         for n in names                        # each sheet filled once: both tasks got its cache
@@ -372,17 +407,25 @@ end
     # Every string cell's raw index and text, sheet by sheet.
     function string_cells(xf)
         wb = XLSX.get_workbook(xf)
-        [(ws.name, c.ref, c.value, XLSX.sst_unformatted_string(wb, reinterpret(Int64, c.value)))
-         for ws in wb.sheets if !XLSX.is_chartsheet(wb, ws.name)
-         for r in XLSX.eachrow(ws) for c in values(r.rowcells) if c.datatype == XLSX.CT_STRING]
+        [
+            (
+                ws.name,
+                c.ref,
+                c.value,
+                XLSX.sst_unformatted_string(wb, reinterpret(Int64, c.value)),
+            ) for ws in wb.sheets if !XLSX.is_chartsheet(wb, ws.name) for
+            r in XLSX.eachrow(ws) for
+            c in values(r.rowcells) if c.datatype == XLSX.CT_STRING
+        ]
     end
     path = joinpath(data_directory, "general.xlsx")   # new strings on `named_ranges` and `named_ranges_2`
     expected = sort(string_cells(XLSX.readxlsx(path)))   # "r": filled in workbook order as read
-    sst_size = length(XLSX.get_sst(XLSX.get_workbook(XLSX.openxlsx(path; mode = "rw"))))
-    @test any(e -> e[4] == "out there in the cold", expected) && any(e -> e[4] == "Hey You", expected)
+    sst_size = length(XLSX.get_sst(XLSX.get_workbook(XLSX.openxlsx(path; mode="rw"))))
+    @test any(e -> e[4] == "out there in the cold", expected) &&
+        any(e -> e[4] == "Hey You", expected)
     @test all(e -> reinterpret(Int64, e[3]) < XLSX._PENDING_SST_BASE, expected)
     for _ in 1:50
-        xf = XLSX.openxlsx(path; mode = "rw")
+        xf = XLSX.openxlsx(path; mode="rw")
         @test sort(string_cells(xf)) == expected
         @test length(XLSX.get_sst(XLSX.get_workbook(xf))) == sst_size
     end
@@ -392,7 +435,7 @@ end
     xf = XLSX.newxlsx()
     s = xf[1]
     s["A1"] = 1
-    XLSX.writexlsx("no_sst.xlsx", xf; overwrite = true)
+    XLSX.writexlsx("no_sst.xlsx", xf; overwrite=true)
     bytes = read("no_sst.xlsx")
     zr = ZipReader(bytes)
     out = IOBuffer()
@@ -401,20 +444,24 @@ end
             occursin("sharedStrings", n) && continue
             data = zip_readentry(zr, n, String)
             if n == "xl/worksheets/sheet1.xml"
-                data = replace(data, r"<sheetData>.*</sheetData>"s =>
-                    "<sheetData><row r=\"1\"><c r=\"A1\" t=\"str\"><f>\"a\"&amp;\"b\"</f><v>ab</v></c>" *
-                    "<c r=\"B1\" t=\"inlineStr\"><is><t>inline</t></is></c><c r=\"C1\" t=\"str\"><f>A1</f><v>ab</v></c></row></sheetData>")
+                data = replace(
+                    data,
+                    r"<sheetData>.*</sheetData>"s =>
+                        "<sheetData><row r=\"1\"><c r=\"A1\" t=\"str\"><f>\"a\"&amp;\"b\"</f><v>ab</v></c>" *
+                        "<c r=\"B1\" t=\"inlineStr\"><is><t>inline</t></is></c><c r=\"C1\" t=\"str\"><f>A1</f><v>ab</v></c></row></sheetData>",
+                )
             elseif n == "xl/_rels/workbook.xml.rels"
                 data = replace(data, r"<Relationship [^>]*sharedStrings[^>]*/>" => "")
             elseif n == "[Content_Types].xml"
                 data = replace(data, r"<Override [^>]*sharedStrings[^>]*/>" => "")
             end
-            zip_newfile(w, n; compress = true)
+            zip_newfile(w, n; compress=true)
             write(w, data)
         end
     end
     book = take!(out)
-    for open in (b -> XLSX.readxlsx(IOBuffer(b)), b -> XLSX.openxlsx(IOBuffer(b); mode = "rw"))
+    for open in
+        (b -> XLSX.readxlsx(IOBuffer(b)), b -> XLSX.openxlsx(IOBuffer(b); mode="rw"))
         xf = open(book)
         @test xf[1]["A1"] == "ab" && xf[1]["B1"] == "inline" && xf[1]["C1"] == "ab"
         @test XLSX.get_sst(XLSX.get_workbook(xf)).unformatted == ["ab", "inline"]
@@ -432,8 +479,8 @@ function _cells_by_lazynode(xf, ws)
     target = XLSX.get_relationship_target_by_id("xl", wb, ws.relationship_id)
     raw = xf.data[target]
     sst_pfx = XLSX.get_sst_prefix(ws)
-    formulas = Dict{XLSX.SheetCellRef, XLSX.AbstractFormula}()
-    cells = Dict{Tuple{Int,Int}, XLSX.Cell}()
+    formulas = Dict{XLSX.SheetCellRef,XLSX.AbstractFormula}()
+    cells = Dict{Tuple{Int,Int},XLSX.Cell}()
     c = XML.Cursor(raw)
     in_data = false
     while XML.next!(c) !== nothing
@@ -454,8 +501,10 @@ function _cells_by_lazynode(xf, ws)
     return cells, formulas
 end
 
-_same_fields(a, b) = typeof(a) == typeof(b) &&
-    all(isequal(getfield(a, f), getfield(b, f)) for f in fieldnames(typeof(a)))
+function _same_fields(a, b)
+    return typeof(a) == typeof(b) &&
+           all(isequal(getfield(a, f), getfield(b, f)) for f in fieldnames(typeof(a)))
+end
 
 @testset "cache fill reads cells as Cell(::LazyNode) does" begin
     dirs = [data_directory]
@@ -463,23 +512,36 @@ _same_fields(a, b) = typeof(a) == typeof(b) &&
     isempty(fixtures) || push!(dirs, fixtures)
     nsheets = 0
     for dir in dirs, file in sort(readdir(dir))
-        any(ext -> endswith(lowercase(file), ext), (".xlsx", ".xlsm", ".xltx", ".xltm")) || continue
+        any(ext -> endswith(lowercase(file), ext), (".xlsx", ".xlsm", ".xltx", ".xltm")) ||
+            continue
         path = joinpath(dir, file)
-        xf = try XLSX.readxlsx(path) catch; continue end
+        xf = try
+            XLSX.readxlsx(path)
+        catch
+            continue
+        end
         ref_xf = XLSX.readxlsx(path)                  # a second copy for the reference
         wb, ref_wb = XLSX.get_workbook(xf), XLSX.get_workbook(ref_xf)
         for (ws, ref_ws) in zip(wb.sheets, ref_wb.sheets)
             XLSX.is_chartsheet(wb, ws.name) && continue
             expected, expected_formulas = _cells_by_lazynode(ref_xf, ref_ws)
             XLSX.eachrow(ws)                         # fill the cache
-            got = Dict((r, XLSX.column_number(cell)) => cell for (r, row) in ws.cache.cells for cell in row)
-            same = keys(got) == keys(expected) &&
-                   all(_same_fields(got[k], expected[k]) for k in keys(expected))
-            same || println("cache fill differs from Cell(::LazyNode): $file, sheet $(ws.name)")
+            got = Dict(
+                (r, XLSX.column_number(cell)) => cell for (r, row) in ws.cache.cells for
+                cell in row
+            )
+            same =
+                keys(got) == keys(expected) &&
+                all(_same_fields(got[k], expected[k]) for k in keys(expected))
+            same ||
+                println("cache fill differs from Cell(::LazyNode): $file, sheet $(ws.name)")
             @test same
             got_formulas = filter(p -> first(p).sheet == ws.name, wb.formulas)
             @test keys(got_formulas) == keys(expected_formulas)
-            @test all(_same_fields(got_formulas[k], expected_formulas[k]) for k in keys(expected_formulas))
+            @test all(
+                _same_fields(got_formulas[k], expected_formulas[k]) for
+                k in keys(expected_formulas)
+            )
             @test ws.sst_count == count(c -> c.datatype == XLSX.CT_STRING, values(expected))
             nsheets += 1
         end
@@ -491,32 +553,32 @@ end
     # Each cell form on its own, through the cache fill and through Cell(::LazyNode).
     sst = "<si><t>a</t></si><si><t>b</t></si>"
     forms = [
-        "number"            => "<c r=\"A1\"><v>1.5</v></c>",
-        "styled number"     => "<c r=\"A1\" s=\"1\"><v>45000</v></c>",
-        "shared string"     => "<c r=\"A1\" t=\"s\"><v>1</v></c>",
-        "inline string"     => "<c r=\"A1\" t=\"inlineStr\"><is><t>hi</t></is></c>",
-        "inline rich text"  => "<c r=\"A1\" t=\"inlineStr\"><is><r><rPr><b/></rPr><t>b</t></r><r><t>x</t></r></is></c>",
-        "inline, empty"     => "<c r=\"A1\" t=\"inlineStr\"><is><t/></is></c>",
-        "inline, two is"    => "<c r=\"A1\" t=\"inlineStr\"><is><t>1</t></is><is><t>2</t></is></c>",
-        "inline with v, f"  => "<c r=\"A1\" t=\"inlineStr\"><f>X()</f><v>9</v><is><t>z</t></is></c>",
-        "formula + value"   => "<c r=\"A1\"><f>1+1</f><v>2</v></c>",
+        "number" => "<c r=\"A1\"><v>1.5</v></c>",
+        "styled number" => "<c r=\"A1\" s=\"1\"><v>45000</v></c>",
+        "shared string" => "<c r=\"A1\" t=\"s\"><v>1</v></c>",
+        "inline string" => "<c r=\"A1\" t=\"inlineStr\"><is><t>hi</t></is></c>",
+        "inline rich text" => "<c r=\"A1\" t=\"inlineStr\"><is><r><rPr><b/></rPr><t>b</t></r><r><t>x</t></r></is></c>",
+        "inline, empty" => "<c r=\"A1\" t=\"inlineStr\"><is><t/></is></c>",
+        "inline, two is" => "<c r=\"A1\" t=\"inlineStr\"><is><t>1</t></is><is><t>2</t></is></c>",
+        "inline with v, f" => "<c r=\"A1\" t=\"inlineStr\"><f>X()</f><v>9</v><is><t>z</t></is></c>",
+        "formula + value" => "<c r=\"A1\"><f>1+1</f><v>2</v></c>",
         "formula, no value" => "<c r=\"A1\"><f>1+1</f></c>",
-        "shared formula"    => "<c r=\"A1\"><f t=\"shared\" ref=\"A1:A3\" si=\"0\">B1*2</f><v>4</v></c>",
-        "shared reference"  => "<c r=\"A1\"><f t=\"shared\" si=\"0\"/><v>4</v></c>",
-        "array formula"     => "<c r=\"A1\"><f t=\"array\" ref=\"A1:A2\">SEQUENCE(2)</f><v>1</v></c>",
-        "cm metadata"       => "<c r=\"A1\" cm=\"1\"><f t=\"array\" ref=\"A1\">X()</f><v>1</v></c>",
-        "empty v"           => "<c r=\"A1\"><v/></c>",
-        "v, empty text"     => "<c r=\"A1\"><v></v></c>",
-        "v holding CDATA"   => "<c r=\"A1\" t=\"str\"><v><![CDATA[a<b]]></v></c>",
-        "v with entity"     => "<c r=\"A1\" t=\"str\"><v>a&amp;b</v></c>",
-        "styled empty"      => "<c r=\"A1\" s=\"2\"/>",
-        "error"             => "<c r=\"A1\" t=\"e\"><v>#N/A</v></c>",
-        "boolean"           => "<c r=\"A1\" t=\"b\"><v>1</v></c>",
-        "formula string"    => "<c r=\"A1\" t=\"str\"><f>\"x\"</f><v>x</v></c>",
-        "unknown child"     => "<c r=\"A1\"><extLst><ext/></extLst><v>3</v></c>",
-        "comment inside"    => "<c r=\"A1\"><!-- note --><v>3</v></c>",
+        "shared formula" => "<c r=\"A1\"><f t=\"shared\" ref=\"A1:A3\" si=\"0\">B1*2</f><v>4</v></c>",
+        "shared reference" => "<c r=\"A1\"><f t=\"shared\" si=\"0\"/><v>4</v></c>",
+        "array formula" => "<c r=\"A1\"><f t=\"array\" ref=\"A1:A2\">SEQUENCE(2)</f><v>1</v></c>",
+        "cm metadata" => "<c r=\"A1\" cm=\"1\"><f t=\"array\" ref=\"A1\">X()</f><v>1</v></c>",
+        "empty v" => "<c r=\"A1\"><v/></c>",
+        "v, empty text" => "<c r=\"A1\"><v></v></c>",
+        "v holding CDATA" => "<c r=\"A1\" t=\"str\"><v><![CDATA[a<b]]></v></c>",
+        "v with entity" => "<c r=\"A1\" t=\"str\"><v>a&amp;b</v></c>",
+        "styled empty" => "<c r=\"A1\" s=\"2\"/>",
+        "error" => "<c r=\"A1\" t=\"e\"><v>#N/A</v></c>",
+        "boolean" => "<c r=\"A1\" t=\"b\"><v>1</v></c>",
+        "formula string" => "<c r=\"A1\" t=\"str\"><f>\"x\"</f><v>x</v></c>",
+        "unknown child" => "<c r=\"A1\"><extLst><ext/></extLst><v>3</v></c>",
+        "comment inside" => "<c r=\"A1\"><!-- note --><v>3</v></c>",
         "whitespace inside" => "<c r=\"A1\">\n  <v>3</v>\n</c>",
-        "two v"             => "<c r=\"A1\"><v>1</v><v>2</v></c>",
+        "two v" => "<c r=\"A1\"><v>1</v><v>2</v></c>",
     ]
     for (name, cxml) in forms
         rows = "<row r=\"1\">$cxml<c r=\"B1\"><v>7</v></c></row><row r=\"2\"><c r=\"A2\"><v>8</v></c></row>"
@@ -525,13 +587,20 @@ end
         expected, expected_formulas = _cells_by_lazynode(ref_xf, ref_xf[1])
         ws = xf[1]
         XLSX.eachrow(ws)
-        got = Dict((r, XLSX.column_number(cell)) => cell for (r, row) in ws.cache.cells for cell in row)
-        same = keys(got) == keys(expected) && all(_same_fields(got[k], expected[k]) for k in keys(expected))
+        got = Dict(
+            (r, XLSX.column_number(cell)) => cell for (r, row) in ws.cache.cells for
+            cell in row
+        )
+        same =
+            keys(got) == keys(expected) &&
+            all(_same_fields(got[k], expected[k]) for k in keys(expected))
         same || println("cache fill differs from Cell(::LazyNode): $name")
         @test same
         wbf = XLSX.get_workbook(xf).formulas
         @test keys(wbf) == keys(expected_formulas)
-        @test all(_same_fields(wbf[k], expected_formulas[k]) for k in keys(expected_formulas))
+        @test all(
+            _same_fields(wbf[k], expected_formulas[k]) for k in keys(expected_formulas)
+        )
         @test XLSX.getdata(ws, "B1") == 7 && XLSX.getdata(ws, "A2") == 8
     end
 end
@@ -540,34 +609,112 @@ end
 # and throw exactly where it throws (#462: cell floats are parsed with Parsers.jl).
 @testset "cell value float parsing" begin
     same_as_base(s) = begin
-        b = try parse(Float64, s) catch e; typeof(e) end
-        f = try XLSX._parse_cell_float(s) catch e; typeof(e) end
-        b isa Float64 && f isa Float64 ? reinterpret(UInt64, b) == reinterpret(UInt64, f) : b == f
+        b = try
+            parse(Float64, s)
+        catch e
+            typeof(e)
+        end
+        f = try
+            XLSX._parse_cell_float(s)
+        catch e
+            typeof(e)
+        end
+        if b isa Float64 && f isa Float64
+            reinterpret(UInt64, b) == reinterpret(UInt64, f)
+        else
+            b == f
+        end
     end
 
     @testset "edge cases" begin
-        for s in ["0", "-0", "0.0", "-0.0", "00012.500", "1", "-1", ".5", "-.5", "1.", "5E0",
-                  "1E+22", "1E22", "1E23", "1E-22", "1E-23", "1e5", "2.5E-3", "2.5e-03", "1E+05",
-                  "123456789012345", "1234567890123456", "9007199254740993", "999999999999999",
-                  "0.000000000000000000001", "1.50000000000000000000", "0.30000000000000004",
-                  "1.7976931348623157E+308", "2.2250738585072014E-308", "4.9E-324", "1E+400", "1E-400",
-                  "45000.5", "-123.456", "12345678901234.5", "1234567890123.45",
-                  # 16-25 significant digits, subnormals, overflow and halfway cases
-                  "12345.678901234567", "0.1000000000000000055511151231257827", "1234567890123456789012345",
-                  "2.2250738585072011E-308", "2.4703282292062327E-324", "2.4703282292062328E-324",
-                  "1.7976931348623158E+308", "1.7976931348623159E+308", "1E+309", "9007199254740992.5",
-                  "9007199254740994.9999999999999999", "8.98846567431158E+307", "1E+2147483648",
-                  # not plain decimals: both must agree (Base parses some, rejects others)
-                  "", "-", ".", "-.", "1e", "1E+", "1e-", "E5", "abc", "1.2.3", " 1.5", "1.5 ",
-                  "+1.5", "1_0", "0x10", "0x1p3", "Inf", "-Inf", "NaN", "nan", "Infinity", "1,5", "1d5",
-                  "--1", "1e5.5", "	2
-", "１"]
+        for s in [
+            "0",
+            "-0",
+            "0.0",
+            "-0.0",
+            "00012.500",
+            "1",
+            "-1",
+            ".5",
+            "-.5",
+            "1.",
+            "5E0",
+            "1E+22",
+            "1E22",
+            "1E23",
+            "1E-22",
+            "1E-23",
+            "1e5",
+            "2.5E-3",
+            "2.5e-03",
+            "1E+05",
+            "123456789012345",
+            "1234567890123456",
+            "9007199254740993",
+            "999999999999999",
+            "0.000000000000000000001",
+            "1.50000000000000000000",
+            "0.30000000000000004",
+            "1.7976931348623157E+308",
+            "2.2250738585072014E-308",
+            "4.9E-324",
+            "1E+400",
+            "1E-400",
+            "45000.5",
+            "-123.456",
+            "12345678901234.5",
+            "1234567890123.45",
+            # 16-25 significant digits, subnormals, overflow and halfway cases
+            "12345.678901234567",
+            "0.1000000000000000055511151231257827",
+            "1234567890123456789012345",
+            "2.2250738585072011E-308",
+            "2.4703282292062327E-324",
+            "2.4703282292062328E-324",
+            "1.7976931348623158E+308",
+            "1.7976931348623159E+308",
+            "1E+309",
+            "9007199254740992.5",
+            "9007199254740994.9999999999999999",
+            "8.98846567431158E+307",
+            "1E+2147483648",
+            # not plain decimals: both must agree (Base parses some, rejects others)
+            "",
+            "-",
+            ".",
+            "-.",
+            "1e",
+            "1E+",
+            "1e-",
+            "E5",
+            "abc",
+            "1.2.3",
+            " 1.5",
+            "1.5 ",
+            "+1.5",
+            "1_0",
+            "0x10",
+            "0x1p3",
+            "Inf",
+            "-Inf",
+            "NaN",
+            "nan",
+            "Infinity",
+            "1,5",
+            "1d5",
+            "--1",
+            "1e5.5",
+            "	2
+",
+            "１",
+        ]
             ok = same_as_base(s)
             ok || println("float parse differs from Base for ", repr(s))
             @test ok
         end
         @test XLSX._parse_cell_float("-0") === -0.0
-        @test XLSX._parse_cell_float(SubString("<v>12345.678901234567</v>", 4, 21)) === 12345.678901234567
+        @test XLSX._parse_cell_float(SubString("<v>12345.678901234567</v>", 4, 21)) ===
+            12345.678901234567
     end
 
     @testset "random values in the forms Excel writes" begin
@@ -576,24 +723,39 @@ end
         for _ in 1:300_000
             x = (2rand(rng) - 1) * 10.0^rand(rng, -30:30)
             k = rand(rng, 1:17)
-            for s in (string(x), string(round(x; sigdigits = k)),
-                      uppercase(string(round(x; sigdigits = k))),
-                      string(round(x; digits = rand(rng, 0:6))),
-                      string(rand(rng, -10^9:10^9)))
-                same_as_base(s) || (nbad += 1; nbad <= 5 && println("float parse differs from Base for ", repr(s)))
+            for s in (
+                string(x),
+                string(round(x; sigdigits=k)),
+                uppercase(string(round(x; sigdigits=k))),
+                string(round(x; digits=rand(rng, 0:6))),
+                string(rand(rng, (-10 ^ 9):(10 ^ 9))),
+            )
+                same_as_base(s) || (
+                    nbad += 1;
+                    nbad <= 5 && println("float parse differs from Base for ", repr(s))
+                )
             end
         end
         @test nbad == 0
         # extremes of the exponent range
-        @test all(same_as_base(string((2rand(rng) - 1) * 10.0^rand(rng, -307:308))) for _ in 1:20_000)
+        @test all(
+            same_as_base(string((2rand(rng) - 1) * 10.0^rand(rng, -307:308))) for
+            _ in 1:20_000
+        )
     end
 
     @testset "every <v> in test/data" begin
         nvals = 0
         nbad = 0
         for file in sort(readdir(data_directory))
-            any(ext -> endswith(lowercase(file), ext), (".xlsx", ".xlsm", ".xltx", ".xltm")) || continue
-            zip = try ZipArchives.ZipReader(read(joinpath(data_directory, file))) catch; continue end
+            any(
+                ext -> endswith(lowercase(file), ext), (".xlsx", ".xlsm", ".xltx", ".xltm")
+            ) || continue
+            zip = try
+                ZipArchives.ZipReader(read(joinpath(data_directory, file)))
+            catch
+                continue
+            end
             for name in ZipArchives.zip_names(zip)
                 occursin(r"xl/worksheets/sheet\d*\.xml", name) || continue
                 xml = String(ZipArchives.zip_readentry(zip, name))
@@ -603,7 +765,8 @@ end
                     nvals += 1
                     same_as_base(s) && continue
                     nbad += 1
-                    nbad <= 5 && println("float parse differs from Base for ", repr(s), " in ", file)
+                    nbad <= 5 &&
+                        println("float parse differs from Base for ", repr(s), " in ", file)
                 end
             end
         end
@@ -615,21 +778,60 @@ end
 # General-format cells and SST indices use `_parse_cell_int(v)` (Parsers.jl), which must give
 # exactly what `tryparse(Int64, v)` gives.
 @testset "cell value integer parsing" begin
-    for s in ["0", "-0", "+5", "00012", "42", "-42", "9223372036854775807", "9223372036854775808",
-              "-9223372036854775808", "-9223372036854775809", "99999999999999999999", "1.0", "1e3",
-              "1E3", "12345.678901234567", "", "-", "+", " 12 ", "	7
-", "_1", "1_0", "0x1F", "0b101",
-              "0o17", "1,0", "١٢", "abc"]
+    for s in [
+        "0",
+        "-0",
+        "+5",
+        "00012",
+        "42",
+        "-42",
+        "9223372036854775807",
+        "9223372036854775808",
+        "-9223372036854775808",
+        "-9223372036854775809",
+        "99999999999999999999",
+        "1.0",
+        "1e3",
+        "1E3",
+        "12345.678901234567",
+        "",
+        "-",
+        "+",
+        " 12 ",
+        "	7
+",
+        "_1",
+        "1_0",
+        "0x1F",
+        "0b101",
+        "0o17",
+        "1,0",
+        "١٢",
+        "abc",
+    ]
         ok = isequal(XLSX._parse_cell_int(s), tryparse(Int64, s))
         ok || println("integer parse differs from Base for ", repr(s))
         @test ok
         w = "<v>" * s * "</v>"
-        @test isequal(XLSX._parse_cell_int(SubString(w, 4, prevind(w, ncodeunits(w) - 3))), tryparse(Int64, s))
+        @test isequal(
+            XLSX._parse_cell_int(SubString(w, 4, prevind(w, ncodeunits(w) - 3))),
+            tryparse(Int64, s),
+        )
     end
     rng = Random.MersenneTwister(462)
     nbad = 0
     for _ in 1:200_000
-        s = string(rand(rng, (rand(rng, -10^6:10^6), rand(rng, Int64), rand(rng, Int128), (2rand(rng) - 1) * 10.0^rand(rng, -5:20))))
+        s = string(
+            rand(
+                rng,
+                (
+                    rand(rng, (-10 ^ 6):(10 ^ 6)),
+                    rand(rng, Int64),
+                    rand(rng, Int128),
+                    (2rand(rng) - 1) * 10.0^rand(rng, -5:20),
+                ),
+            ),
+        )
         isequal(XLSX._parse_cell_int(s), tryparse(Int64, s)) || (nbad += 1)
     end
     @test nbad == 0
@@ -638,10 +840,12 @@ end
 @testset "sheet dimensions and ranges across cache modes" begin
     @testset "Read-only range discovery" begin
         bytes = read(joinpath(data_directory, "NoDim.xlsx"))
-        expected = XLSX.openxlsx(IOBuffer(bytes); mode = "rw")[1]["A1:K116"]
-        factories = (XLSX.readxlsx,
-                     io -> XLSX.openxlsx(io; enable_cache = true),
-                     io -> XLSX.openxlsx(io; enable_cache = false))
+        expected = XLSX.openxlsx(IOBuffer(bytes); mode="rw")[1]["A1:K116"]
+        factories = (
+            XLSX.readxlsx,
+            io -> XLSX.openxlsx(io; enable_cache=true),
+            io -> XLSX.openxlsx(io; enable_cache=false),
+        )
         cellvalues(ws, cells) = map(c -> XLSX.getdata(ws, c), cells)
         ranges = (
             (ws -> ws[:], expected),
@@ -684,10 +888,11 @@ end
         end
 
         # An uncached row iterator records the dimension only when it runs to the end.
-        ws = XLSX.openxlsx(IOBuffer(bytes); enable_cache = false)[1]
-        for _ in XLSX.eachrow(ws) end
+        ws = XLSX.openxlsx(IOBuffer(bytes); enable_cache=false)[1]
+        for _ in XLSX.eachrow(ws)
+        end
         @test ws.dimension == XLSX.CellRange("A1:K116")
-        ws = XLSX.openxlsx(IOBuffer(bytes); enable_cache = false)[1]
+        ws = XLSX.openxlsx(IOBuffer(bytes); enable_cache=false)[1]
         for _ in XLSX.eachrow(ws)
             break
         end
@@ -697,8 +902,12 @@ end
         for enable_cache in (true, false)
             ws = XLSX.openxlsx(joinpath(data_directory, "simple.xlsx"); enable_cache)[1]
             dimension = ws.dimension
-            ws[:]; ws[1:2, :]; ws[:, 2]; axes(ws, 2)
-            for _ in XLSX.eachrow(ws) end
+            ws[:]
+            ws[1:2, :]
+            ws[:, 2]
+            axes(ws, 2)
+            for _ in XLSX.eachrow(ws)
+            end
             @test ws.dimension === dimension
         end
 
@@ -714,17 +923,43 @@ end
         emptyrow[1, 1] = 1
         sheets = (
             ("<sheetData/>", "A1:A1", fill(missing, 1, 1)),
-            ("<sheetData><row r=\"7\" ht=\"18\" customHeight=\"1\"/></sheetData>", "A1:A1", fill(missing, 1, 1)),
-            ("<sheetData><row r=\"3\"><c r=\"C3\"><v>11</v></c></row><row r=\"7\"><c r=\"E7\"><v>22</v></c></row></sheetData>", "C3:E7", sparse),
+            (
+                "<sheetData><row r=\"7\" ht=\"18\" customHeight=\"1\"/></sheetData>",
+                "A1:A1",
+                fill(missing, 1, 1),
+            ),
+            (
+                "<sheetData><row r=\"3\"><c r=\"C3\"><v>11</v></c></row><row r=\"7\"><c r=\"E7\"><v>22</v></c></row></sheetData>",
+                "C3:E7",
+                sparse,
+            ),
             # a formatting-only cell extends the dimension
-            ("<sheetData><row r=\"2\"><c r=\"B2\"><v>11</v></c></row><row r=\"4\"><c r=\"D4\" s=\"0\"/></row></sheetData>", "B2:D4", styled),
-            ("<sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>hi</t></is></c></row><row r=\"2\"><c r=\"B2\"><v>5</v></c></row></sheetData>", "A1:B2", inline),
+            (
+                "<sheetData><row r=\"2\"><c r=\"B2\"><v>11</v></c></row><row r=\"4\"><c r=\"D4\" s=\"0\"/></row></sheetData>",
+                "B2:D4",
+                styled,
+            ),
+            (
+                "<sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>hi</t></is></c></row><row r=\"2\"><c r=\"B2\"><v>5</v></c></row></sheetData>",
+                "A1:B2",
+                inline,
+            ),
             # a row without cells still extends the rows
-            ("<sheetData><row r=\"2\"><c r=\"B2\"><v>1</v></c></row><row r=\"5\" ht=\"18\" customHeight=\"1\"/></sheetData>", "B2:B5", emptyrow),
+            (
+                "<sheetData><row r=\"2\"><c r=\"B2\"><v>1</v></c></row><row r=\"5\" ht=\"18\" customHeight=\"1\"/></sheetData>",
+                "B2:B5",
+                emptyrow,
+            ),
         )
         for (sheetdata, dimension, reference) in sheets
-            path = patch_xlsx_entry(joinpath(src_data_directory, "blank.xlsx"), "xl/worksheets/sheet1.xml",
-                _ -> "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" * sheetdata * "</worksheet>")
+            path = patch_xlsx_entry(
+                joinpath(src_data_directory, "blank.xlsx"),
+                "xl/worksheets/sheet1.xml",
+                _ ->
+                    "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" *
+                    sheetdata *
+                    "</worksheet>",
+            )
             try
                 rng = XLSX.CellRange(dimension)
                 top, left = rng.start.row_number, rng.start.column_number
@@ -757,7 +992,7 @@ end
 
     f = XLSX.newxlsx()
     s = f[1]
-    for i = 10:20, j = 10:20
+    for i in 10:20, j in 10:20
         s[i, j] = i + j
     end
     XLSX.set_dimension!(s, XLSX.CellRange(XLSX.CellRef("J10"), XLSX.CellRef("T20")))
@@ -769,12 +1004,17 @@ end
     @testset "Worksheet ranges across cache modes" begin
         for filename in ("simple.xlsx", "strict.xlsx", "NoDim.xlsx")
             bytes = read(joinpath(data_directory, filename))
-            writable = XLSX.openxlsx(IOBuffer(bytes); mode = "rw")
+            writable = XLSX.openxlsx(IOBuffer(bytes); mode="rw")
             expected = writable[1][:]
-            range = "A1:" * XLSX.encode_column_number(size(expected, 2)) * string(size(expected, 1))
-            for openfile in (XLSX.readxlsx,
-                             io -> XLSX.openxlsx(io; enable_cache = true),
-                             io -> XLSX.openxlsx(io; enable_cache = false))
+            range =
+                "A1:" *
+                XLSX.encode_column_number(size(expected, 2)) *
+                string(size(expected, 1))
+            for openfile in (
+                XLSX.readxlsx,
+                io -> XLSX.openxlsx(io; enable_cache=true),
+                io -> XLSX.openxlsx(io; enable_cache=false),
+            )
                 xf = openfile(IOBuffer(bytes))
                 @test XLSX.sheetnames(xf) == XLSX.sheetnames(writable)
                 @test isequal(xf[1][range], expected)
@@ -793,9 +1033,16 @@ end
                 for n in zip_names(r)
                     bytes = zip_readentry(r, n)
                     if n in ("xl/_rels/workbook.xml.rels", "[Content_Types].xml")
-                        bytes = Vector{UInt8}(replace(String(bytes), "worksheets/sheet1.xml" => "worksheets/Data.xml"))
+                        bytes = Vector{UInt8}(
+                            replace(
+                                String(bytes),
+                                "worksheets/sheet1.xml" => "worksheets/Data.xml",
+                            ),
+                        )
                     end
-                    zip_newfile(w, n == "xl/worksheets/sheet1.xml" ? "xl/worksheets/Data.xml" : n)
+                    zip_newfile(
+                        w, n == "xl/worksheets/sheet1.xml" ? "xl/worksheets/Data.xml" : n
+                    )
                     write(w, bytes)
                 end
             end
@@ -809,9 +1056,11 @@ end
         SAVE_FILES && save_outfile("renamed_part.xlsx")
     end
     @testset "negative number in a date-formatted cell" begin
-        f = XLSX.newxlsx(); s = f[1]
+        f = XLSX.newxlsx()
+        s = f[1]
         st = Int(XLSX.get_num_style_index(s, 14).id)
-        @test XLSX.process_tv(f.workbook, "", "-1", st) == (XLSX.CT_INT, reinterpret(UInt64, Int64(-1)))
+        @test XLSX.process_tv(f.workbook, "", "-1", st) ==
+            (XLSX.CT_INT, reinterpret(UInt64, Int64(-1)))
         @test XLSX.process_tv(f.workbook, "", "-1.5", st)[1] == XLSX.CT_FLOAT
     end
     @testset "a datetime that rounds up to midnight" begin
@@ -835,13 +1084,21 @@ end
         end
     end
     bytes = take!(io)
-    err = try XLSX.readxlsx(IOBuffer(bytes)); nothing catch e; e end
+    err = try
+        XLSX.readxlsx(IOBuffer(bytes))
+        nothing
+    catch e
+        e
+    end
     @test err isa XLSX.XLSXError
 end
 
 @testset "streamed rows can be kept" begin
-    xf = XLSX.newxlsx(); s = xf[1]
-    s["A1"] = 1; s["A2"] = 2; s["A3"] = 3
+    xf = XLSX.newxlsx()
+    s = xf[1]
+    s["A1"] = 1
+    s["A2"] = 2
+    s["A3"] = 3
     XLSX.writexlsx("rows.xlsx", xf; overwrite=true)
     XLSX.openxlsx("rows.xlsx"; enable_cache=false) do f
         rows = collect(XLSX.eachrow(f[1]))
@@ -850,8 +1107,10 @@ end
 end
 
 @testset "read-only strings need no source" begin
-    xf = XLSX.newxlsx(); xf[1]["A1"] = "hello"
-    io = IOBuffer(); XLSX.writexlsx(io, xf)
+    xf = XLSX.newxlsx()
+    xf[1]["A1"] = "hello"
+    io = IOBuffer()
+    XLSX.writexlsx(io, xf)
     src = IOBuffer(take!(io); read=true, write=true)
     r = XLSX.readxlsx(src)
     truncate(src, 0)
@@ -860,7 +1119,8 @@ end
 
 @testset "a dimension recorded too small" begin
     function rezip(xf, part, f)
-        io = IOBuffer(); XLSX.writexlsx(io, xf)
+        io = IOBuffer()
+        XLSX.writexlsx(io, xf)
         src = ZipReader(take!(io))
         out = IOBuffer()
         ZipWriter(out) do w
@@ -872,9 +1132,14 @@ end
         end
         return take!(out)
     end
-    xf = XLSX.newxlsx(); s = xf[1]
+    xf = XLSX.newxlsx()
+    s = xf[1]
     s["A1"] = [1 2 3; 4 5 6; 7 8 9]
-    bytes = rezip(xf, "xl/worksheets/sheet1.xml", t -> replace(t, r"<dimension ref=\"[^\"]*\"/>" => "<dimension ref=\"A1\"/>"))
+    bytes = rezip(
+        xf,
+        "xl/worksheets/sheet1.xml",
+        t -> replace(t, r"<dimension ref=\"[^\"]*\"/>" => "<dimension ref=\"A1\"/>"),
+    )
     # Read-only, the recorded dimension is used until the cache is filled, which
     # widens it to the cells.
     r = XLSX.readxlsx(IOBuffer(bytes))[1]
@@ -887,7 +1152,9 @@ end
 
 @testset "a cell metadata index out of range" begin
     wb = XLSX.newxlsx().workbook
-    @test_throws XLSX.XLSXError XLSX.Cell(wb, XLSX.CellRef("A1"), "", "", "1", "70000", false)
+    @test_throws XLSX.XLSXError XLSX.Cell(
+        wb, XLSX.CellRef("A1"), "", "", "1", "70000", false
+    )
     @test XLSX.Cell(wb, XLSX.CellRef("A1"), "", "", "1", "1", false).meta == 1
 end
 
@@ -895,11 +1162,11 @@ end
     @test !XLSX.is_encrypted_xlsx(IOBuffer(UInt8[0xd0, 0xcf, 0x11, 0xe0]))
     # a version-4 compound file (4096-byte sectors) whose directory is in sector 1
     b = zeros(UInt8, 3 * 4096)
-    b[0x1E+1:0x1E+2] = reinterpret(UInt8, [UInt16(12)])
-    b[0x30+1:0x30+4] = reinterpret(UInt8, [UInt32(1)])
+    b[(0x1E + 1):(0x1E + 2)] = reinterpret(UInt8, [UInt16(12)])
+    b[(0x30 + 1):(0x30 + 4)] = reinterpret(UInt8, [UInt32(1)])
     name = transcode(UInt16, "EncryptionInfo")
     off = 2 * 4096
-    b[off+1:off+2*length(name)] = reinterpret(UInt8, name)
-    b[off+65:off+66] = reinterpret(UInt8, [UInt16(2 * length(name) + 2)])
+    b[(off + 1):(off + 2 * length(name))] = reinterpret(UInt8, name)
+    b[(off + 65):(off + 66)] = reinterpret(UInt8, [UInt16(2 * length(name) + 2)])
     @test XLSX.is_encrypted_xlsx(IOBuffer(b))
 end

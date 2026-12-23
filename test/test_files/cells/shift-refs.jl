@@ -5,8 +5,10 @@
     ins_cols(at, n=1) = E(:column, at, n)
     del_cols(at, n=1) = E(:column, at, -n)
     F(f, e; own="Data") = XLSX._shift_formula(f, e; own_sheet=own)
-    R(s, e) = (r = XLSX._shift_cellrange(XLSX.CellRange(s), e); isnothing(r) ? nothing : string(r))
-    C(s, e) = (r = XLSX._shift_cellref(XLSX.CellRef(s), e); isnothing(r) ? nothing : string(r))
+    R(s, e) =
+        (r=XLSX._shift_cellrange(XLSX.CellRange(s), e); isnothing(r) ? nothing : string(r))
+    C(s, e) =
+        (r=XLSX._shift_cellref(XLSX.CellRef(s), e); isnothing(r) ? nothing : string(r))
     MAXR, MAXC = XLSX.EXCEL_MAX_ROWS, XLSX.EXCEL_MAX_COLS
 
     @testset "edits" begin
@@ -79,7 +81,7 @@
         @test F("=Data!A5", ins_rows(1); own=nothing) == "=Data!A6"       # a defined name
         @test F("=A5", ins_rows(1); own=nothing) == "=A5"
         @test F("='My Data'!A5+'My Data'!B2:B9", E(:row, 3, 1; sheet="My Data"); own="X") ==
-              "='My Data'!A6+'My Data'!B2:B10"
+            "='My Data'!A6+'My Data'!B2:B10"
         @test F("='It''s'!A5", E(:row, 1, 1; sheet="It's"); own="X") == "='It''s'!A6"
         @test F("=Data!B5", del_rows(5); own="X") == "=Data!#REF!"
 
@@ -102,15 +104,18 @@
 end
 
 @testset "lowercase references shift" begin
-    xf = XLSX.newxlsx(); s = xf[1]
-    s["A1"] = 1; s["B1"] = 2
+    xf = XLSX.newxlsx()
+    s = xf[1]
+    s["A1"] = 1
+    s["B1"] = 2
     XLSX.setFormula(s, "D1", "=b1*2")
     XLSX.insertColumns(s, "A")
     @test uppercase(XLSX.getFormula(s, "E1")) == "=C1*2"
 end
 
 @testset "names past column XFD" begin
-    xf = XLSX.newxlsx(); s = xf[1]
+    xf = XLSX.newxlsx()
+    s = xf[1]
     XLSX.setFormula(s, "A1", "=XYZ1+B1")
     XLSX.insertRows(s, 1)
     @test XLSX.getFormula(s, "A2") == "=XYZ1+B2"

@@ -8,7 +8,8 @@
     @test sheet1["B5"] == Date(2018, 3, 21)
     @test sheet1["B8"] == "palavra1"
 
-    @test XLSX.getcell(sheet1, "B2") == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B2"), "s", "", "0", "", false)
+    @test XLSX.getcell(sheet1, "B2") ==
+        XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B2"), "s", "", "0", "", false)
     refs(cells) = map(c -> string(c.ref), cells)
     @test refs(XLSX.getcell(sheet1, "B:C")) == [string(c, r) for r in 2:8, c in "BC"]
     @test refs(XLSX.getcell(sheet1, "1:2")) == ["B1" "C1"; "B2" "C2"]
@@ -29,11 +30,14 @@
     c = XLSX.getcell(sheet1, "B2")
     show(IOBuffer(), c)
     dct = Dict("a" => c)
-    @test dct["a"] == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B2"), "s", "", "0", "", false)
+    @test dct["a"] ==
+        XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B2"), "s", "", "0", "", false)
 
     # equality and hash
-    @test XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B2"), "s", "", "0", "", false) == XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B2"), "s", "", "0", "", false)
-    @test hash(dct["a"]) == hash(XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B2"), "s", "", "0", "", false))
+    @test XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B2"), "s", "", "0", "", false) ==
+        XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B2"), "s", "", "0", "", false)
+    @test hash(dct["a"]) ==
+        hash(XLSX.Cell(XLSX.get_workbook(f), XLSX.CellRef("B2"), "s", "", "0", "", false))
 
     sheet2 = f[2]
     sheet2_data = [1 2 3; 4 5 6; 7 8 9]
@@ -66,10 +70,13 @@ end
     s["A1:A3"] = "Hello world"
     s[2, 1:3] = 42
     s[[1, 3], 2:3] = true
-    @test s[1:3, [1, 2, 3]] == Any["Hello world" true true; 42 42 42; "Hello world" true true]
+    @test s[1:3, [1, 2, 3]] ==
+        Any["Hello world" true true; 42 42 42; "Hello world" true true]
     s[2, :] = 44
-    @test s[[1, 2, 3], 1:3] == Any["Hello world" true true; 44 44 44; "Hello world" true true]
-    @test s["Sheet1!A1:C3"] == Any["Hello world" true true; 44 44 44; "Hello world" true true]
+    @test s[[1, 2, 3], 1:3] ==
+        Any["Hello world" true true; 44 44 44; "Hello world" true true]
+    @test s["Sheet1!A1:C3"] ==
+        Any["Hello world" true true; 44 44 44; "Hello world" true true]
     @test s["Sheet1!A:C"] == Any["Hello world" true true; 44 44 44; "Hello world" true true]
     @test s["Sheet1!1:3"] == Any["Hello world" true true; 44 44 44; "Hello world" true true]
     s[:, :] = 0
@@ -80,7 +87,8 @@ end
     @test s[1:2:3, :] == Any[1 1 1; 1 1 1]
     @test s[1:2:3, 1] == Any[1, 1]
     s["A1,B2,C3"] = "non-contiguous"
-    @test s["Sheet1!A1,Sheet1!B2,Sheet1!C3"] == [["non-contiguous";;], ["non-contiguous";;], ["non-contiguous";;]]
+    @test s["Sheet1!A1,Sheet1!B2,Sheet1!C3"] ==
+        [["non-contiguous";;], ["non-contiguous";;], ["non-contiguous";;]]
     SAVE_FILES && save_outfile(f)
 
     f = XLSX.newxlsx()
@@ -90,10 +98,15 @@ end
     s[[1, 3], 2:3] = true
     @test s["A1:C3"] == Any["Hello world" true true; 42 43 44; "Hello world" true true]
     s["A2:C2"] = 44:2:48
-    @test s[[1, 2, 3], 1:3] == Any["Hello world" true true; 44 46 48; "Hello world" true true]
+    @test s[[1, 2, 3], 1:3] ==
+        Any["Hello world" true true; 44 46 48; "Hello world" true true]
     s["A2:C2"] = [98, 99, 100]
     s["A3:C3"] = ["goodbye World", "goodbye World", "goodbye World"]
-    @test s[[1, 2, 3], 1:3] == Any["Hello world" true true; 98 99 100; "goodbye World" "goodbye World" "goodbye World"]
+    @test s[[1, 2, 3], 1:3] == Any[
+        "Hello world" true true;
+        98 99 100;
+        "goodbye World" "goodbye World" "goodbye World"
+    ]
     SAVE_FILES && save_outfile(f)
 
     f = XLSX.newxlsx()
@@ -105,13 +118,16 @@ end
     s["Sheet1!A1"] = "Goodbye world"
     @test s["Sheet1!A1"] == "Goodbye world"
     s["Sheet1!A1:A3"] = "Goodbye cruel world"
-    @test s["Sheet1!A1:A3"] == ["Goodbye cruel world"; "Goodbye cruel world"; "Goodbye cruel world";;]
+    @test s["Sheet1!A1:A3"] ==
+        ["Goodbye cruel world"; "Goodbye cruel world"; "Goodbye cruel world";;]
     s["Sheet1!1:2"] = "Bright Lights"
     @test s["A1,B2,C3"] == [["Bright Lights";;], ["Bright Lights";;], [true;;]]
     s["Sheet1!C:D"] = "Beat my Retreat"
-    @test s["B1,C2,D3"] == [["Bright Lights";;], ["Beat my Retreat";;], ["Beat my Retreat";;]]
+    @test s["B1,C2,D3"] ==
+        [["Bright Lights";;], ["Beat my Retreat";;], ["Beat my Retreat";;]]
     s["Sheet1!B1,Sheet1!C2,Sheet1!D3"] = "Night Comes In"
-    @test s["Sheet1!B1,Sheet1!C2,Sheet1!D3"] == [["Night Comes In";;], ["Night Comes In";;], ["Night Comes In";;]]
+    @test s["Sheet1!B1,Sheet1!C2,Sheet1!D3"] ==
+        [["Night Comes In";;], ["Night Comes In";;], ["Night Comes In";;]]
     SAVE_FILES && save_outfile(f)
 
     f = XLSX.newxlsx()
@@ -123,13 +139,16 @@ end
     s["Sheet1!A1"] = "Goodbye world"
     @test f["Sheet1!A1"] == "Goodbye world"
     s["Sheet1!A1:A3"] = "Goodbye cruel world"
-    @test s["Sheet1!A1:A3"] == ["Goodbye cruel world"; "Goodbye cruel world"; "Goodbye cruel world";;]
+    @test s["Sheet1!A1:A3"] ==
+        ["Goodbye cruel world"; "Goodbye cruel world"; "Goodbye cruel world";;]
     s["Sheet1!1:2"] = "Bright Lights"
     @test s["A1,B2,C3"] == [["Bright Lights";;], ["Bright Lights";;], [true;;]]
     s["Sheet1!C:D"] = "Beat my Retreat"
-    @test s["B1,C2,D3"] == [["Bright Lights";;], ["Beat my Retreat";;], ["Beat my Retreat";;]]
+    @test s["B1,C2,D3"] ==
+        [["Bright Lights";;], ["Beat my Retreat";;], ["Beat my Retreat";;]]
     s["Sheet1!B1,Sheet1!C2,Sheet1!D3"] = "Night Comes In"
-    @test s["Sheet1!B1,Sheet1!C2,Sheet1!D3"] == [["Night Comes In";;], ["Night Comes In";;], ["Night Comes In";;]]
+    @test s["Sheet1!B1,Sheet1!C2,Sheet1!D3"] ==
+        [["Night Comes In";;], ["Night Comes In";;], ["Night Comes In";;]]
     @test_throws XLSX.XLSXError s["Sheet1!garbage"] = 1
     @test_throws XLSX.XLSXError s["garbage"] = 1
     @test_throws XLSX.XLSXError s["garbage1:garbage2"] = 1
@@ -146,12 +165,13 @@ end
     s[1:3, 1:2:5] = 99
     @test s[1:5, 1:5] == [99 3 99 5 99; 99 4 99 6 99; 99 5 99 7 99; 5 6 7 8 9; 6 7 8 9 10]
     s[1:2:5, 4:5] = -99
-    @test s[1:5, 1:5] == [99 3 99 -99 -99; 99 4 99 6 99; 99 5 99 -99 -99; 5 6 7 8 9; 6 7 8 -99 -99]
+    @test s[1:5, 1:5] ==
+        [99 3 99 -99 -99; 99 4 99 6 99; 99 5 99 -99 -99; 5 6 7 8 9; 6 7 8 -99 -99]
     s[[2, 4], [3, 5]] = 0
-    @test s[1:5, 1:5] == [99 3 99 -99 -99; 99 4 0 6 0; 99 5 99 -99 -99; 5 6 0 8 0; 6 7 8 -99 -99]
+    @test s[1:5, 1:5] ==
+        [99 3 99 -99 -99; 99 4 0 6 0; 99 5 99 -99 -99; 5 6 0 8 0; 6 7 8 -99 -99]
     @test s[[2, 4], [3, 5]] == [0 0; 0 0]
     SAVE_FILES && save_outfile(f)
-
 
     @testset "write column" begin
         filename = "setindex_forms.xlsx"
@@ -161,7 +181,7 @@ end
             sheet = xf[1]
             sheet[:, 2] = col_data
             sheet[51:100, 3] = col_data
-            sheet[2, 4, dim=1] = col_data
+            sheet[2, 4, dim = 1] = col_data
         end
         SAVE_FILES && save_outfile(filename)
 
@@ -170,8 +190,8 @@ end
 
             for (row, val) in enumerate(col_data)
                 @test sheet[row, 2] == val
-                @test sheet[50+row, 3] == val
-                @test sheet[row+1, 4] == val
+                @test sheet[50 + row, 3] == val
+                @test sheet[row + 1, 4] == val
             end
         end
     end
@@ -189,7 +209,7 @@ end
             sheet = xf[1]
             rows, cols = size(test_data)
             for c in 1:cols, r in 1:rows
-                @test sheet[r+6, c] == test_data[r, c]
+                @test sheet[r + 6, c] == test_data[r, c]
             end
         end
 
@@ -203,7 +223,7 @@ end
             sheet = xf[1]
             rows, cols = size(test_data)
             for c in 1:cols, r in 1:rows
-                @test sheet[r+6, c] == test_data[r, c]
+                @test sheet[r + 6, c] == test_data[r, c]
             end
         end
     end
@@ -221,7 +241,7 @@ end
             sheet = xf[1]
             rows, cols = size(test_data)
             for c in 1:cols, r in 1:rows
-                @test sheet[r+6, c] == test_data[r, c]
+                @test sheet[r + 6, c] == test_data[r, c]
             end
         end
 
@@ -235,7 +255,7 @@ end
             sheet = xf[1]
             rows, cols = size(test_data)
             for c in 1:cols, r in 1:rows
-                @test sheet[r+6, c] == test_data[r, c]
+                @test sheet[r + 6, c] == test_data[r, c]
             end
         end
     end
@@ -349,7 +369,8 @@ end
         @test [sh[3, 1], sh[3, 2]] == [5, 6]
         sh[:, 4] = [7, 8]
         @test [sh[1, 4], sh[2, 4]] == [7, 8]
-        for (r, c) in ((1:2, 1:2), (1, [1, 3]), ([1, 3], 2), (1:2, :), (:, :), (1:2:3, 1:2:3))
+        for (r, c) in
+            ((1:2, 1:2), (1, [1, 3]), ([1, 3], 2), (1:2, :), (:, :), (1:2:3, 1:2:3))
             @test_throws XLSX.XLSXError (sh[r, c] = [1, 2])
         end
         sh[1, [1, 3]] = 9                          # any other value still fills each cell
@@ -385,7 +406,8 @@ end
 
 @testset "cells off the sheet are refused" begin
     ws = XLSX.newxlsx("s")[1]
-    for (r, c) in ((0, 1), (1, 0), (-1, 1), (1_048_577, 1), (1, 16_385), (typemax(Int64), 1))
+    for (r, c) in
+        ((0, 1), (1, 0), (-1, 1), (1_048_577, 1), (1, 16_385), (typemax(Int64), 1))
         @test_throws XLSX.XLSXError ws[r, c] = 1
         @test_throws XLSX.XLSXError ws[r, c]
         @test_throws XLSX.XLSXError XLSX.CellRef(r, c)
@@ -435,7 +457,14 @@ end
         for n in zip_names(src)
             zip_newfile(w, n)
             t = zip_readentry(src, n, String)
-            write(w, replace(t, r"(t=\"b\"[^>]*><v>)1<" => s"\1true<", r"(t=\"b\"[^>]*><v>)0<" => s"\1false<"))
+            write(
+                w,
+                replace(
+                    t,
+                    r"(t=\"b\"[^>]*><v>)1<" => s"\1true<",
+                    r"(t=\"b\"[^>]*><v>)0<" => s"\1false<",
+                ),
+            )
         end
     end
     f = XLSX.readxlsx(seekstart(out))

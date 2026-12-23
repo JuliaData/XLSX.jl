@@ -6,7 +6,9 @@
 # Returns a CellRef at:
 # - (anchor_row + offset, anchol_col) if dim = 1 (operates on rows)
 # - (anchor_row, anchor_col + offset) if dim = 2 (operates on cols)
-function target_cell_ref_from_offset(anchor_row::Integer, anchor_col::Integer, offset::Integer, dim::Integer)::CellRef
+function target_cell_ref_from_offset(
+    anchor_row::Integer, anchor_col::Integer, offset::Integer, dim::Integer
+)::CellRef
     if dim == 1
         return CellRef(anchor_row + offset, anchor_col)
     elseif dim == 2
@@ -16,11 +18,17 @@ function target_cell_ref_from_offset(anchor_row::Integer, anchor_col::Integer, o
     end
 end
 
-function target_cell_ref_from_offset(anchor_cell::CellRef, offset::Integer, dim::Integer)::CellRef
-    return target_cell_ref_from_offset(row_number(anchor_cell), column_number(anchor_cell), offset, dim)
+function target_cell_ref_from_offset(
+    anchor_cell::CellRef, offset::Integer, dim::Integer
+)::CellRef
+    return target_cell_ref_from_offset(
+        row_number(anchor_cell), column_number(anchor_cell), offset, dim
+    )
 end
 
-const ALLOWED_TYPES = Union{Number,String,Bool,Dates.Date,Dates.Time,Dates.DateTime,Missing,Nothing,CellImage}
+const ALLOWED_TYPES = Union{
+    Number,String,Bool,Dates.Date,Dates.Time,Dates.DateTime,Missing,Nothing,CellImage
+}
 function process_vector(col) # Convert any disallowed types to strings. #239.
     if eltype(col) <: ALLOWED_TYPES
         # Case 1: All elements are of allowed types
@@ -113,28 +121,55 @@ function writetable!(
     column_formats=nothing,
     freeze_header::Bool=false,
 )
-    freeze_header && !write_columnnames &&
-        throw(XLSXError("`freeze_header=true` requires `write_columnnames=true`: there is no header row to freeze otherwise."))
-    as_table && !write_columnnames &&
-        throw(XLSXError("`as_table=true` requires `write_columnnames=true` — an Excel Table needs a header row, and `writetable!` is what writes it."))
-    !isnothing(totals) && !as_table &&
-        throw(XLSXError("`totals` requires `as_table=true` — there's no table to set a totals row on otherwise."))
+    freeze_header &&
+        !write_columnnames &&
+        throw(
+            XLSXError(
+                "`freeze_header=true` requires `write_columnnames=true`: there is no header row to freeze otherwise.",
+            ),
+        )
+    as_table &&
+        !write_columnnames &&
+        throw(
+            XLSXError(
+                "`as_table=true` requires `write_columnnames=true` — an Excel Table needs a header row, and `writetable!` is what writes it.",
+            ),
+        )
+    !isnothing(totals) &&
+        !as_table &&
+        throw(
+            XLSXError(
+                "`totals` requires `as_table=true` — there's no table to set a totals row on otherwise.",
+            ),
+        )
 
     col_count = length(data)
     row_count = _check_table_shape(data, columnnames)
-    widths, formats = _column_settings([string(c) for c in columnnames], column_widths, column_formats)
+    widths, formats = _column_settings(
+        [string(c) for c in columnnames], column_widths, column_formats
+    )
 
-    as_table && row_count <= 0 &&
-        throw(XLSXError("`as_table=true` requires at least one data row — Excel does not support header-only tables."))
+    as_table &&
+        row_count <= 0 &&
+        throw(
+            XLSXError(
+                "`as_table=true` requires at least one data row — Excel does not support header-only tables.",
+            ),
+        )
 
     anchor_row = row_number(anchor_cell)
     anchor_col = column_number(anchor_cell)
     start_from_anchor = 1
 
     # check before writing, so a refused table leaves the sheet untouched
-    as_table && _check_table_overlap(sheet,
-        CellRange(CellRef(anchor_row, anchor_col), CellRef(anchor_row + row_count, anchor_col + col_count - 1)),
-        table_name)
+    as_table && _check_table_overlap(
+        sheet,
+        CellRange(
+            CellRef(anchor_row, anchor_col),
+            CellRef(anchor_row + row_count, anchor_col + col_count - 1),
+        ),
+        table_name,
+    )
 
     if write_columnnames
         for c in 1:col_count
@@ -145,14 +180,17 @@ function writetable!(
     end
 
     data = [process_vector(col) for col in data]
-    data_rows = (anchor_row + 1 - start_from_anchor):(anchor_row - start_from_anchor + row_count)
+    data_rows =
+        (anchor_row + 1 - start_from_anchor):(anchor_row - start_from_anchor + row_count)
     data_cols = anchor_col:(anchor_col + col_count - 1)
     if row_count > 0 && _can_fill_directly(sheet, data_rows, data_cols)
         _fill_cells!(sheet, data, first(data_rows), anchor_col, row_count)
     else
         for r in 1:row_count
             for c in 1:col_count
-                target_cell_ref = CellRef(r + anchor_row - start_from_anchor, c + anchor_col - 1)
+                target_cell_ref = CellRef(
+                    r + anchor_row - start_from_anchor, c + anchor_col - 1
+                )
                 v = data[c][r]
                 sheet[target_cell_ref] = v
             end
@@ -176,7 +214,14 @@ function writetable!(
     if row_count > 0
         for (c, fmt) in formats
             col = anchor_col + c - 1
-            setUniformFormat(sheet, CellRange(CellRef(first_data_row, col), CellRef(first_data_row + row_count - 1, col)); format=fmt)
+            setUniformFormat(
+                sheet,
+                CellRange(
+                    CellRef(first_data_row, col),
+                    CellRef(first_data_row + row_count - 1, col),
+                );
+                format=fmt,
+            )
         end
     end
     freeze_header && freezePanes(sheet; nrows=anchor_row)
@@ -197,7 +242,12 @@ end
 # the cache holds the whole sheet and may be written.
 function _can_fill_directly(ws::Worksheet, rows::UnitRange{Int}, cols::UnitRange{Int})::Bool
     cache = ws.cache
-    (isnothing(cache) || !is_cache_enabled(ws) || !cache.is_full || !is_writable(get_xlsxfile(ws))) && return false
+    (
+        isnothing(cache) ||
+        !is_cache_enabled(ws) ||
+        !cache.is_full ||
+        !is_writable(get_xlsxfile(ws))
+    ) && return false
     for (r, rowcells) in cache.cells
         r in rows || continue
         any(in(cols), _rowcolumns(rowcells)) && return false
@@ -216,7 +266,11 @@ function _fill_cells!(ws::Worksheet, data, r0::Int, c0::Int, nrows::Int)
     if ncols <= 100
         # As a column table, so that `Tables.eachcolumn` reads each value with its
         # type known. Beyond 100 columns it loops, so gains nothing.
-        rows = Tables.rows(NamedTuple{ntuple(c -> Symbol(:c, c), ncols)}(Tuple(_as_vector(c) for c in data)))
+        rows = Tables.rows(
+            NamedTuple{ntuple(c -> Symbol(:c, c), ncols)}(
+                Tuple(_as_vector(c) for c in data)
+            ),
+        )
         _fill_rows!(ws, rows, Tables.schema(rows), r0, c0)   # its type is known there, not here
     else
         for i in 1:nrows, c in 1:ncols
@@ -226,8 +280,15 @@ function _fill_cells!(ws::Worksheet, data, r0::Int, c0::Int, nrows::Int)
     end
     r1, c1 = r0 + nrows - 1, c0 + ncols - 1
     d = get_dimension(ws)
-    set_dimension!(ws, CellRange(min(r0, row_number(d.start)), min(c0, column_number(d.start)),
-                                 max(r1, row_number(d.stop)), max(c1, column_number(d.stop))))
+    set_dimension!(
+        ws,
+        CellRange(
+            min(r0, row_number(d.start)),
+            min(c0, column_number(d.start)),
+            max(r1, row_number(d.stop)),
+            max(c1, column_number(d.stop)),
+        ),
+    )
     return nothing
 end
 
@@ -241,9 +302,11 @@ function _fill_rows!(ws::Worksheet, rows, sch::Tables.Schema, r0::Int, c0::Int)
     return nothing
 end
 
-function _fill_row!(ws::Worksheet, rowcells::RowCells, sch::Tables.Schema, row, r::Int, c0::Int)
+function _fill_row!(
+    ws::Worksheet, rowcells::RowCells, sch::Tables.Schema, row, r::Int, c0::Int
+)
     Tables.eachcolumn(sch, row) do v, c, _
-        _put_cell!(ws, rowcells, CellRef(r, c0 + c - 1), v)
+        return _put_cell!(ws, rowcells, CellRef(r, c0 + c - 1), v)
     end
     return nothing
 end
@@ -267,7 +330,11 @@ _table_cell_value(_) = nothing
         ws[ref] = v
         return nothing
     end
-    style = x isa Union{Dates.Date,Dates.DateTime,Dates.Time} ? id(default_cell_format(ws, x)) : UInt32(0)
+    style = if x isa Union{Dates.Date,Dates.DateTime,Dates.Time}
+        id(default_cell_format(ws, x))
+    else
+        UInt32(0)
+    end
     t, value = xlsx_encode(ws, x)
     _setrowcell!(rowcells, Cell(ref, value, style, UInt16(0), t, false))
     return nothing
@@ -277,14 +344,30 @@ end
 # to fit in a sheet.
 function _check_table_shape(data, columnnames)::Int
     col_count = length(data)
-    col_count != length(columnnames) && throw(XLSXError("Column count mismatch between `data` ($col_count columns) and `columnnames` ($(length(columnnames)) columns)."))
+    col_count != length(columnnames) && throw(
+        XLSXError(
+            "Column count mismatch between `data` ($col_count columns) and `columnnames` ($(length(columnnames)) columns).",
+        ),
+    )
     col_count <= 0 && throw(XLSXError("Can't write table with no columns."))
-    col_count > EXCEL_MAX_COLS && throw(XLSXError("`data` contains $col_count columns, but Excel only supports up to $EXCEL_MAX_COLS; must reduce `data` size"))
+    col_count > EXCEL_MAX_COLS && throw(
+        XLSXError(
+            "`data` contains $col_count columns, but Excel only supports up to $EXCEL_MAX_COLS; must reduce `data` size",
+        ),
+    )
     row_count = length(data[1])
-    row_count > EXCEL_MAX_ROWS - 1 && throw(XLSXError("`data` contains $row_count rows, but Excel only supports up to $(EXCEL_MAX_ROWS-1); must reduce `data` size"))
+    row_count > EXCEL_MAX_ROWS - 1 && throw(
+        XLSXError(
+            "`data` contains $row_count rows, but Excel only supports up to $(EXCEL_MAX_ROWS-1); must reduce `data` size",
+        ),
+    )
     if col_count > 1
         for c in 2:col_count
-            length(data[c]) != row_count && throw(XLSXError("Row count mismatch between column 1 ($row_count rows) and column $c ($(length(data[c])) rows)."))
+            length(data[c]) != row_count && throw(
+                XLSXError(
+                    "Row count mismatch between column 1 ($row_count rows) and column $c ($(length(data[c])) rows).",
+                ),
+            )
         end
     end
     return row_count
@@ -303,7 +386,9 @@ auto-generated name (via a bare call to addtable! with name="") only if the
 normalized name still collides with an existing table name or defined
 name — sheet names, unlike table names, don't share that namespace.
 """
-function _table_name_from_sheet(wb::Workbook, sheet::Worksheet, sheetname::AbstractString)::String
+function _table_name_from_sheet(
+    wb::Workbook, sheet::Worksheet, sheetname::AbstractString
+)::String
     candidate = string(normalizename(sheetname))
 
     if candidate != sheetname
@@ -319,7 +404,8 @@ function _table_name_from_sheet(wb::Workbook, sheet::Worksheet, sheetname::Abstr
     end
 
     if uppercase(candidate) ∈ existing_names ||
-       is_workbook_defined_name(wb, candidate) || is_worksheet_defined_name(sheet, candidate)
+        is_workbook_defined_name(wb, candidate) ||
+        is_worksheet_defined_name(sheet, candidate)
         @warn "Normalized table name `$candidate` (from sheet name `$sheetname`) collides with an existing table name or defined name; using an auto-generated table name instead."
         return ""
     end
@@ -376,11 +462,20 @@ julia> XLSX.writetable("table.xlsx", columns, colnames;
 
 See also: [`XLSX.writetable!`](@ref), [`XLSX.addtable!`](@ref), [`XLSX.settotals!`](@ref).
 """
-function writetable(filename::Union{AbstractString,IO}, data, columnnames; overwrite::Bool=false, sheetname::AbstractString="", anchor_cell::Union{AbstractString,CellRef}=CellRef("A1"),
-    as_table::Bool=false, table_name::AbstractString="", table_style::Union{AbstractString,Nothing}=nothing,
-    totals::Union{Nothing,AbstractVector{<:Pair}}=nothing, streaming::Bool=false, layout...
+function writetable(
+    filename::Union{AbstractString,IO},
+    data,
+    columnnames;
+    overwrite::Bool=false,
+    sheetname::AbstractString="",
+    anchor_cell::Union{AbstractString,CellRef}=CellRef("A1"),
+    as_table::Bool=false,
+    table_name::AbstractString="",
+    table_style::Union{AbstractString,Nothing}=nothing,
+    totals::Union{Nothing,AbstractVector{<:Pair}}=nothing,
+    streaming::Bool=false,
+    layout...,
 )
-
     if filename isa AbstractString && !overwrite
         isfile(filename) && throw(XLSXError("$filename already exists."))
     end
@@ -391,23 +486,46 @@ function writetable(filename::Union{AbstractString,IO}, data, columnnames; overw
 
     if streaming
         _check_streaming_options(anchor_cell, totals)
-        return _stream_sheets(filename, [(sheetname, (data, columnnames))]; overwrite, as_table,
-                              table_name, table_style, layout...)
+        return _stream_sheets(
+            filename,
+            [(sheetname, (data, columnnames))];
+            overwrite,
+            as_table,
+            table_name,
+            table_style,
+            layout...,
+        )
     end
 
     xf = open_empty_template(sheetname)
     sheet = xf[1]
 
-    writetable!(sheet, data, columnnames; anchor_cell=anchor_cell, as_table=as_table, table_name=table_name, table_style=table_style, totals=totals, layout...)
+    writetable!(
+        sheet,
+        data,
+        columnnames;
+        anchor_cell=anchor_cell,
+        as_table=as_table,
+        table_name=table_name,
+        table_style=table_style,
+        totals=totals,
+        layout...,
+    )
 
-    writexlsx(filename, xf, overwrite=overwrite)
+    return writexlsx(filename, xf; overwrite=overwrite)
 end
 
 function _check_streaming_options(anchor_cell::CellRef, totals)
-    anchor_cell == CellRef(1, 1) ||
-        throw(XLSXError("`streaming=true` writes from cell A1: `anchor_cell` can't be used with it."))
-    isnothing(totals) ||
-        throw(XLSXError("`streaming=true` can't write a totals row: use `as_table=true` and add totals with `settotals!` after opening the file with `mode=\"rw\"`."))
+    anchor_cell == CellRef(1, 1) || throw(
+        XLSXError(
+            "`streaming=true` writes from cell A1: `anchor_cell` can't be used with it."
+        ),
+    )
+    isnothing(totals) || throw(
+        XLSXError(
+            "`streaming=true` can't write a totals row: use `as_table=true` and add totals with `settotals!` after opening the file with `mode=\"rw\"`.",
+        ),
+    )
     return nothing
 end
 
@@ -461,15 +579,23 @@ julia> XLSX.writetable("report.xlsx"; overwrite=true, as_table=true, table_style
 
 See also: [`XLSX.writetable!`](@ref), [`XLSX.addtable!`](@ref), [`XLSX.settotals!`](@ref).
 """
-function writetable(filename::Union{AbstractString,IO}; overwrite::Bool=false,
-    as_table::Bool=false, table_style::Union{AbstractString,Nothing}=nothing, streaming::Bool=false,
-    anchor_cell=CellRef("A1"), kw...)
-
+function writetable(
+    filename::Union{AbstractString,IO};
+    overwrite::Bool=false,
+    as_table::Bool=false,
+    table_style::Union{AbstractString,Nothing}=nothing,
+    streaming::Bool=false,
+    anchor_cell=CellRef("A1"),
+    kw...,
+)
     for (sheetname, spec) in kw # do this before confirming isfile - ordering pinned in tests
-        spec isa Tuple{Any,Any} || throw(XLSXError(
-            "Keyword `$sheetname` must be a `(data, columnnames)` tuple, got `$(typeof(spec))`. " *
-            "This form takes columns and labels, not a table — to write a Tables.jl source " *
-            "directly, use `writetable(filename, :$sheetname => table)`."))
+        spec isa Tuple{Any,Any} || throw(
+            XLSXError(
+                "Keyword `$sheetname` must be a `(data, columnnames)` tuple, got `$(typeof(spec))`. " *
+                "This form takes columns and labels, not a table — to write a Tables.jl source " *
+                "directly, use `writetable(filename, :$sheetname => table)`.",
+            ),
+        )
     end
 
     anchors = _sheet_anchors(anchor_cell, length(kw))
@@ -478,8 +604,14 @@ function writetable(filename::Union{AbstractString,IO}; overwrite::Bool=false,
     end
 
     streaming && _check_streaming_anchors(anchors)
-    streaming && return _stream_sheets(filename, [(k, spec) for (k, spec) in kw];
-                                       overwrite, as_table, table_style, table_name_from_sheet=true)
+    streaming && return _stream_sheets(
+        filename,
+        [(k, spec) for (k, spec) in kw];
+        overwrite,
+        as_table,
+        table_style,
+        table_name_from_sheet=true,
+    )
 
     xf = open_empty_template()
     wb = get_workbook(xf)
@@ -498,10 +630,18 @@ function writetable(filename::Union{AbstractString,IO}; overwrite::Bool=false,
         end
 
         tname = as_table ? _table_name_from_sheet(wb, sheet, sheetname_str) : ""
-        writetable!(sheet, data, column_names; anchor_cell=anchors[k], as_table=as_table, table_name=tname, table_style=table_style)
+        writetable!(
+            sheet,
+            data,
+            column_names;
+            anchor_cell=anchors[k],
+            as_table=as_table,
+            table_name=tname,
+            table_style=table_style,
+        )
     end
 
-    writexlsx(filename, xf, overwrite=overwrite)
+    return writexlsx(filename, xf; overwrite=overwrite)
 end
 
 """
@@ -536,19 +676,29 @@ julia> XLSX.writetable("report.xlsx", [
 
 See also: [`XLSX.writetable!`](@ref), [`XLSX.addtable!`](@ref), [`XLSX.settotals!`](@ref).
 """
-function writetable(filename::Union{AbstractString,IO}, tables::Vector{Tuple{String,S,Vector{T}}};
-    overwrite::Bool=false, as_table::Bool=false, table_style::Union{AbstractString,Nothing}=nothing,
-    streaming::Bool=false, anchor_cell=CellRef("A1"),
+function writetable(
+    filename::Union{AbstractString,IO},
+    tables::Vector{Tuple{String,S,Vector{T}}};
+    overwrite::Bool=false,
+    as_table::Bool=false,
+    table_style::Union{AbstractString,Nothing}=nothing,
+    streaming::Bool=false,
+    anchor_cell=CellRef("A1"),
 ) where {S<:Vector{U} where {U},T<:Union{String,Symbol}}
-
     anchors = _sheet_anchors(anchor_cell, length(tables))
     if filename isa AbstractString && !overwrite
         isfile(filename) && throw(XLSXError("$filename already exists."))
     end
 
     streaming && _check_streaming_anchors(anchors)
-    streaming && return _stream_sheets(filename, [(n, (d, c)) for (n, d, c) in tables];
-                                       overwrite, as_table, table_style, table_name_from_sheet=true)
+    streaming && return _stream_sheets(
+        filename,
+        [(n, (d, c)) for (n, d, c) in tables];
+        overwrite,
+        as_table,
+        table_style,
+        table_name_from_sheet=true,
+    )
 
     xf = open_empty_template()
     wb = get_workbook(xf)
@@ -564,8 +714,16 @@ function writetable(filename::Union{AbstractString,IO}, tables::Vector{Tuple{Str
         end
 
         tname = as_table ? _table_name_from_sheet(wb, sheet, sheetname) : ""
-        writetable!(sheet, data, column_names; anchor_cell=anchors[k], as_table=as_table, table_name=tname, table_style=table_style)
+        writetable!(
+            sheet,
+            data,
+            column_names;
+            anchor_cell=anchors[k],
+            as_table=as_table,
+            table_name=tname,
+            table_style=table_style,
+        )
     end
 
-    writexlsx(filename, xf, overwrite=overwrite)
+    return writexlsx(filename, xf; overwrite=overwrite)
 end

@@ -25,16 +25,30 @@
 
     # XML compared as elements, attributes in any order, whitespace between elements ignored.
     function canon(n)
-        XML.nodetype(n) == XML.Text && return isempty(strip(XML.value(n))) ? nothing : XML.value(n)
+        XML.nodetype(n) == XML.Text &&
+            return isempty(strip(XML.value(n))) ? nothing : XML.value(n)
         XML.nodetype(n) == XML.Element || return nothing
-        return (XML.tag(n), sort(collect(something(XML.attributes(n), Dict{String,String}()))),
-                filter(!isnothing, [canon(c) for c in XML.children(n)]))
+        return (
+            XML.tag(n),
+            sort(collect(something(XML.attributes(n), Dict{String,String}()))),
+            filter(!isnothing, [canon(c) for c in XML.children(n)]),
+        )
     end
-    xmlroot(s) = first(c for c in XML.children(parse(s, XML.Node)) if XML.nodetype(c) == XML.Element)
+    xmlroot(s) =
+        first(c for c in XML.children(parse(s, XML.Node)) if XML.nodetype(c) == XML.Element)
     same_xml(a, b) = canon(xmlroot(a)) == canon(xmlroot(b))
-    rels(s) = Set((n["Id"], n["Type"], n["Target"]) for n in XML.children(xmlroot(s)) if XML.nodetype(n) == XML.Element)
-    content_types(s) = Set(sort(collect(XML.attributes(n))) for n in XML.children(xmlroot(s)) if XML.nodetype(n) == XML.Element)
-    top(s, name) = [canon(c) for c in XML.children(xmlroot(s)) if XML.nodetype(c) == XML.Element && XLSX.localname(c) == name]
+    rels(s) = Set(
+        (n["Id"], n["Type"], n["Target"]) for
+        n in XML.children(xmlroot(s)) if XML.nodetype(n) == XML.Element
+    )
+    content_types(s) = Set(
+        sort(collect(XML.attributes(n))) for
+        n in XML.children(xmlroot(s)) if XML.nodetype(n) == XML.Element
+    )
+    top(s, name) = [
+        canon(c) for c in XML.children(xmlroot(s)) if
+        XML.nodetype(c) == XML.Element && XLSX.localname(c) == name
+    ]
 
     @testset "parts XLSX.jl doesn't model" begin
         before = zipped(fixture("roundtrip_excel.xlsx"))
@@ -44,22 +58,40 @@
 
         # Untouched parts are kept as they were
         for n in names(after)
-            occursin(r"^(xl/(pivotCache|pivotTables|slicers|slicerCaches|timelines|timelineCaches|externalLinks|tables|drawings|theme)/|customXml/|xl/comments|xl/styles)", n) || continue
-            @test entry(before, n) == entry(after, n) || (endswith(n, ".vml") ? false : same_xml(entry(before, n), entry(after, n)))
+            occursin(
+                r"^(xl/(pivotCache|pivotTables|slicers|slicerCaches|timelines|timelineCaches|externalLinks|tables|drawings|theme)/|customXml/|xl/comments|xl/styles)",
+                n,
+            ) || continue
+            @test entry(before, n) == entry(after, n) || (
+                endswith(n, ".vml") ? false : same_xml(entry(before, n), entry(after, n))
+            )
         end
 
         # Every relationship, and every content type but calcChain's
         for n in names(after)
-            endswith(n, ".rels") && @test issubset(rels(entry(before, n)), rels(entry(after, n)))
+            endswith(n, ".rels") &&
+                @test issubset(rels(entry(before, n)), rels(entry(after, n)))
         end
         ct_before = content_types(entry(before, "[Content_Types].xml"))
         ct_after = content_types(entry(after, "[Content_Types].xml"))
-        @test setdiff(ct_before, ct_after) == Set([sort(["PartName" => "/xl/calcChain.xml",
-            "ContentType" => "application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml"])])
+        @test setdiff(ct_before, ct_after) == Set([
+            sort([
+                "PartName" => "/xl/calcChain.xml",
+                "ContentType" => "application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml",
+            ]),
+        ])
 
         # The workbook keeps its pivot caches, external references and slicer and timeline caches
-        wb_before, wb_after = entry(before, "xl/workbook.xml"), entry(after, "xl/workbook.xml")
-        for name in ("pivotCaches", "externalReferences", "extLst", "sheets", "bookViews", "workbookPr")
+        wb_before, wb_after = entry(before, "xl/workbook.xml"),
+        entry(after, "xl/workbook.xml")
+        for name in (
+            "pivotCaches",
+            "externalReferences",
+            "extLst",
+            "sheets",
+            "bookViews",
+            "workbookPr",
+        )
             @test top(wb_before, name) == top(wb_after, name)
         end
 
@@ -67,14 +99,21 @@
         # the table, the pivot's slicer and timeline
         for n in ("xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml")
             s_before, s_after = entry(before, n), entry(after, n)
-            kept = [XLSX.localname(c) for c in XML.children(xmlroot(s_before)) if XML.nodetype(c) == XML.Element]
+            kept = [
+                XLSX.localname(c) for
+                c in XML.children(xmlroot(s_before)) if XML.nodetype(c) == XML.Element
+            ]
             for name in setdiff(kept, ["sheetData", "dimension"])
                 @test top(s_before, name) == top(s_after, name)
             end
         end
         # A row Excel fitted to its wrapped text stays fitted, not fixed at its height
-        @test occursin(r"<row r=\"27\"[^>]* ht=\"101.5\"", entry(after, "xl/worksheets/sheet1.xml"))
-        @test !occursin(r"<row r=\"27\"[^>]*customHeight", entry(after, "xl/worksheets/sheet1.xml"))
+        @test occursin(
+            r"<row r=\"27\"[^>]* ht=\"101.5\"", entry(after, "xl/worksheets/sheet1.xml")
+        )
+        @test !occursin(
+            r"<row r=\"27\"[^>]*customHeight", entry(after, "xl/worksheets/sheet1.xml")
+        )
 
         # And it reads back: the pivot table's values, the external formula, the edit
         io = IOBuffer()
@@ -83,9 +122,11 @@
         XLSX.writexlsx(io, xf)
         r = XLSX.readxlsx(IOBuffer(take!(io)))
         @test r["Pivot"]["A3"] == "Row Labels" && r["Pivot"]["B8"] == 12612
-        @test XLSX.getFormula(r["Data"], "H1") == "=[1]Sheet1!\$A\$1" && r["Data"]["H1"] == 42
+        @test XLSX.getFormula(r["Data"], "H1") == "=[1]Sheet1!\$A\$1" &&
+            r["Data"]["H1"] == 42
         @test r["Data"]["Z1"] == "edited"
-        @test length(XLSX.getSparklines(r["Data"])) == 1 && length(XLSX.getShapes(r["Data"])) == 1
+        @test length(XLSX.getSparklines(r["Data"])) == 1 &&
+            length(XLSX.getShapes(r["Data"])) == 1
         @test XLSX.getComment(r["Data"], "H2").text == "a note"
         SAVE_FILES && save_outfile(xf)
     end
@@ -110,8 +151,12 @@
         XLSX.writexlsx(io, xf)
         a = app(XLSX.ZipArchives.ZipReader(take!(io)))
         @test occursin("Planilhas", a) && !occursin("Worksheets", a)
-        @test [m[1] for m in eachmatch(r"<vt:lpstr>([^<]*)</vt:lpstr>", match(r"<TitlesOfParts>.*</TitlesOfParts>"s, a).match)] ==
-              ["Plan1", "Nova"]
+        @test [
+            m[1] for m in eachmatch(
+                r"<vt:lpstr>([^<]*)</vt:lpstr>",
+                match(r"<TitlesOfParts>.*</TitlesOfParts>"s, a).match,
+            )
+        ] == ["Plan1", "Nova"]
         @test occursin(r"<vt:i4>2</vt:i4>", a)
         SAVE_FILES && save_outfile(xf)
     end
@@ -121,7 +166,8 @@
         # rows inserted below keep it
         xf = XLSX.newxlsx()
         s = xf[1]
-        s["A1"] = 1; s["A2"] = 2
+        s["A1"] = 1
+        s["A2"] = 2
         XLSX.setRowHeight(s, 2; height=30)
         XLSX.insertRows(s, 3)
         io = IOBuffer()
@@ -147,14 +193,23 @@
                 e isa XLSX.XLSXError || occursin("zip", sprint(showerror, e)) || rethrow()
                 continue   # files the other tests show can't be opened (encrypted, invalid)
             end
-            lost = setdiff(filter(n -> !endswith(n, "/"), names(before)), names(after), ["xl/calcChain.xml"])
+            lost = setdiff(
+                filter(n -> !endswith(n, "/"), names(before)),
+                names(after),
+                ["xl/calcChain.xml"],
+            )
             isempty(lost) || @info "parts lost from $f" lost
             @test isempty(lost)
             for n in intersect(names(before), names(after))
                 endswith(n, ".rels") || continue
                 ok = try
-                    issubset(Set((Id, get(XLSX.STRICT_TO_TRANSITIONAL, T, T), t) for (Id, T, t) in rels(entry(before, n))),
-                             rels(entry(after, n)))
+                    issubset(
+                        Set(
+                            (Id, get(XLSX.STRICT_TO_TRANSITIONAL, T, T), t) for
+                            (Id, T, t) in rels(entry(before, n))
+                        ),
+                        rels(entry(after, n)),
+                    )
                 catch
                     true   # not parsable as it was (a byte-order mark): nothing to compare
                 end

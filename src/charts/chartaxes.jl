@@ -4,22 +4,24 @@
 const AXIS_TAGS = ("catAx", "valAx", "dateAx", "serAx")
 
 const AXIS_ROLES = Dict(
-    :category => "catAx",
-    :value    => "valAx",
-    :date     => "dateAx",
-    :series   => "serAx",
+    :category => "catAx", :value => "valAx", :date => "dateAx", :series => "serAx"
 )
 
 function _axis_node(c::Chart, root::XML.Node, ax::ChartAxis)
-    isnothing(ax.axid) && throw(XLSXError(
-        "This axis has no `c:axId`, which the schema requires, so it cannot be located."))
+    isnothing(ax.axid) && throw(
+        XLSXError(
+            "This axis has no `c:axId`, which the schema requires, so it cannot be located.",
+        ),
+    )
     for el in _plotarea_children(root)
         localname(el) in AXIS_TAGS && _int_val(el, "axId") == ax.axid && return el
     end
-    throw(XLSXError("Chart `$(c.name)` has no axis with axId $(ax.axid)."))
+    return throw(XLSXError("Chart `$(c.name)` has no axis with axId $(ax.axid)."))
 end
 
-_axis_node(c::Chart, root::XML.Node, sel::Symbol) = _axis_node(c, root, _resolve_axis(c, root, sel))
+function _axis_node(c::Chart, root::XML.Node, sel::Symbol)
+    return _axis_node(c, root, _resolve_axis(c, root, sel))
+end
 
 # The axis's node in the current part, for getters. Setters call _axis_node with
 # the root they will rebuild instead.
@@ -27,33 +29,44 @@ _axnode(c::Chart, ax::AxisRef) = _axis_node(c, chart_root(c), ax)
 
 const _AXIS_PLACES = (:x, :y, :x2, :y2, :z)
 
-_axis_list(root::XML.Node) =
-    [parse_chart_axis(el) for el in _plotarea_children(root) if localname(el) in AXIS_TAGS]
+function _axis_list(root::XML.Node)
+    return [
+        parse_chart_axis(el) for
+        el in _plotarea_children(root) if localname(el) in AXIS_TAGS
+    ]
+end
 
-_axis_desc(ax::ChartAxis) =
-    "$(ax.kind) at $(something(ax.pos, "?")), axId $(something(ax.axid, "?"))" *
-    (ax.deleted ? " (deleted)" : "")
+function _axis_desc(ax::ChartAxis)
+    return "$(ax.kind) at $(something(ax.pos, "?")), axId $(something(ax.axid, "?"))" *
+           (ax.deleted ? " (deleted)" : "")
+end
 
 # The axes in `flat`, one group's, drawn horizontally, or vertically. `c:axPos` says
 # which, unless it doesn't tell a pair apart: openpyxl writes "l" for both. Excel goes by
 # the chart then: the category axis is horizontal except on bar charts, and of two value
 # axes the group's first is.
-function _drawn_axes(root::XML.Node, ids::Vector{Int64}, flat::Vector{ChartAxis}, horiz::Bool)
+function _drawn_axes(
+    root::XML.Node, ids::Vector{Int64}, flat::Vector{ChartAxis}, horiz::Bool
+)
     hits = [ax for ax in flat if (ax.pos in (:b, :t)) == horiz && !isnothing(ax.pos)]
     (length(hits) == 1 || length(flat) != 2) && return hits
-    g    = first(g for g in _group_nodes(root) if issetequal(_group_axids(g), ids))
+    g = first(g for g in _group_nodes(root) if issetequal(_group_axids(g), ids))
     cats = count(ax -> ax.kind !== :valAx, flat)
     cats <= 1 || return hits
-    first_h = cats == 0 ? flat[1].axid == first(_group_axids(g)) :
-              (flat[1].kind !== :valAx) != (_attr(first_element_with_tag(g, "barDir"), "val") == "bar")
+    first_h = if cats == 0
+        flat[1].axid == first(_group_axids(g))
+    else
+        (flat[1].kind !== :valAx) !=
+        (_attr(first_element_with_tag(g, "barDir"), "val") == "bar")
+    end
     return [flat[first_h == horiz ? 1 : 2]]
 end
 
 # Whether axis element `el` is drawn vertically.
 function _is_vertical(root::XML.Node, el::XML.Node)
-    ax  = parse_chart_axis(el)
+    ax = parse_chart_axis(el)
     ids = [_group_axids(g) for g in _group_nodes(root)]
-    k   = findfirst(s -> ax.axid in s, ids)
+    k = findfirst(s -> ax.axid in s, ids)
     (isnothing(k) || ax.kind === :serAx) && return ax.pos in (:l, :r)
     flat = [a for a in _axis_list(root) if a.axid in ids[k] && a.kind !== :serAx]
     return any(a -> a.axid == ax.axid, _drawn_axes(root, ids[k], flat, false))
@@ -63,22 +76,44 @@ end
 function _resolve_axis(c::Chart, root::XML.Node, sel::Symbol)::ChartAxis
     axes = _axis_list(root)
     if haskey(AXIS_ROLES, sel)
-        tag  = AXIS_ROLES[sel]
+        tag = AXIS_ROLES[sel]
         hits = [ax for ax in axes if String(ax.kind) == tag]
         length(hits) == 1 && return only(hits)
-        throw(XLSXError(isempty(hits) ?
-            "Chart `$(c.name)` has no :$sel axis." :
-            "Chart `$(c.name)` has $(length(hits)) :$sel axes (" *
-            join(_axis_desc.(hits), "; ") * "), so `:$sel` is ambiguous. " *
-            "Name the axis by where it is drawn instead: `:x`, `:y`, `:x2` or `:y2`."))
+        throw(
+            XLSXError(
+                if isempty(hits)
+                    "Chart `$(c.name)` has no :$sel axis."
+                else
+                    "Chart `$(c.name)` has $(length(hits)) :$sel axes (" *
+                    join(_axis_desc.(hits), "; ") *
+                    "), so `:$sel` is ambiguous. " *
+                    "Name the axis by where it is drawn instead: `:x`, `:y`, `:x2` or `:y2`."
+                end,
+            ),
+        )
     end
-    sel in _AXIS_PLACES || throw(XLSXError(
-        "Unknown axis `:$sel`. Use one of " * join((":$s" for s in _AXIS_PLACES), ", ") *
-        ", or an axis kind: :category, :value, :date, :series."))
-    isempty(axes) && throw(XLSXError(
-        "Chart `$(c.name)` has no axes" *
-        (any(n -> localname(n) in ("pieChart", "pie3DChart", "doughnutChart", "ofPieChart"),
-             _group_nodes(root)) ? "; pie and doughnut charts have none." : ".")))
+    sel in _AXIS_PLACES || throw(
+        XLSXError(
+            "Unknown axis `:$sel`. Use one of " *
+            join((":$s" for s in _AXIS_PLACES), ", ") *
+            ", or an axis kind: :category, :value, :date, :series.",
+        ),
+    )
+    isempty(axes) && throw(
+        XLSXError(
+            "Chart `$(c.name)` has no axes" * (
+                if any(
+                    n -> localname(n) in
+                    ("pieChart", "pie3DChart", "doughnutChart", "ofPieChart"),
+                    _group_nodes(root),
+                )
+                    "; pie and doughnut charts have none."
+                else
+                    "."
+                end
+            ),
+        ),
+    )
 
     # Each distinct set of axes the groups plot against, in document order: the
     # first is the primary pair, the next the secondary.
@@ -89,22 +124,30 @@ function _resolve_axis(c::Chart, root::XML.Node, sel::Symbol)::ChartAxis
     end
     secondary = sel in (:x2, :y2)
     k = secondary ? 2 : 1
-    length(sets) >= k || throw(XLSXError(
-        "Chart `$(c.name)` has no secondary axes, so it has no `:$sel` axis."))
+    length(sets) >= k || throw(
+        XLSXError("Chart `$(c.name)` has no secondary axes, so it has no `:$sel` axis.")
+    )
     mine = [ax for ax in axes if ax.axid in sets[k]]
 
     if sel === :z
         hits = [ax for ax in mine if ax.kind === :serAx]
-        isempty(hits) && throw(XLSXError(
-            "Chart `$(c.name)` has no depth axis (`c:serAx`); only 3-D charts have one."))
+        isempty(hits) && throw(
+            XLSXError(
+                "Chart `$(c.name)` has no depth axis (`c:serAx`); only 3-D charts have one.",
+            ),
+        )
     else
         flat = [ax for ax in mine if ax.kind !== :serAx]
         hits = _drawn_axes(root, sets[k], flat, sel in (:x, :x2))
     end
-    length(hits) == 1 || throw(XLSXError(
-        "Chart `$(c.name)` has no single $(sel === :z ? "depth" : (sel in (:x, :x2) ? "horizontal" : "vertical")) " *
-        "axis among its $(secondary ? "secondary" : "primary") axes (" *
-        join(_axis_desc.(mine), "; ") * "). Pick one from `getChartAxes(c)`."))
+    length(hits) == 1 || throw(
+        XLSXError(
+            "Chart `$(c.name)` has no single $(sel === :z ? "depth" : (sel in (:x, :x2) ? "horizontal" : "vertical")) " *
+            "axis among its $(secondary ? "secondary" : "primary") axes (" *
+            join(_axis_desc.(mine), "; ") *
+            "). Pick one from `getChartAxes(c)`.",
+        ),
+    )
     return only(hits)
 end
 
@@ -138,9 +181,13 @@ simpler: they name an axis by where it is drawn, as Excel's menus do.
 getChartAxes(c::Chart)::Vector{ChartAxis} = _axis_list(chart_root(c))
 
 function getChartAxes(c::Chart, role::Symbol)::Vector{ChartAxis}
-    haskey(AXIS_ROLES, role) || throw(XLSXError(
-        "Unknown axis role `:$role`. Use one of " *
-        join((":$k" for k in keys(AXIS_ROLES)), ", ") * "."))
+    haskey(AXIS_ROLES, role) || throw(
+        XLSXError(
+            "Unknown axis role `:$role`. Use one of " *
+            join((":$k" for k in keys(AXIS_ROLES)), ", ") *
+            ".",
+        ),
+    )
     tag = AXIS_ROLES[role]
     return [ax for ax in getChartAxes(c) if String(ax.kind) == tag]
 end
@@ -187,12 +234,16 @@ getChartAxis(c::Chart, which::Symbol)::ChartAxis = _resolve_axis(c, chart_root(c
 function getChartAxis(c::Chart, axid::Integer)::ChartAxis
     axes = getChartAxes(c)
     i = findfirst(ax -> ax.axid == axid, axes)
-    isnothing(i) && throw(XLSXError(
-        "Chart `$(c.name)` has no axis with axId $axid. Found: " *
-        join((string(something(ax.axid, "?")) for ax in axes), ", ") * ". " *
-        "An axId is Excel's identifier for an axis, not its position: use " *
-        "`getChartAxis(c, :x)` or `:y` to name an axis by where it is drawn, " *
-        "or `getChartAxes(c)[i]` for the i-th."))
+    isnothing(i) && throw(
+        XLSXError(
+            "Chart `$(c.name)` has no axis with axId $axid. Found: " *
+            join((string(something(ax.axid, "?")) for ax in axes), ", ") *
+            ". " *
+            "An axId is Excel's identifier for an axis, not its position: use " *
+            "`getChartAxis(c, :x)` or `:y` to name an axis by where it is drawn, " *
+            "or `getChartAxes(c)[i]` for the i-th.",
+        ),
+    )
     return axes[i]
 end
 
@@ -211,7 +262,7 @@ getAxisShapeProps(c::Chart, ax::AxisRef) = parse_drawing_shape_props(_wb(c), _ax
 Text body for the axis tick labels (`c:txPr`). `nothing` means none was written.
 The axis title's text is separate; see [`getAxisTitleText`](@ref).
 """
-getAxisTextProps(c::Chart, ax::AxisRef)  = parse_drawing_text(_wb(c), _axnode(c, ax))
+getAxisTextProps(c::Chart, ax::AxisRef) = parse_drawing_text(_wb(c), _axnode(c, ax))
 
 """
     getAxisTitleRef(c::Chart, ax::ChartAxis) -> Union{Nothing,String}
@@ -269,8 +320,9 @@ bound title has. `nothing` means the axis has no title, or the title has no
 `c:txPr`. Contrast [`getAxisTitleText`](@ref), the literal text in
 `c:tx/c:rich`, and [`getAxisTextProps`](@ref), the tick labels' formatting.
 """
-getAxisTitleTextProps(c::Chart, ax::AxisRef) =
-    parse_drawing_text(_wb(c), first_element_with_tag(_axnode(c, ax), "title"))
+function getAxisTitleTextProps(c::Chart, ax::AxisRef)
+    return parse_drawing_text(_wb(c), first_element_with_tag(_axnode(c, ax), "title"))
+end
 
 """
     getAxisGridlines(c::Chart, ax::ChartAxis; minor=false) -> Union{Nothing,DrawingShapeProps}
@@ -283,20 +335,31 @@ no `c:spPr` means gridlines are drawn with inherited formatting, and comes back
 as a `DrawingShapeProps` with every field absent — so `isnothing` answers "are
 there gridlines?" and the returned value answers "how are they formatted?".
 """
-getAxisGridlines(c::Chart, ax::AxisRef; minor::Bool=false) =
-    _optional_spPr(c, _axnode(c, ax), minor ? "minorGridlines" : "majorGridlines")
+function getAxisGridlines(c::Chart, ax::AxisRef; minor::Bool=false)
+    return _optional_spPr(c, _axnode(c, ax), minor ? "minorGridlines" : "majorGridlines")
+end
 
 _is_axis(k::Symbol) = String(k) in AXIS_TAGS
-const _KIND_WORDS = Dict(:catAx => "category", :valAx => "value", :dateAx => "date", :serAx => "series",
-                         :barChart => "column or bar", :bar3DChart => "3-D column or bar", :ofPieChart => "of-pie")
+const _KIND_WORDS = Dict(
+    :catAx => "category",
+    :valAx => "value",
+    :dateAx => "date",
+    :serAx => "series",
+    :barChart => "column or bar",
+    :bar3DChart => "3-D column or bar",
+    :ofPieChart => "of-pie",
+)
 
 # Checks the kind the axis has now, not when `ax` was read: Excel keeps the axId
 # when a category axis is switched to a date axis.
 function _require_kind(n::XML.Node, kinds::Tuple, what::AbstractString)
     k = Symbol(localname(n))
-    k in kinds || throw(XLSXError(
-        "Only $(join((_KIND_WORDS[x] for x in kinds), " and ")) $(_is_axis(k) ? "axes" : "charts") have " *
-        "$what; this is a $(get(_KIND_WORDS, k, replace(String(k), "Chart" => ""))) $(_is_axis(k) ? "axis" : "chart")."))
+    return k in kinds || throw(
+        XLSXError(
+            "Only $(join((_KIND_WORDS[x] for x in kinds), " and ")) $(_is_axis(k) ? "axes" : "charts") have " *
+            "$what; this is a $(get(_KIND_WORDS, k, replace(String(k), "Chart" => ""))) $(_is_axis(k) ? "axis" : "chart").",
+        ),
+    )
 end
 
 """
@@ -325,8 +388,9 @@ end
 The format code from `c:numFmt/@formatCode`. Ignored by Excel when
 [`getAxisNumberFormatLinked`](@ref) is `true`.
 """
-getAxisNumberFormatCode(c::Chart, ax::AxisRef) =
-    _attr(first_element_with_tag(_axnode(c, ax), "numFmt"), "formatCode")
+function getAxisNumberFormatCode(c::Chart, ax::AxisRef)
+    return _attr(first_element_with_tag(_axnode(c, ax), "numFmt"), "formatCode")
+end
 
 """
     getAxisNumberFormatLinked(c::Chart, ax::ChartAxis) -> Union{Nothing,Bool}
@@ -360,7 +424,7 @@ getAxisMinorTickMark(c::Chart, ax::AxisRef) = _sym_val(_axnode(c, ax), "minorTic
 
 `c:tickLblPos` — `:high`, `:low`, `:nextTo` or `:none`.
 """
-getAxisTickLabelPos(c::Chart, ax::AxisRef)  = _sym_val(_axnode(c, ax), "tickLblPos")
+getAxisTickLabelPos(c::Chart, ax::AxisRef) = _sym_val(_axnode(c, ax), "tickLblPos")
 
 """
     getAxisOrientation(c::Chart, ax::ChartAxis) -> Union{Nothing,Symbol}
@@ -371,7 +435,9 @@ plotted in reverse order.
 Throws if the axis has no `c:scaling`: the schema requires it, so its absence
 means a malformed chart part rather than an inherited value.
 """
-getAxisOrientation(c::Chart, ax::AxisRef) = _sym_val(_axis_scaling(_axnode(c, ax)), "orientation")
+function getAxisOrientation(c::Chart, ax::AxisRef)
+    return _sym_val(_axis_scaling(_axnode(c, ax)), "orientation")
+end
 
 """
     getAxisMin(c::Chart, ax::ChartAxis) -> Union{Nothing,Float64}
@@ -379,14 +445,14 @@ getAxisOrientation(c::Chart, ax::AxisRef) = _sym_val(_axis_scaling(_axnode(c, ax
 Fixed lower bound from `c:scaling/c:min`. `nothing` means Excel scales the axis
 automatically, which is the usual case; a value means the user fixed the bound.
 """
-getAxisMin(c::Chart, ax::AxisRef)     = _num_val(_axis_scaling(_axnode(c, ax)), "min")
+getAxisMin(c::Chart, ax::AxisRef) = _num_val(_axis_scaling(_axnode(c, ax)), "min")
 
 """
     getAxisMax(c::Chart, ax::ChartAxis) -> Union{Nothing,Float64}
 
 Fixed upper bound from `c:scaling/c:max`. `nothing` means automatic.
 """
-getAxisMax(c::Chart, ax::AxisRef)     = _num_val(_axis_scaling(_axnode(c, ax)), "max")
+getAxisMax(c::Chart, ax::AxisRef) = _num_val(_axis_scaling(_axnode(c, ax)), "max")
 
 """
     getAxisLogBase(c::Chart, ax::ChartAxis) -> Union{Nothing,Float64}
@@ -399,9 +465,12 @@ getAxisLogBase(c::Chart, ax::AxisRef) = _num_val(_axis_scaling(_axnode(c, ax)), 
 # not an absent-means-inherit case.
 function _axis_scaling(n::XML.Node)
     sc = first_element_with_tag(n, "scaling")
-    isnothing(sc) && throw(XLSXError(
-        "Axis $(something(_int_val(n, "axId"), "?")) ($(localname(n))) has no `c:scaling` " *
-        "element, which the schema requires. The chart part is malformed."))
+    isnothing(sc) && throw(
+        XLSXError(
+            "Axis $(something(_int_val(n, "axId"), "?")) ($(localname(n))) has no `c:scaling` " *
+            "element, which the schema requires. The chart part is malformed.",
+        ),
+    )
     return sc
 end
 
@@ -415,7 +484,7 @@ partner: `:autoZero`, `:min` or `:max`. Mutually exclusive with
 Excel's "Horizontal axis crosses: At maximum category", set in the category
 axis's pane, is stored on the value axis.
 """
-getAxisCrosses(c::Chart, ax::AxisRef)       = _sym_val(_axnode(c, ax), "crosses")
+getAxisCrosses(c::Chart, ax::AxisRef) = _sym_val(_axnode(c, ax), "crosses")
 
 """
     getAxisCrossesAt(c::Chart, ax::ChartAxis) -> Union{Nothing,Float64}
@@ -423,7 +492,7 @@ getAxisCrosses(c::Chart, ax::AxisRef)       = _sym_val(_axnode(c, ax), "crosses"
 Where this axis crosses its partner, as a value on the partner's scale
 (`c:crossesAt`). Mutually exclusive with [`getAxisCrosses`](@ref).
 """
-getAxisCrossesAt(c::Chart, ax::AxisRef)     = _num_val(_axnode(c, ax), "crossesAt")
+getAxisCrossesAt(c::Chart, ax::AxisRef) = _num_val(_axnode(c, ax), "crossesAt")
 
 """
     getAxisMajorUnit(c::Chart, ax::ChartAxis) -> Union{Nothing,Float64}
@@ -501,12 +570,14 @@ end
 # ── Axis setters ──────────────────────────────────────────────────────────────
 
 function _axis_path(c::Chart, root::XML.Node, ax::AxisRef)
-    el  = _axis_node(c, root, ax)
+    el = _axis_node(c, root, ax)
     tag = String(localname(el))
     key = (NS_C, tag)
-    steps = [(NS_C, "chart")    => "chart",
-             (NS_C, "plotArea") => "plotArea",
-             key                => (tag, n -> n === el)]
+    steps = [
+        (NS_C, "chart") => "chart",
+        (NS_C, "plotArea") => "plotArea",
+        key => (tag, n -> n === el),
+    ]
     return steps, key, el
 end
 
@@ -518,14 +589,14 @@ Apply `f(el, key, pfx)` to the axis element and rebuild the chart part once.
 """
 _set_axis(c::Chart, ax::AxisRef, f) = _edit_chart!(c) do root, pfx
     steps, key, _ = _axis_path(c, root, ax)
-    steps, el -> f(el, key, pfx)
+    return steps, el -> f(el, key, pfx)
 end
 
 const _AX_TICK_LBL_POS = (:high, :low, :nextTo, :none)
 
 const _AX_ORIENTATIONS = (:minMax, :maxMin)
 
-const _AX_CROSSES      = (:autoZero, :min, :max)
+const _AX_CROSSES = (:autoZero, :min, :max)
 
 """
     setAxisTickLabelPos(c, ax, pos) -> Chart
@@ -537,9 +608,19 @@ removes the element.
 `:low` keeps a category axis's labels at the edge of the plot area when the
 value axis has negative values, rather than beside the zero line.
 """
-setAxisTickLabelPos(c::Chart, ax::AxisRef, pos::Symbol) =
-    _set_axis(c, ax, (el, key, pfx) ->
-        _with_val(el, key, pfx, "tickLblPos", _check_sym(pos, _AX_TICK_LBL_POS, "tick label position")))
+function setAxisTickLabelPos(c::Chart, ax::AxisRef, pos::Symbol)
+    return _set_axis(
+        c,
+        ax,
+        (el, key, pfx) -> _with_val(
+            el,
+            key,
+            pfx,
+            "tickLblPos",
+            _check_sym(pos, _AX_TICK_LBL_POS, "tick label position"),
+        ),
+    )
+end
 
 """
     setAxisScaling(c, ax; orientation, min, max, logBase) -> Chart
@@ -560,42 +641,66 @@ might not allow.
 
 Throws if the axis has no `c:scaling`; see [`getAxisOrientation`](@ref).
 """
-function setAxisScaling(c::Chart, ax::AxisRef;
-                        orientation = nothing, min = nothing, max = nothing, logBase = nothing)
+function setAxisScaling(
+    c::Chart, ax::AxisRef; orientation=nothing, min=nothing, max=nothing, logBase=nothing
+)
     all(isnothing, (orientation, min, max, logBase)) && return c
-    o  = isnothing(orientation) ? nothing : _check_sym(orientation, _AX_ORIENTATIONS, "axis orientation")
+    o = if isnothing(orientation)
+        nothing
+    else
+        _check_sym(orientation, _AX_ORIENTATIONS, "axis orientation")
+    end
     lo = isnothing(min) ? nothing : _finite(min, "An axis minimum")
     hi = isnothing(max) ? nothing : _finite(max, "An axis maximum")
     base = isnothing(logBase) ? nothing : _log_base(logBase)
     skey = (NS_C, "scaling")
-    return _set_axis(c, ax, (el, key, pfx) -> begin
-        sc = _axis_scaling(el)
-        if !isnothing(base)
-            base === :inherit || key[2] == "valAx" || throw(XLSXError(
-                "Only a value axis can be logarithmic, not a category or date axis."))
-            sc = _with_val(sc, skey, pfx, "logBase", base)
-        end
-        isnothing(o)  || (sc = _with_val(sc, skey, pfx, "orientation", o))
-        isnothing(lo) || (sc = _with_val(sc, skey, pfx, "min", lo))
-        isnothing(hi) || (sc = _with_val(sc, skey, pfx, "max", hi))
-        a, b = _num_val(sc, "min"), _num_val(sc, "max")
-        isnothing(a) || isnothing(b) || a < b || throw(XLSXError(
-            "Axis minimum ($a) must be less than its maximum ($b)."))
-        if !isnothing(_num_val(sc, "logBase")) && !all(isnothing, (base, lo, hi))
-            for x in (a, b)
-                isnothing(x) || x > 0 || throw(XLSXError(
-                    "A logarithmic axis can't have a bound of 0 or less; got $x. Set `min` and `max` with " *
-                    "`setAxisScaling`, or give `:inherit` for automatic ones."))
+    return _set_axis(
+        c,
+        ax,
+        (el, key, pfx) -> begin
+            sc = _axis_scaling(el)
+            if !isnothing(base)
+                base === :inherit ||
+                    key[2] == "valAx" ||
+                    throw(
+                        XLSXError(
+                            "Only a value axis can be logarithmic, not a category or date axis.",
+                        ),
+                    )
+                sc = _with_val(sc, skey, pfx, "logBase", base)
             end
-        end
-        insert_child(el, key, sc)
-    end)
+            isnothing(o) || (sc = _with_val(sc, skey, pfx, "orientation", o))
+            isnothing(lo) || (sc = _with_val(sc, skey, pfx, "min", lo))
+            isnothing(hi) || (sc = _with_val(sc, skey, pfx, "max", hi))
+            a, b = _num_val(sc, "min"), _num_val(sc, "max")
+            isnothing(a) ||
+                isnothing(b) ||
+                a < b ||
+                throw(XLSXError("Axis minimum ($a) must be less than its maximum ($b)."))
+            if !isnothing(_num_val(sc, "logBase")) && !all(isnothing, (base, lo, hi))
+                for x in (a, b)
+                    isnothing(x) ||
+                        x > 0 ||
+                        throw(
+                            XLSXError(
+                                "A logarithmic axis can't have a bound of 0 or less; got $x. Set `min` and `max` with " *
+                                "`setAxisScaling`, or give `:inherit` for automatic ones.",
+                            ),
+                        )
+                end
+            end
+            insert_child(el, key, sc)
+        end,
+    )
 end
 
 function _log_base(v)
     v === :inherit && return :inherit
-    v isa Real && !(v isa Bool) && 2 <= v <= 1000 ||
-        throw(XLSXError("The base of a logarithmic axis is a number from 2 to 1000, or `:inherit` for a linear axis; got $(repr(v))."))
+    v isa Real && !(v isa Bool) && 2 <= v <= 1000 || throw(
+        XLSXError(
+            "The base of a logarithmic axis is a number from 2 to 1000, or `:inherit` for a linear axis; got $(repr(v)).",
+        ),
+    )
     return _xsd_double(Float64(v))
 end
 
@@ -612,7 +717,7 @@ once: `setAxisScaling(c, :y; logBase = 10, min = 1)`.
 
 See [`getAxisLogBase`](@ref).
 """
-setAxisLogBase(c::Chart, ax::AxisRef, base) = setAxisScaling(c, ax; logBase = base)
+setAxisLogBase(c::Chart, ax::AxisRef, base) = setAxisScaling(c, ax; logBase=base)
 
 """
     setAxisMin(c, ax, value) -> Chart
@@ -621,7 +726,7 @@ Fix the axis's lower bound (`c:scaling/c:min`) at `value`, a finite `Real` in
 the axis's own units; `:inherit` returns it to automatic. See
 [`setAxisScaling`](@ref) to set both bounds at once.
 """
-setAxisMin(c::Chart, ax::AxisRef, v) = setAxisScaling(c, ax; min = v)
+setAxisMin(c::Chart, ax::AxisRef, v) = setAxisScaling(c, ax; min=v)
 
 """
     setAxisMax(c, ax, value) -> Chart
@@ -630,7 +735,7 @@ Fix the axis's upper bound (`c:scaling/c:max`) at `value`, a finite `Real` in
 the axis's own units; `:inherit` returns it to automatic. See
 [`setAxisScaling`](@ref) to set both bounds at once.
 """
-setAxisMax(c::Chart, ax::AxisRef, v) = setAxisScaling(c, ax; max = v)
+setAxisMax(c::Chart, ax::AxisRef, v) = setAxisScaling(c, ax; max=v)
 
 """
     setAxisOrientation(c, ax, orientation) -> Chart
@@ -642,7 +747,7 @@ the element.
 Reversing a bar chart's category axis moves the value axis to the other end;
 [`setAxisCrosses`](@ref)`(c, valax, :max)` moves it back.
 """
-setAxisOrientation(c::Chart, ax::AxisRef, o::Symbol) = setAxisScaling(c, ax; orientation = o)
+setAxisOrientation(c::Chart, ax::AxisRef, o::Symbol) = setAxisScaling(c, ax; orientation=o)
 
 """
     setAxisCrosses(c, ax, rule) -> Chart
@@ -656,9 +761,15 @@ axis's pane, is written on the *value* axis: `setAxisCrosses(c, valax, :max)`.
 """
 function setAxisCrosses(c::Chart, ax::AxisRef, rule::Symbol)
     v = _check_sym(rule, _AX_CROSSES, "crossing rule")
-    return _set_axis(c, ax, (el, key, pfx) ->
-        v === :inherit ? remove_child(el, "crosses") :
-            _with_val(remove_child(el, "crossesAt"), key, pfx, "crosses", v))
+    return _set_axis(
+        c,
+        ax,
+        (el, key, pfx) -> if v === :inherit
+            remove_child(el, "crosses")
+        else
+            _with_val(remove_child(el, "crossesAt"), key, pfx, "crosses", v)
+        end,
+    )
 end
 
 """
@@ -670,9 +781,15 @@ Set where this axis crosses its partner as a value on the partner's scale
 """
 function setAxisCrossesAt(c::Chart, ax::AxisRef, value)
     v = _finite(value, "An axis crossing")
-    return _set_axis(c, ax, (el, key, pfx) ->
-        v === :inherit ? remove_child(el, "crossesAt") :
-            _with_val(remove_child(el, "crosses"), key, pfx, "crossesAt", v))
+    return _set_axis(
+        c,
+        ax,
+        (el, key, pfx) -> if v === :inherit
+            remove_child(el, "crossesAt")
+        else
+            _with_val(remove_child(el, "crosses"), key, pfx, "crossesAt", v)
+        end,
+    )
 end
 
 """
@@ -686,10 +803,23 @@ source cells (`sourceLinked="0"`), without which Excel ignores the code.
 A two-section code such as `"0%;0%"` shows negative values without a minus sign.
 """
 function setAxisNumberFormatCode(c::Chart, ax::AxisRef, code)
-    return _set_axis(c, ax, (el, key, pfx) ->
-        code === :inherit ? remove_child(el, "numFmt") :
-            insert_child(el, key, XML.Element(prefixed_tag(pfx[NS_C], "numFmt");
-                                              formatCode = String(code), sourceLinked = "0")))
+    return _set_axis(
+        c,
+        ax,
+        (el, key, pfx) -> if code === :inherit
+            remove_child(el, "numFmt")
+        else
+            insert_child(
+                el,
+                key,
+                XML.Element(
+                    prefixed_tag(pfx[NS_C], "numFmt");
+                    formatCode=String(code),
+                    sourceLinked="0",
+                ),
+            )
+        end,
+    )
 end
 
 """
@@ -699,11 +829,24 @@ Set `c:numFmt/@sourceLinked`, keeping the current format code, or `"General"` if
 none was written.
 """
 function setAxisNumberFormatLinked(c::Chart, ax::AxisRef, linked::Bool)
-    return _set_axis(c, ax, (el, key, pfx) -> begin
-        code = something(_attr(first_element_with_tag(el, "numFmt"), "formatCode"), "General")
-        insert_child(el, key, XML.Element(prefixed_tag(pfx[NS_C], "numFmt");
-                                          formatCode = code, sourceLinked = linked ? "1" : "0"))
-    end)
+    return _set_axis(
+        c,
+        ax,
+        (el, key, pfx) -> begin
+            code = something(
+                _attr(first_element_with_tag(el, "numFmt"), "formatCode"), "General"
+            )
+            insert_child(
+                el,
+                key,
+                XML.Element(
+                    prefixed_tag(pfx[NS_C], "numFmt");
+                    formatCode=code,
+                    sourceLinked=linked ? "1" : "0",
+                ),
+            )
+        end,
+    )
 end
 
 const _TICK_MARKS = (:cross, :in, :out, :none)
@@ -741,23 +884,28 @@ gridline element's presence is the switch, so `false` removes it rather than
 writing an "off" value; a newly shown set takes its line from the chart style.
 A keyword left unspecified is left alone.
 """
-function setAxisGridlines(c::Chart, ax::AxisRef; major = nothing, minor = nothing)
+function setAxisGridlines(c::Chart, ax::AxisRef; major=nothing, minor=nothing)
     all(isnothing, (major, minor)) && return c
     for v in (major, minor)
-        v isa Union{Nothing,Bool} || throw(XLSXError("Gridlines are `true` or `false`; got $(repr(v))."))
+        v isa Union{Nothing,Bool} ||
+            throw(XLSXError("Gridlines are `true` or `false`; got $(repr(v))."))
     end
-    return _set_axis(c, ax, (el, key, pfx) -> begin
-        for (v, tag) in ((major, "majorGridlines"), (minor, "minorGridlines"))
-            isnothing(v) && continue
-            has = !isnothing(first_element_with_tag(el, tag))
-            if v && !has
-                el = insert_child(el, key, XML.Element(prefixed_tag(pfx[NS_C], tag)))
-            elseif !v
-                el = remove_child(el, tag)
+    return _set_axis(
+        c,
+        ax,
+        (el, key, pfx) -> begin
+            for (v, tag) in ((major, "majorGridlines"), (minor, "minorGridlines"))
+                isnothing(v) && continue
+                has = !isnothing(first_element_with_tag(el, tag))
+                if v && !has
+                    el = insert_child(el, key, XML.Element(prefixed_tag(pfx[NS_C], tag)))
+                elseif !v
+                    el = remove_child(el, tag)
+                end
             end
-        end
-        el
-    end)
+            el
+        end,
+    )
 end
 
 """
@@ -767,8 +915,11 @@ Set one text property of the axis's tick labels (`c:txPr` on the axis).
 
 $(_DOC_TEXT_FIELD_ARG)
 """
-setAxisTextProp(c::Chart, ax::AxisRef, field::Symbol, value) =
-    _set_axis(c, ax, (el, key, pfx) -> _txpr_with_run_prop(el, key, field, value, pfx))
+function setAxisTextProp(c::Chart, ax::AxisRef, field::Symbol, value)
+    return _set_axis(
+        c, ax, (el, key, pfx) -> _txpr_with_run_prop(el, key, field, value, pfx)
+    )
+end
 
 _axis_steps(c::Chart, ax::AxisRef) = root -> first(_axis_path(c, root, ax))
 
@@ -788,16 +939,25 @@ $(_DOC_LINE_KWS) A keyword left unspecified is left alone.
     valax = first(getChartAxes(c, :value))
     setAxisLine(c, valax; color = "gray", width = 0.75, dash = :sysDash)
 """
-function setAxisLine(c::Chart, ax::AxisRef;
-                     color = nothing, width = nothing, dash = nothing, cap = nothing,
-                     compound = nothing, join = nothing, miterLimit = nothing)
+function setAxisLine(
+    c::Chart,
+    ax::AxisRef;
+    color=nothing,
+    width=nothing,
+    dash=nothing,
+    cap=nothing,
+    compound=nothing,
+    join=nothing,
+    miterLimit=nothing,
+)
     kw = (; color, width, dash, cap, compound, join, miterLimit)
     all(isnothing, kw) && return c
     return _set_shape_under(c, _axis_steps(c, ax), _ln_setter(kw))
 end
 
-setAxisLine(c::Chart, ax::AxisRef, what::Symbol) =
-    _set_shape_under(c, _axis_steps(c, ax), _line_instruction(what))
+function setAxisLine(c::Chart, ax::AxisRef, what::Symbol)
+    return _set_shape_under(c, _axis_steps(c, ax), _line_instruction(what))
+end
 
 """
     setAxisMajorUnit(c, ax, value) -> Chart
@@ -811,10 +971,12 @@ puts a tick at zero.
 """
 function setAxisMajorUnit(c::Chart, ax::AxisRef, v)
     s = _positive(v, "A major unit")
-    return _set_axis(c, ax, (el, key, pfx) -> begin
-        _require_kind(el, (:valAx, :dateAx), "a major unit")
-        _with_val(el, key, pfx, "majorUnit", s)
-    end)
+    return _set_axis(
+        c, ax, (el, key, pfx) -> begin
+            _require_kind(el, (:valAx, :dateAx), "a major unit")
+            _with_val(el, key, pfx, "majorUnit", s)
+        end
+    )
 end
 
 """
@@ -825,9 +987,11 @@ As [`setAxisMajorUnit`](@ref), for the interval between minor ticks
 """
 function setAxisMinorUnit(c::Chart, ax::AxisRef, v)
     s = _positive(v, "A minor unit")
-    return _set_axis(c, ax, (el, key, pfx) -> begin
-        _require_kind(el, (:valAx, :dateAx), "a minor unit")
-        _with_val(el, key, pfx, "minorUnit", s)
-    end)
+    return _set_axis(
+        c, ax, (el, key, pfx) -> begin
+            _require_kind(el, (:valAx, :dateAx), "a minor unit")
+            _with_val(el, key, pfx, "minorUnit", s)
+        end
+    )
 end
 

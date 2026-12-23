@@ -6,30 +6,32 @@
 
 # What to use instead, where there is an equivalent.
 const _OTHER_TYPE = Dict{Symbol,Symbol}(
-    :getLabelPosition     => :getDataLabelPosition,
-    :getChartLegend       => :getLegendPos,
-    :getChartAxes         => :getChartAxisIds,
-    :getChartAxisIds      => :getChartAxes,
-    :getSeriesAxes        => :getSeriesAxisIds,
-    :getSeriesAxisIds     => :getSeriesAxes,
-    :getAxisTitleText     => :getAxisTitle,
-    :getChartTitleText    => :getChartTitle,
-    :getChartSeries       => :getChartRanges,
-    :getSeriesData        => :getChartSeries,
-    :getChartDataBlocks   => :getChartSeries,
-    :getChartTypes        => :getChartType,
+    :getLabelPosition => :getDataLabelPosition,
+    :getChartLegend => :getLegendPos,
+    :getChartAxes => :getChartAxisIds,
+    :getChartAxisIds => :getChartAxes,
+    :getSeriesAxes => :getSeriesAxisIds,
+    :getSeriesAxisIds => :getSeriesAxes,
+    :getAxisTitleText => :getAxisTitle,
+    :getChartTitleText => :getChartTitle,
+    :getChartSeries => :getChartRanges,
+    :getSeriesData => :getChartSeries,
+    :getChartDataBlocks => :getChartSeries,
+    :getChartTypes => :getChartType,
 )
 
 function _throw_wrong_type(f::Symbol, c::AbstractChart)
-    what = c isa ChartEx ?
-        "`$f` is for the charts `addChart` makes, such as column, line and pie charts" :
+    what = if c isa ChartEx
+        "`$f` is for the charts `addChart` makes, such as column, line and pie charts"
+    else
         "`$f` is for the charts `addChartEx` makes, such as waterfall, histogram and treemap charts"
-    use  = haskey(_OTHER_TYPE, f) ? " Use `$(_OTHER_TYPE[f])` instead." : ""
-    throw(XLSXError("$what. Chart `$(c.name)` isn't one.$use"))
+    end
+    use = haskey(_OTHER_TYPE, f) ? " Use `$(_OTHER_TYPE[f])` instead." : ""
+    return throw(XLSXError("$what. Chart `$(c.name)` isn't one.$use"))
 end
 
 # Whether `f` has a method taking a `T` first.
-_takes(f, T::Type) = !isempty(methods(f, Tuple{T, Vararg{Any}}))
+_takes(f, T::Type) = !isempty(methods(f, Tuple{T,Vararg{Any}}))
 
 for name in names(@__MODULE__)
     f = getfield(@__MODULE__, name)

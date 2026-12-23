@@ -19,50 +19,62 @@ const FILEARRAY_FIRST_BLOCK = 1 << 16
 const FILEARRAY_BLOCK = 1 << 20
 
 function FileArray(filename::String, offset::Int64, len::Int64)
-    FileArray(filename, offset, len, ReentrantLock(), Int64(-1), UInt8[])
+    return FileArray(filename, offset, len, ReentrantLock(), Int64(-1), UInt8[])
 end
 function FileArray(filename::String, offset::Int64=Int64(0))
     len = filesize(filename)
     len ≥ 0 || throw(XLSXError("filesize of $(repr(filename)) is negative"))
     offset ≥ 0 || throw(XLSXError("offset $(offset) is negative"))
     offset ≤ len || throw(XLSXError("offset $(offset) is larger than the filesize $(len)"))
-    FileArray(filename, offset, len - offset)
+    return FileArray(filename, offset, len - offset)
 end
 Base.size(s::FileArray) = (s.len,)
 function Base.getindex(s::FileArray, i::Int)::UInt8
-    copyto!(zeros(UInt8, 1), Int64(1), s, Int64(i), Int64(1))[1]
+    return copyto!(zeros(UInt8, 1), Int64(1), s, Int64(i), Int64(1))[1]
 end
 # Any integer range, so that a view is a FileArray on 32-bit too, where `a:b` is Int32.
 function Base.view(s::FileArray, inds::UnitRange{<:Integer})::FileArray
     checkbounds(s, inds)
-    FileArray(s.filename, s.offset + Int64(first(inds)) - Int64(1), Int64(length(inds)))
+    return FileArray(
+        s.filename, s.offset + Int64(first(inds)) - Int64(1), Int64(length(inds))
+    )
 end
 
 # Cache the block starting at position `pos` (0-based), twice the size of the last one.
 # Call with `s.lock` held.
 function _fill_block!(s::FileArray, pos::Int64)
-    n = min(Int64(clamp(2 * length(s.block), FILEARRAY_FIRST_BLOCK, FILEARRAY_BLOCK)), s.len - pos)
+    n = min(
+        Int64(clamp(2 * length(s.block), FILEARRAY_FIRST_BLOCK, FILEARRAY_BLOCK)),
+        s.len - pos,
+    )
     resize!(s.block, n)
     s.block_start = Int64(-1)       # invalid until the read succeeds
     open(s.filename) do io
         seek(io, s.offset + pos)
         nb = readbytes!(io, s.block, n)
-        nb == n || throw(XLSXError("The file is shorter than it was when it was opened."))
+        return nb == n ||
+               throw(XLSXError("The file is shorter than it was when it was opened."))
     end
     s.block_start = pos
     return nothing
 end
 
 dest_types = if VERSION ≥ v"1.11"
-    (Vector{UInt8}, Memory{UInt8},)
+    (Vector{UInt8}, Memory{UInt8})
 else
     (Vector{UInt8},)
 end
 for dest_type in dest_types
     @eval begin
-        function Base.copyto!(dest::$dest_type, dstart::Int64, src::FileArray, sstart::Int64, n::Int64)
+        function Base.copyto!(
+            dest::$dest_type, dstart::Int64, src::FileArray, sstart::Int64, n::Int64
+        )
             iszero(n) && return dest
-            n ≥ 0 || throw(ArgumentError("tried to copy n=$(n) elements, but n should be non-negative"))
+            n ≥ 0 || throw(
+                ArgumentError(
+                    "tried to copy n=$(n) elements, but n should be non-negative"
+                ),
+            )
             checkbounds(dest, dstart)
             checkbounds(src, sstart)
             checkbounds(dest, dstart + n - Int64(1))
@@ -75,7 +87,9 @@ for dest_type in dest_types
                 o = pos - src.block_start
                 k = min(n, length(src.block) - o)
                 copyto!(dest, dstart, src.block, o + Int64(1), k)
-                dstart += k; pos += k; n -= k
+                dstart += k
+                pos += k
+                n -= k
             end
             return dest
         end

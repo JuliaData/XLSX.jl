@@ -61,7 +61,7 @@ const EXCEL_FUNCTION_PREFIX = Dict(
     "TEXTJOIN" => "_xlfn.",
 
     # Image insertion (modern Excel)
-    "IMAGE" => "_xlfn."
+    "IMAGE" => "_xlfn.",
 )
 
 const SPILL_FUNCTIONS = Set([
@@ -83,7 +83,7 @@ const SPILL_FUNCTIONS = Set([
     "STOCKHISTORY",
     "GROUPBY",
     "PIVOTBY",
-    "ANCHORARRAY"
+    "ANCHORARRAY",
     #    "XLOOKUP",
     #    "TEXTBEFORE",
     #    "TEXTAFTER"
@@ -111,7 +111,7 @@ const GROUPBY_AGGREGATORS = Dict(
     "VAR" => "_xleta.",
     "VARP" => "_xleta.",
     "VAR.S" => "_xleta.",
-    "VAR.P" => "_xleta."
+    "VAR.P" => "_xleta.",
     # Everything else stays as _xlfn.LAMBDA(...)
     # (or _xlfn.FUNC if used directly)
 )
@@ -121,12 +121,16 @@ Base.isempty(f::ReferencedFormula) = f.formula == ""
 Base.isempty(f::FormulaReference) = false # always links to another formula
 Base.hash(f::Formula, h::UInt) = hash(f.unhandled, hash(f.formula, h))
 Base.hash(f::FormulaReference, h::UInt) = hash(f.unhandled, hash(f.id, h))
-Base.hash(f::ReferencedFormula, h::UInt) = hash(f.unhandled, hash(f.ref, hash(f.id, hash(f.formula, h))))
+function Base.hash(f::ReferencedFormula, h::UInt)
+    return hash(f.unhandled, hash(f.ref, hash(f.id, hash(f.formula, h))))
+end
 import Base: copy
 
 copyfield(x::Dict) = copy(x)      # shallow copy of unhandled
 copyfield(x) = x                  # everything else is immutable
-Base.copy(f::T) where T<:AbstractFormula = T(map(copyfield, getfield.(Ref(f), fieldnames(T)))...)
+function Base.copy(f::T) where {T<:AbstractFormula}
+    return T(map(copyfield, getfield.(Ref(f), fieldnames(T)))...)
+end
 
 function new_ReferencedFormula_Id(ws::Worksheet)
     id = ws.next_formula_id
@@ -142,14 +146,19 @@ function _find_referenced_formula(ws::Worksheet, id::Int)::Union{Nothing,Referen
     return nothing
 end
 
-function get_referenced_formula(ws::Worksheet, cellref::CellRef; refs::Union{Nothing,Dict{Int,ReferencedFormula}}=nothing)
+function get_referenced_formula(
+    ws::Worksheet,
+    cellref::CellRef;
+    refs::Union{Nothing,Dict{Int,ReferencedFormula}}=nothing,
+)
     # find the actual formula a cell's FormulaReference refers to
     cell = getcell(ws, cellref)
     if cell.formula
         f = get_formula_from_cache(ws, cellref)
         if isa(f, FormulaReference)
             id = f.id
-            master = isnothing(refs) ? _find_referenced_formula(ws, id) : get(refs, id, nothing)
+            master =
+                isnothing(refs) ? _find_referenced_formula(ws, id) : get(refs, id, nothing)
             isnothing(master) && throw(XLSXError("No ReferencedFormula found for id=$id"))
             offset = cell_offset(_range_of(master.ref).start, cellref)
             return shift_excel_references(master.formula, offset)
@@ -176,10 +185,22 @@ function rereference_formulae(ws::Worksheet, cell::Cell)
     old_range = _range_of(get_formula_from_cache(ws, cell.ref).ref)
     ranges = CellRange[]
     if old_range.stop.column_number > old_range.start.column_number
-        push!(ranges, CellRange(CellRef(old_range.start.row_number, old_range.start.column_number + 1), CellRef(old_range.start.row_number, old_range.stop.column_number)))
+        push!(
+            ranges,
+            CellRange(
+                CellRef(old_range.start.row_number, old_range.start.column_number + 1),
+                CellRef(old_range.start.row_number, old_range.stop.column_number),
+            ),
+        )
     end
     if old_range.stop.row_number > old_range.start.row_number
-        push!(ranges, CellRange(CellRef(old_range.start.row_number + 1, old_range.start.column_number), CellRef(old_range.stop.row_number, old_range.stop.column_number)))
+        push!(
+            ranges,
+            CellRange(
+                CellRef(old_range.start.row_number + 1, old_range.start.column_number),
+                CellRef(old_range.stop.row_number, old_range.stop.column_number),
+            ),
+        )
     end
 
     f = get_formula_from_cache(ws, cell.ref)
@@ -201,7 +222,7 @@ function rereference_formulae(ws::Worksheet, cell::Cell)
         end
     end
     delete!(wb.formulas, SheetCellRef(ws.name, cell.ref))
-    _updatecell!(ws, cell.ref; formula=false)   # read again: re-referencing changed cells
+    return _updatecell!(ws, cell.ref; formula=false)   # read again: re-referencing changed cells
 end
 
 # Whether the cell at `ref` is one of the shared formula `id`'s other cells.
@@ -213,10 +234,14 @@ function _uses_shared_formula(ws::Worksheet, ref::CellRef, id::Integer)::Bool
 end
 
 # The cells keep their cached values and styles: only the formula each refers to changes.
-function rereference_formulae(ws::Worksheet, oldcell::Cell, f::AbstractFormula, newrng::CellRange, newid::Int)
+function rereference_formulae(
+    ws::Worksheet, oldcell::Cell, f::AbstractFormula, newrng::CellRange, newid::Int
+)
     oldunhandled = f.unhandled
     offset = cell_offset(oldcell.ref, newrng.start)
-    newform = ReferencedFormula(shift_excel_references(f.formula, offset), newid, string(newrng), oldunhandled)
+    newform = ReferencedFormula(
+        shift_excel_references(f.formula, offset), newid, string(newrng), oldunhandled
+    )
     for fr in newrng
         newfr = getcell(ws, fr)
         if fr != newrng.start
@@ -246,7 +271,7 @@ const RGX_SHIFT_REF = r"(?<![A-Za-z0-9_.])(\$?)([A-Z]{1,3})(\$?)([1-9][0-9]*)(?!
 # `formula` with `f` applied to the text outside string literals ("…"), quoted
 # sheet names ('…') and brackets ([1], Table1[Col1]), which are copied unchanged.
 function _map_formula_code(f, formula::AbstractString)::String
-    out  = IOBuffer()
+    out = IOBuffer()
     code = IOBuffer()
     emit_code() = write(out, f(String(take!(code))))
     s = String(formula)
@@ -290,8 +315,13 @@ end
 # shift the relative cell references in a formula when shifting a ReferencedFormula
 function shift_excel_references(formula::AbstractString, offset::Tuple{Integer,Integer})
     row_shift, col_shift = offset
-    col(abs, letters) = abs == "\$" ? letters : encode_column_number(decode_column_number(letters) + col_shift)
-    row(abs, digits)  = abs == "\$" ? digits  : string(parse(Int, digits) + row_shift)
+    col(abs, letters) =
+        if abs == "\$"
+            letters
+        else
+            encode_column_number(decode_column_number(letters) + col_shift)
+        end
+    row(abs, digits) = abs == "\$" ? digits : string(parse(Int, digits) + row_shift)
     shift_one(ref) = begin
         m = match(RGX_SHIFT_COLS, ref)
         isnothing(m) || return m[1] * col(m[1], m[2]) * ":" * m[3] * col(m[3], m[4])
@@ -308,18 +338,19 @@ end
 const RGX_SHIFT_COLS = r"^(\$?)([A-Z]{1,3}):(\$?)([A-Z]{1,3})$"
 const RGX_SHIFT_ROWS = r"^(\$?)([1-9][0-9]*):(\$?)([1-9][0-9]*)$"
 const RGX_SHIFT_ANY = Regex(
-    raw"(?<![A-Za-z0-9_.$])\$?[A-Z]{1,3}:\$?[A-Z]{1,3}(?![A-Za-z0-9_(!])" * "|" *
-    raw"(?<![A-Za-z0-9_.$:])\$?[1-9][0-9]*:\$?[1-9][0-9]*(?![A-Za-z0-9_(!:.])" * "|" *
-    RGX_SHIFT_REF.pattern)
+    raw"(?<![A-Za-z0-9_.$])\$?[A-Z]{1,3}:\$?[A-Z]{1,3}(?![A-Za-z0-9_(!])" *
+    "|" *
+    raw"(?<![A-Za-z0-9_.$:])\$?[1-9][0-9]*:\$?[1-9][0-9]*(?![A-Za-z0-9_(!:.])" *
+    "|" *
+    RGX_SHIFT_REF.pattern,
+)
 
 # The replacement pair that turns a reference to a cell or range on the deleted sheet
 # `name` into #REF! (the whole of it): a cell or range (`A1`, `A1:B2`), whole columns
 # (`A:C`) or whole rows (`1:3`). Case-insensitive, as Excel compares sheet names.
-_missing_sheet_ref(name::String) =
-    Regex(_formula_sheet_ref_pattern(quoteit(name) * "!") * "(?:" *
-          raw"\$?[A-Z]{1,3}\$?[1-9][0-9]*(?::\$?[A-Z]{1,3}\$?[1-9][0-9]*)?" * "|" *
-          raw"\$?[A-Z]{1,3}:\$?[A-Z]{1,3}" * "|" *
-          raw"\$?[1-9][0-9]*:\$?[1-9][0-9]*" * ")", "i") => "#REF!"
+function _missing_sheet_ref(name::String)
+    return Regex(_formula_sheet_ref_pattern(quoteit(name) * "!") * "(?:" * raw"\$?[A-Z]{1,3}\$?[1-9][0-9]*(?::\$?[A-Z]{1,3}\$?[1-9][0-9]*)?" * "|" * raw"\$?[A-Z]{1,3}:\$?[A-Z]{1,3}" * "|" * raw"\$?[1-9][0-9]*:\$?[1-9][0-9]*" * ")", "i") => "#REF!"
+end
 
 # Replace formula references to a sheet that has been deleted with #REF errors
 function update_formulas_missing_sheet!(wb::Workbook, name::String)
@@ -373,8 +404,10 @@ _formula_sheet_ref_pattern(prefix::AbstractString) = "(?<![\\w.'\\]])\\Q" * pref
 
 # The replacement pair that repoints a formula's references from `old_name` to `new_name`.
 # Excel compares sheet names case-insensitively, so `SHEET1!A1` refers to `Sheet1`.
-_renamed_sheet_ref(old_name::String, new_name::String) =
-    Regex(_formula_sheet_ref_pattern(quoteit(old_name) * "!"), "i") => quoteit(new_name) * "!"
+function _renamed_sheet_ref(old_name::String, new_name::String)
+    return Regex(_formula_sheet_ref_pattern(quoteit(old_name) * "!"), "i") =>
+        quoteit(new_name) * "!"
+end
 
 # Update formula references to a sheet that has been renamed with new names
 function update_formulas_renamed_sheet!(wb::Workbook, old_name::String, new_name::String)
@@ -422,7 +455,8 @@ end
 function _repoint_sheet_xml_formulas!(ws::Worksheet, repoint)
     ws_el = xml_root_element(get_worksheet_xml_document(ws))
     for c in XML.eachelement(ws_el)
-        localname(c) in SHEET_XML_FORMULA_CONTAINERS && _rewrite_sheet_xml_formulas!(repoint, c)
+        localname(c) in SHEET_XML_FORMULA_CONTAINERS &&
+            _rewrite_sheet_xml_formulas!(repoint, c)
     end
     _drop_dead_sparkline_data!(ws_el)
     return nothing
@@ -430,7 +464,9 @@ end
 
 # Update references to a renamed sheet in every worksheet's conditional formats
 # and data validations (see `update_formulas_renamed_sheet!` for cell formulas).
-function update_sheet_xml_formulas_renamed_sheet!(wb::Workbook, old_name::String, new_name::String)
+function update_sheet_xml_formulas_renamed_sheet!(
+    wb::Workbook, old_name::String, new_name::String
+)
     repoint = _renamed_sheet_ref(old_name, new_name)
     for ws in wb.sheets
         is_chartsheet(wb, ws.name) || _repoint_sheet_xml_formulas!(ws, repoint)
@@ -582,13 +618,18 @@ function needs_array_attr(fname::AbstractString, args::Vector{String})
 end
 
 const _RANGE_RE = r"^\=[A-Z\$]+\d+:[A-Z\$]+\d+$"
-const _BINOP_RANGE_RE = Regex("[+\\-*/^]\\s*[\\\$]?[A-Z]+[\\\$]?\\d+:[\\\$]?[A-Z]+[\\\$]?\\d+|[\\\$]?[A-Z]+[\\\$]?\\d+:[\\\$]?[A-Z]+[\\\$]?\\d+\\s*[+\\-*/^]")
+const _BINOP_RANGE_RE = Regex(
+    "[+\\-*/^]\\s*[\\\$]?[A-Z]+[\\\$]?\\d+:[\\\$]?[A-Z]+[\\\$]?\\d+|[\\\$]?[A-Z]+[\\\$]?\\d+:[\\\$]?[A-Z]+[\\\$]?\\d+\\s*[+\\-*/^]",
+)
 # Function names in any case, as Excel reads them.
-const _ARRAY_FUNC_RE = Regex("\\b(?:FREQUENCY|LINEST|LOGEST|MINVERSE|MMULT|MUNIT|MODE\\.MULT|TRANSPOSE|TREND|GROWTH)\\s*\\(", "i")
+const _ARRAY_FUNC_RE = Regex(
+    "\\b(?:FREQUENCY|LINEST|LOGEST|MINVERSE|MMULT|MUNIT|MODE\\.MULT|TRANSPOSE|TREND|GROWTH)\\s*\\(",
+    "i",
+)
 const _SPILL_FUNC_RE = Regex("\\b(?:" * join(SPILL_FUNCTIONS, "|") * ")\\s*\\(", "i")
 const _INDEX_OFFSET_RE = Regex("\\b(?:INDEX|OFFSET|IF|CHOOSE)\\s*\\(", "i")
 const _GENERIC_FNAME_RE = r"([A-Za-z_][A-Za-z0-9_]*)\s*\("
-const _FNAME_PATTERN_CACHE = Dict{String, Regex}()
+const _FNAME_PATTERN_CACHE = Dict{String,Regex}()
 const _FNAME_PATTERN_LOCK = ReentrantLock()
 
 # Only the small, fixed set of names actually used in this codebase's call
@@ -598,7 +639,7 @@ function _fname_pattern(fname::AbstractString)::Regex
     key = uppercase(fname)
     lock(_FNAME_PATTERN_LOCK) do
         get!(_FNAME_PATTERN_CACHE, key) do
-            Regex("\\b$(key)\\s*\\(", "i")
+            return Regex("\\b$(key)\\s*\\(", "i")
         end
     end
 end
@@ -614,11 +655,11 @@ Currently flags:
 function is_array_formula(formula::AbstractString)
     occursin(':', formula) || occursin('(', formula) || return false
 
-    occursin(_RANGE_RE, formula)       && return true
+    occursin(_RANGE_RE, formula) && return true
     occursin(_BINOP_RANGE_RE, formula) && return true
-    occursin(_ARRAY_FUNC_RE, formula)  && return true
-    occursin(_SPILL_FUNC_RE, formula)  && return true
-    occursin(_INDEX_OFFSET_RE, formula) || return false 
+    occursin(_ARRAY_FUNC_RE, formula) && return true
+    occursin(_SPILL_FUNC_RE, formula) && return true
+    occursin(_INDEX_OFFSET_RE, formula) || return false
 
     for f in ["INDEX", "OFFSET", "IF", "CHOOSE"]
         args = split_function_args(formula; fname=f)
@@ -659,7 +700,8 @@ function anchor_spill_refs(formula::AbstractString)
     s = String(formula)
     out = IOBuffer()
     from = i = firstindex(s)
-    anchor(code) = replace(code, SPILL_REF_RE => r -> "ANCHORARRAY($(r[1:prevind(r, end)]))")
+    anchor(code) =
+        replace(code, SPILL_REF_RE => r -> "ANCHORARRAY($(r[1:prevind(r, end)]))")
     while i <= lastindex(s)
         if s[i] == '"'
             write(out, anchor(SubString(s, from, prevind(s, i))))
@@ -679,8 +721,8 @@ end
 # such as `Filter` is left alone. `prefix_excel_functions` applies these only outside
 # string literals, quoted sheet names and brackets.
 const EXCEL_FUNCTION_REGEXES = [
-    (Regex("(?i)(?<![\\w.])" * k * "(?=\\s*\\()"), v * k)
-    for (k, v) in EXCEL_FUNCTION_PREFIX
+    (Regex("(?i)(?<![\\w.])" * k * "(?=\\s*\\()"), v * k) for
+    (k, v) in EXCEL_FUNCTION_PREFIX
 ]
 
 function prefix_excel_functions(formula::AbstractString, prefixes::Dict{String,String})
@@ -691,12 +733,17 @@ function prefix_excel_functions(formula::AbstractString, prefixes::Dict{String,S
         for (r, replacement) in EXCEL_FUNCTION_REGEXES
             code = replace(code, r => replacement)
         end
-        code
+        return code
     end
 end
 
-function process_dynamic_array_functions(xf::XLSXFile, cellref::CellRef, val::AbstractString; raw::Bool, spill::Union{Nothing,Bool})
-
+function process_dynamic_array_functions(
+    xf::XLSXFile,
+    cellref::CellRef,
+    val::AbstractString;
+    raw::Bool,
+    spill::Union{Nothing,Bool},
+)
     t = ""
     ref = ""
     cm = ""
@@ -722,15 +769,24 @@ function process_dynamic_array_functions(xf::XLSXFile, cellref::CellRef, val::Ab
                     prefix = GROUPBY_AGGREGATORS[uppercase(agg)]
                     args[idx] = prefix * agg
                 else
-                    throw(XLSXError("Currently only simple aggregation functions like sum or average are supported with `raw=false`."))
+                    throw(
+                        XLSXError(
+                            "Currently only simple aggregation functions like sum or average are supported with `raw=false`.",
+                        ),
+                    )
                 end
 
                 # Reconstruct the call in place, keeping the rest of the formula
                 close = _closing_paren(formula, m.offset + ncodeunits(m.match))
-                head  = formula[1:prevind(formula, m.offset)]
+                head = formula[1:prevind(formula, m.offset)]
                 head == "=" && (head = "")    # a bare call is stored without its `=`, as before
-                formula = head * fname * "(" * join(args, ",") * ")" *
-                          (isnothing(close) ? "" : formula[nextind(formula, close):end])
+                formula =
+                    head *
+                    fname *
+                    "(" *
+                    join(args, ",") *
+                    ")" *
+                    (isnothing(close) ? "" : formula[nextind(formula, close):end])
             end
         end
 
@@ -750,12 +806,15 @@ const EXTERNAL_REF_RE = r"\[(\d+)\]([\p{L}\p{N}_]+)!\$?[A-Za-z]+\$?\d+"
 
 # Extract all external references from a formula string (eg like "[1]Sheet1!$A$1")
 function get_ext_refs(formula::AbstractString)
-    [ExternalRef(parse(Int, m.captures[1]),
-        m.captures[2],
-        m.match) for m in eachmatch(EXTERNAL_REF_RE, formula)] # workbook_path to be filled in later
+    return [
+        ExternalRef(parse(Int, m.captures[1]), m.captures[2], m.match) for
+        m in eachmatch(EXTERNAL_REF_RE, formula)
+    ] # workbook_path to be filled in later
 end
 
-function external_link_target(xf::XLSXFile, link_part::String, rId::String)::Union{Nothing,String}
+function external_link_target(
+    xf::XLSXFile, link_part::String, rId::String
+)::Union{Nothing,String}
     dir, fname = _split_zip_path(link_part)
     rels_path = "$dir/_rels/$fname.rels"
     internal_xml_file_exists(xf, rels_path) || return nothing
@@ -775,10 +834,18 @@ function get_external_workbook_path(xf::XLSXFile, id::Int)
     rel = get_relationship_target_by_id("xl", wb, extRef[id])
     extXml = xmlroot(xf, rel)
     i, j = get_idces(extXml, "externalLink", "externalBook") # we are looking for ExternalBook to find an external filename
-    isnothing(i) && throw(XLSXError("Malformed external reference in workbook. Missing externalLink node."))
-    isnothing(j) && throw(XLSXError("Malformed external reference in workbook. Missing externalBook node."))
+    isnothing(i) && throw(
+        XLSXError("Malformed external reference in workbook. Missing externalLink node."),
+    )
+    isnothing(j) && throw(
+        XLSXError("Malformed external reference in workbook. Missing externalBook node."),
+    )
     k, l = get_idces(extXml[i], "externalBook", "externalBookPr")
-    k == j || throw(XLSXError("Internal error: two lookups of the externalBook node in `$rel` disagree ($j and $k)."))
+    k == j || throw(
+        XLSXError(
+            "Internal error: two lookups of the externalBook node in `$rel` disagree ($j and $k).",
+        ),
+    )
 
     # find the file name, searching in order:
     # 1. externalBook filename attribute
@@ -802,12 +869,18 @@ function get_external_workbook_path(xf::XLSXFile, id::Int)
     k, l = get_idces(extXml[i], "externalBook", "alternateUrls")
     if !isnothing(l)
         alt_rid = get_prefixed_attr(extXml[i][k][l][1], "id") # prefer the first alternateUrls r:id if multiple
-        isnothing(alt_rid) && throw(XLSXError("Malformed external reference in `$rel`: an alternateUrls entry has no `r:id`."))
+        isnothing(alt_rid) && throw(
+            XLSXError(
+                "Malformed external reference in `$rel`: an alternateUrls entry has no `r:id`.",
+            ),
+        )
         target = external_link_target(xf, rel, alt_rid)
         isnothing(target) || return target
     end
 
-    throw(XLSXError("Cannot determine the path of external workbook $id in $(xf.source)."))
+    return throw(
+        XLSXError("Cannot determine the path of external workbook $id in $(xf.source).")
+    )
 end
 
 function get_formula_from_cache(ws::Worksheet, ref::CellRef)
@@ -816,7 +889,7 @@ function get_formula_from_cache(ws::Worksheet, ref::CellRef)
 end
 function add_formula_to_cache(ws::Worksheet, ref::CellRef, f::AbstractFormula)
     wb = get_workbook(ws)
-    wb.formulas[SheetCellRef(ws.name, ref)] = f
+    return wb.formulas[SheetCellRef(ws.name, ref)] = f
 end
 
 """
@@ -982,35 +1055,106 @@ XLSX.setFormula(f[1], "G10", "_xlfn.GROUPBY(E1:E151,A1:D151,_xlfn.LAMBDA(_xlpm.x
     file.
 
 """
-setFormula(w, r, f::AbstractString; raw::Bool=false, spill::Union{Nothing,Bool}=nothing, value=nothing) = setFormula(w, r; val=String(f), raw=raw, spill=spill, value=value) # move formula to a kw to take advantage of cellformat-helpers functions
-setFormula(w, r, c, f::AbstractString; raw::Bool=false, spill::Union{Nothing,Bool}=nothing, value=nothing) = setFormula(w, r, c; val=String(f), raw=raw, spill=spill, value=value) # move formula to a kw to take advantage of cellformat-helpers functions
-setFormula(ws::Worksheet, ref::SheetCellRef; kw...) = do_sheet_names_match(ws, ref) && setFormula(ws, ref.cellref; kw...)
-setFormula(ws::Worksheet, rng::SheetCellRange; kw...) = do_sheet_names_match(ws, rng) && setFormula(ws, rng.rng; kw...)
-setFormula(ws::Worksheet, rng::SheetColumnRange; kw...) = do_sheet_names_match(ws, rng) && setFormula(ws, rng.colrng; kw...)
-setFormula(ws::Worksheet, rng::SheetRowRange; kw...) = do_sheet_names_match(ws, rng) && setFormula(ws, rng.rowrng; kw...)
-setFormula(ws::Worksheet, colrng::ColumnRange; kw...) = process_columnranges(setFormula, ws, colrng; kw...)
-setFormula(ws::Worksheet, rowrng::RowRange; kw...) = process_rowranges(setFormula, ws, rowrng; kw...)
-setFormula(ws::Worksheet, ref_or_rng::AbstractString; kw...) = process_ranges(setFormula, ws, ref_or_rng; kw...)
-setFormula(xl::XLSXFile, sheetcell::AbstractString; kw...) = process_sheetcell(setFormula, xl, sheetcell; kw...)
-setFormula(ws::Worksheet, row::Integer, col::Integer; kw...) = setFormula(ws, CellRef(row, col); kw...)
-setFormula(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, col::Union{Integer,UnitRange{<:Integer}}; kw...) = setFormula(ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))); kw...)
-setFormula(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon; kw...) = process_colon(setFormula, ws, row, nothing; kw...)
-setFormula(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}; kw...) = process_colon(setFormula, ws, nothing, col; kw...)
+function setFormula(
+    w,
+    r,
+    f::AbstractString;
+    raw::Bool=false,
+    spill::Union{Nothing,Bool}=nothing,
+    value=nothing,
+)
+    return setFormula(w, r; val=String(f), raw=raw, spill=spill, value=value)
+end # move formula to a kw to take advantage of cellformat-helpers functions
+function setFormula(
+    w,
+    r,
+    c,
+    f::AbstractString;
+    raw::Bool=false,
+    spill::Union{Nothing,Bool}=nothing,
+    value=nothing,
+)
+    return setFormula(w, r, c; val=String(f), raw=raw, spill=spill, value=value)
+end # move formula to a kw to take advantage of cellformat-helpers functions
+function setFormula(ws::Worksheet, ref::SheetCellRef; kw...)
+    return do_sheet_names_match(ws, ref) && setFormula(ws, ref.cellref; kw...)
+end
+function setFormula(ws::Worksheet, rng::SheetCellRange; kw...)
+    return do_sheet_names_match(ws, rng) && setFormula(ws, rng.rng; kw...)
+end
+function setFormula(ws::Worksheet, rng::SheetColumnRange; kw...)
+    return do_sheet_names_match(ws, rng) && setFormula(ws, rng.colrng; kw...)
+end
+function setFormula(ws::Worksheet, rng::SheetRowRange; kw...)
+    return do_sheet_names_match(ws, rng) && setFormula(ws, rng.rowrng; kw...)
+end
+function setFormula(ws::Worksheet, colrng::ColumnRange; kw...)
+    return process_columnranges(setFormula, ws, colrng; kw...)
+end
+function setFormula(ws::Worksheet, rowrng::RowRange; kw...)
+    return process_rowranges(setFormula, ws, rowrng; kw...)
+end
+function setFormula(ws::Worksheet, ref_or_rng::AbstractString; kw...)
+    return process_ranges(setFormula, ws, ref_or_rng; kw...)
+end
+function setFormula(xl::XLSXFile, sheetcell::AbstractString; kw...)
+    return process_sheetcell(setFormula, xl, sheetcell; kw...)
+end
+function setFormula(ws::Worksheet, row::Integer, col::Integer; kw...)
+    return setFormula(ws, CellRef(row, col); kw...)
+end
+function setFormula(
+    ws::Worksheet,
+    row::Union{Integer,UnitRange{<:Integer}},
+    col::Union{Integer,UnitRange{<:Integer}};
+    kw...,
+)
+    return setFormula(
+        ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))); kw...
+    )
+end
+function setFormula(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon; kw...)
+    return process_colon(setFormula, ws, row, nothing; kw...)
+end
+function setFormula(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}; kw...)
+    return process_colon(setFormula, ws, nothing, col; kw...)
+end
 setFormula(ws::Worksheet, ::Colon, ::Colon; kw...) = setFormula(ws, :; kw...)
-setFormula(ws::Worksheet, ::Colon; kw...) = process_colon(setFormula, ws, nothing, nothing; kw...)
-setFormula(::Worksheet, rng::NonContiguousRange; kw...) = throw(XLSXError(
-    "`setFormula` can't set a formula in a non-contiguous range (`$rng`): set it in each cell or contiguous range separately."))
+function setFormula(ws::Worksheet, ::Colon; kw...)
+    return process_colon(setFormula, ws, nothing, nothing; kw...)
+end
+function setFormula(::Worksheet, rng::NonContiguousRange; kw...)
+    return throw(
+        XLSXError(
+            "`setFormula` can't set a formula in a non-contiguous range (`$rng`): set it in each cell or contiguous range separately.",
+        ),
+    )
+end
 const _FormulaRowsOrCols = Union{Integer,AbstractVector{<:Integer},Colon}
-setFormula(::Worksheet, row::_FormulaRowsOrCols, col::_FormulaRowsOrCols; kw...) = throw(XLSXError(
-    "`setFormula` takes rows and columns as an integer, a unit range or `:`, not `$(typeof(row))` and `$(typeof(col))`: set the formula in each contiguous range separately."))
+function setFormula(::Worksheet, row::_FormulaRowsOrCols, col::_FormulaRowsOrCols; kw...)
+    return throw(
+        XLSXError(
+            "`setFormula` takes rows and columns as an integer, a unit range or `:`, not `$(typeof(row))` and `$(typeof(col))`: set the formula in each contiguous range separately.",
+        ),
+    )
+end
 # Excel won't open a file with a carriage return in a formula (`&#13;` in `<f>`):
 # a line break in a formula is a bare LF, as Alt+Enter writes it.
-_formula_line_ends(f::AbstractString) = occursin('\r', f) ? replace(f, "\r\n" => "\n", '\r' => '\n') : f
+function _formula_line_ends(f::AbstractString)
+    return occursin('\r', f) ? replace(f, "\r\n" => "\n", '\r' => '\n') : f
+end
 
 # Non-contiguous ranges, and vectors or step ranges of rows or columns, aren't supported:
 # each would need its own handling, since the cellformat-helpers functions can't process
 # setFormula's keywords.
-function setFormula(ws::Worksheet, rng::CellRange; val::AbstractString, raw::Bool=false, spill::Union{Nothing,Bool}=nothing, value=nothing)
+function setFormula(
+    ws::Worksheet,
+    rng::CellRange;
+    val::AbstractString,
+    raw::Bool=false,
+    spill::Union{Nothing,Bool}=nothing,
+    value=nothing,
+)
     _require_writable(get_xlsxfile(ws), "set formula")
     values = _formula_values(rng, value)   # checked before anything changes
     raw || (val = _store_structured_refs(ws, rng, val))
@@ -1018,7 +1162,14 @@ function setFormula(ws::Worksheet, rng::CellRange; val::AbstractString, raw::Boo
     isnothing(values) || foreach((c, v) -> _cache_formula_value!(ws, c, v), rng, values)
     return f
 end
-function setFormula(ws::Worksheet, cellref::CellRef; val::AbstractString, raw::Bool=false, spill::Union{Nothing,Bool}=nothing, value=nothing)
+function setFormula(
+    ws::Worksheet,
+    cellref::CellRef;
+    val::AbstractString,
+    raw::Bool=false,
+    spill::Union{Nothing,Bool}=nothing,
+    value=nothing,
+)
     _require_writable(get_xlsxfile(ws), "set formula")
     v = _formula_value(value)
     raw || (val = _store_structured_refs(ws, CellRange(cellref, cellref), val))
@@ -1027,7 +1178,13 @@ function setFormula(ws::Worksheet, cellref::CellRef; val::AbstractString, raw::B
     return f
 end
 
-function _set_range_formula!(ws::Worksheet, rng::CellRange, val::AbstractString, raw::Bool, spill::Union{Nothing,Bool})
+function _set_range_formula!(
+    ws::Worksheet,
+    rng::CellRange,
+    val::AbstractString,
+    raw::Bool,
+    spill::Union{Nothing,Bool},
+)
     val = _formula_line_ends(val)
 
     is_array = is_array_formula(val)
@@ -1041,10 +1198,12 @@ function _set_range_formula!(ws::Worksheet, rng::CellRange, val::AbstractString,
         first = true
         f1 = ""
         for c in rng
-            offset = (c.row_number - start.row_number, c.column_number - start.column_number)
+            offset = (
+                c.row_number - start.row_number, c.column_number - start.column_number
+            )
             newval = shift_excel_references(val, offset)
             f = _set_cell_formula!(ws, c, newval, raw, spill)
-            first && (first = false; f1 = f) # return the formula from the first cell only
+            first && (first=false; f1=f) # return the formula from the first cell only
         end
         return f1
     end
@@ -1081,7 +1240,13 @@ function _set_range_formula!(ws::Worksheet, rng::CellRange, val::AbstractString,
     end
     return f
 end
-function _set_cell_formula!(ws::Worksheet, cellref::CellRef, val::AbstractString, raw::Bool, spill::Union{Nothing,Bool})
+function _set_cell_formula!(
+    ws::Worksheet,
+    cellref::CellRef,
+    val::AbstractString,
+    raw::Bool,
+    spill::Union{Nothing,Bool},
+)
     # cell references in formulas have already been adjusted for offset in a range before here
     xf = get_xlsxfile(ws)
     val = _formula_line_ends(val)
@@ -1091,9 +1256,22 @@ function _set_cell_formula!(ws::Worksheet, cellref::CellRef, val::AbstractString
     formula, t, ref, cm = process_dynamic_array_functions(xf, cellref, val; raw, spill)
     f = raw ? val : formula
     if c isa EmptyCell || c.style == UInt8(0)
-        setdata!(ws, cellref, CellFormula(ws, Formula(f, t == "" ? nothing : t, ref == "" ? nothing : ref, nothing)))
+        setdata!(
+            ws,
+            cellref,
+            CellFormula(
+                ws, Formula(f, t == "" ? nothing : t, ref == "" ? nothing : ref, nothing)
+            ),
+        )
     else
-        setdata!(ws, cellref, CellFormula(Formula(f, t == "" ? nothing : t, ref == "" ? nothing : ref, nothing), CellDataFormat(c.style)))
+        setdata!(
+            ws,
+            cellref,
+            CellFormula(
+                Formula(f, t == "" ? nothing : t, ref == "" ? nothing : ref, nothing),
+                CellDataFormat(c.style),
+            ),
+        )
     end
     _updatecell!(ws, cellref; meta=cm == "" ? UInt16(0) : parse(UInt16, cm))
     return f
@@ -1103,8 +1281,11 @@ end
 _formula_value(::Nothing) = nothing
 _formula_value(v::CellErrorType) = v
 function _formula_value(v)
-    v isa Union{Real,AbstractString,Dates.Date,Dates.DateTime,Dates.Time,Missing} ||
-        throw(XLSXError("A formula's `value` must be a number, string, `Bool`, date, time or `CellErrorType` (such as `XL_NA`), got `$(typeof(v))`."))
+    v isa Union{Real,AbstractString,Dates.Date,Dates.DateTime,Dates.Time,Missing} || throw(
+        XLSXError(
+            "A formula's `value` must be a number, string, `Bool`, date, time or `CellErrorType` (such as `XL_NA`), got `$(typeof(v))`.",
+        ),
+    )
     v = _as_cell_value(v)
     return v === missing ? nothing : v
 end
@@ -1118,9 +1299,14 @@ function _formula_values(rng::CellRange, value)
 end
 function _formula_values(rng::CellRange, value::AbstractArray)
     nrows, ncols = size(rng)
-    fits = size(value) == (nrows, ncols) ||
-           (value isa AbstractVector && 1 in (nrows, ncols) && length(value) == nrows * ncols)
-    fits || throw(XLSXError("`value` has size $(size(value)), but the range $rng is $nrows × $ncols: give one value, or an array of the range's shape."))
+    fits =
+        size(value) == (nrows, ncols) ||
+        (value isa AbstractVector && 1 in (nrows, ncols) && length(value) == nrows * ncols)
+    fits || throw(
+        XLSXError(
+            "`value` has size $(size(value)), but the range $rng is $nrows × $ncols: give one value, or an array of the range's shape.",
+        ),
+    )
     m = reshape(value, nrows, ncols)
     return [_formula_value(m[r, c]) for r in 1:nrows for c in 1:ncols]   # row by row, as `rng` iterates
 end
@@ -1186,9 +1372,15 @@ julia> XLSX.getFormula(s, XLSX.CellRef("B1"); get_external_refs=true)
 ```
 
 """
-getFormula(ws::Worksheet, cr::AbstractString; kw...) = process_get_cellname(getFormula, ws, cr; kw...)
-getFormula(xl::XLSXFile, sheetcell::AbstractString; kw...) = process_get_sheetcell(getFormula, xl, sheetcell; kw...)
-getFormula(ws::Worksheet, row::Integer, col::Integer; kw...) = getFormula(ws, CellRef(row, col); kw...)
+function getFormula(ws::Worksheet, cr::AbstractString; kw...)
+    return process_get_cellname(getFormula, ws, cr; kw...)
+end
+function getFormula(xl::XLSXFile, sheetcell::AbstractString; kw...)
+    return process_get_sheetcell(getFormula, xl, sheetcell; kw...)
+end
+function getFormula(ws::Worksheet, row::Integer, col::Integer; kw...)
+    return getFormula(ws, CellRef(row, col); kw...)
+end
 function getFormula(ws::Worksheet, cellref::CellRef; get_external_refs::Bool=false)
     xf = get_xlsxfile(ws)
     _require_cache(xf, "get formula")
@@ -1203,8 +1395,13 @@ function getFormula(ws::Worksheet, cellref::CellRef; get_external_refs::Bool=fal
     end
 
     if get_external_refs # to address #224
-        cell.datatype == CT_ERROR && cell.value == UInt64(XL_REF) &&   # an error cell holds its code
-        throw(XLSXError("Cell $cellref contains a `#REF!` error - external reference not found"))
+        cell.datatype == CT_ERROR &&
+            cell.value == UInt64(XL_REF) &&   # an error cell holds its code
+            throw(
+                XLSXError(
+                    "Cell $cellref contains a `#REF!` error - external reference not found"
+                ),
+            )
         ext = get_ext_refs(f)
         for e in ext
             extLink = get_external_workbook_path(get_xlsxfile(ws), e.index)

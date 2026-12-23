@@ -14,10 +14,10 @@
 import Base: isempty
 
 function CellFormula(ws::Worksheet, val::AbstractFormula)
-    CellFormula(val, default_cell_format(ws, val))
+    return CellFormula(val, default_cell_format(ws, val))
 end
 function CellValue(ws::Worksheet, val::CellConcreteType)
-    CellValue(val, default_cell_format(ws, val))
+    return CellValue(val, default_cell_format(ws, val))
 end
 
 id(format::CellDataFormat) = format.id
@@ -39,9 +39,15 @@ const DEFAULT_BOOL_numFmtId = 0 # General - seems like an OK default for now
 # Returns the default `CellDataFormat` for a type
 default_cell_format(ws::Worksheet, ::AbstractFormula) = EmptyCellDataFormat()
 default_cell_format(ws::Worksheet, ::CellConcreteType) = EmptyCellDataFormat()
-default_cell_format(ws::Worksheet, ::Dates.Date) = get_num_style_index(ws, DEFAULT_DATE_numFmtId)
-default_cell_format(ws::Worksheet, ::Dates.Time) = get_num_style_index(ws, DEFAULT_TIME_numFmtId)
-default_cell_format(ws::Worksheet, ::Dates.DateTime) = get_num_style_index(ws, DEFAULT_DATETIME_numFmtId)
+function default_cell_format(ws::Worksheet, ::Dates.Date)
+    return get_num_style_index(ws, DEFAULT_DATE_numFmtId)
+end
+function default_cell_format(ws::Worksheet, ::Dates.Time)
+    return get_num_style_index(ws, DEFAULT_TIME_numFmtId)
+end
+function default_cell_format(ws::Worksheet, ::Dates.DateTime)
+    return get_num_style_index(ws, DEFAULT_DATETIME_numFmtId)
+end
 
 # Attempts to get CellDataFormat associated with a numFmtId and sets a default style if it is not found
 # Use for ensuring default formats exist
@@ -52,19 +58,41 @@ function get_num_style_index(ws::Worksheet, numformatid::Integer)
     haskey(cache, numformatid) && return cache[numformatid]
     style_index = styles_get_cellXf_with_numFmtId(wb, numformatid)
     if isempty(style_index)
-        style_index = styles_add_cell_xf(wb, Dict("applyNumberFormat" => "1", "borderId" => "0", "fillId" => "0", "fontId" => "0", "numFmtId" => string(numformatid), "xfId" => "0"))
+        style_index = styles_add_cell_xf(
+            wb,
+            Dict(
+                "applyNumberFormat" => "1",
+                "borderId" => "0",
+                "fillId" => "0",
+                "fontId" => "0",
+                "numFmtId" => string(numformatid),
+                "xfId" => "0",
+            ),
+        )
     end
     cache[numformatid] = style_index
     return style_index
 end
-function get_num_style_index(ws::Worksheet, allXfNodes::Vector{XML.Node}, numformatid::Integer)
+function get_num_style_index(
+    ws::Worksheet, allXfNodes::Vector{XML.Node}, numformatid::Integer
+)
     numformatid < 0 && throw(XLSXError("Invalid number format id"))
 
     wb = get_workbook(ws)
     style_index = styles_get_cellXf_with_numFmtId(allXfNodes, numformatid)
     if isempty(style_index)
         # adds default style <xf applyNumberFormat="1" borderId="0" fillId="0" fontId="0" numFmtId=formatid xfId="0"/>
-        style_index = styles_add_cell_xf(wb, Dict("applyNumberFormat" => "1", "borderId" => "0", "fillId" => "0", "fontId" => "0", "numFmtId" => string(numformatid), "xfId" => "0"))
+        style_index = styles_add_cell_xf(
+            wb,
+            Dict(
+                "applyNumberFormat" => "1",
+                "borderId" => "0",
+                "fillId" => "0",
+                "fontId" => "0",
+                "numFmtId" => string(numformatid),
+                "xfId" => "0",
+            ),
+        )
     end
 
     return style_index
@@ -79,22 +107,35 @@ function _count_matches(container::XML.Node, n::Integer)::Bool
 end
 
 # Update a container's `count`, if it has one.
-_set_count!(container::XML.Node, n::Integer) =
-    haskey(something(XML.attributes(container), Dict{String,String}()), "count") && (container["count"] = string(n))
+function _set_count!(container::XML.Node, n::Integer)
+    return haskey(something(XML.attributes(container), Dict{String,String}()), "count") &&
+           (container["count"] = string(n))
+end
 
 function styles_xmlroot(workbook::Workbook)
-#    xf=get_xlsxfile(workbook)
+    #    xf=get_xlsxfile(workbook)
     if workbook.styles_xroot === nothing
         STYLES_RELATIONSHIP_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"
         if has_relationship_by_type(workbook, STYLES_RELATIONSHIP_TYPE)
-            styles_target = get_relationship_target_by_type("xl", workbook, STYLES_RELATIONSHIP_TYPE)
+            styles_target = get_relationship_target_by_type(
+                "xl", workbook, STYLES_RELATIONSHIP_TYPE
+            )
             styles_root = xmlroot(get_xlsxfile(workbook), styles_target)
 
             # check root node name for styles.xml
-            if get_default_namespace(xml_root_element(styles_root)) != SPREADSHEET_NAMESPACE_XPATH_ARG
-                throw(XLSXError("Unsupported styles XML namespace $(get_default_namespace(xml_root_element(styles_root)))."))
+            if get_default_namespace(xml_root_element(styles_root)) !=
+                SPREADSHEET_NAMESPACE_XPATH_ARG
+                throw(
+                    XLSXError(
+                        "Unsupported styles XML namespace $(get_default_namespace(xml_root_element(styles_root))).",
+                    ),
+                )
             end
-            localname(xml_root_element(styles_root)) != "styleSheet" && throw(XLSXError("Malformed package. Expected root node named `styleSheet` in `styles.xml`."))
+            localname(xml_root_element(styles_root)) != "styleSheet" && throw(
+                XLSXError(
+                    "Malformed package. Expected root node named `styleSheet` in `styles.xml`.",
+                ),
+            )
             workbook.styles_xroot = styles_root
         else
             throw(XLSXError("Styles not found for this workbook."))
@@ -114,18 +155,22 @@ function get_style_nodes(wb::Workbook, att::String)::Vector{XML.Node}
         XML.Node[]
     else
         container = xroot[i][j]
-        elements  = xml_elements(container)
+        elements = xml_elements(container)
         if !_count_matches(container, length(elements))
-            throw(XLSXError("Unexpected number of $att definitions found: $(length(elements)). Expected $(container["count"])."))
+            throw(
+                XLSXError(
+                    "Unexpected number of $att definitions found: $(length(elements)). Expected $(container["count"]).",
+                ),
+            )
         end
         elements
     end
     wb.style_table_cache[att] = nodes
     return wb.style_table_cache[att]
 end
-get_fonts_nodes(wb::Workbook)::Vector{XML.Node}   = get_style_nodes(wb, "fonts")
+get_fonts_nodes(wb::Workbook)::Vector{XML.Node} = get_style_nodes(wb, "fonts")
 get_borders_nodes(wb::Workbook)::Vector{XML.Node} = get_style_nodes(wb, "borders")
-get_fills_nodes(wb::Workbook)::Vector{XML.Node}   = get_style_nodes(wb, "fills")
+get_fills_nodes(wb::Workbook)::Vector{XML.Node} = get_style_nodes(wb, "fills")
 
 # Returns (and lazily builds/caches) the vector of `cellXfs/xf` nodes.
 # Built once per workbook, O(K); kept in sync by styles_add_cell_xf.
@@ -133,7 +178,8 @@ function get_cellXfs_nodes(wb::Workbook)::Vector{XML.Node}
     if wb.cellXfs_cache === nothing
         xroot = styles_xmlroot(wb)
         i, j = get_idces(xroot, "styleSheet", "cellXfs")
-        wb.cellXfs_cache = (i === nothing || j === nothing) ? XML.Node[] : xml_elements(xroot[i][j])
+        wb.cellXfs_cache =
+            (i === nothing || j === nothing) ? XML.Node[] : xml_elements(xroot[i][j])
     end
     return wb.cellXfs_cache
 end
@@ -163,7 +209,7 @@ function styles_cell_xf(wb::Workbook, index::Integer)::XML.Node
     return styles_cell_xf(get_cellXfs_nodes(wb), index)   # reuses existing O(1) overload
 end
 function styles_cell_xf(allXfNodes::Vector{XML.Node}, index::Integer)::XML.Node
-    return allXfNodes[index+1]
+    return allXfNodes[index + 1]
 end
 
 # Queries numFmtId from cellXfs -> xf nodes."
@@ -184,7 +230,7 @@ function styles_add_numFmt(wb::Workbook, format_code::AbstractString)::Integer
     numfmts = first_element_with_tag(stylesheet, "numFmts")
     if isnothing(numfmts)
         # numFmts is the styleSheet's first child: insert it at the top
-        numfmts = XML.Element("numFmts", count="0")
+        numfmts = XML.Element("numFmts"; count="0")
         pushfirst!(stylesheet, numfmts)
     end
 
@@ -199,20 +245,16 @@ function styles_add_numFmt(wb::Workbook, format_code::AbstractString)::Integer
         max_id = max(max_id, id)
     end
     fmt_code = max_id + 1
-    new_fmt = XML.Element("numFmt";
-        numFmtId=string(fmt_code),
-        formatCode=format_code
-    )
+    new_fmt = XML.Element("numFmt"; numFmtId=string(fmt_code), formatCode=format_code)
     push!(numfmts, new_fmt)
     numfmts["count"] = string(length(existing) + 1)
     wb.numFmt_cache !== nothing && (wb.numFmt_cache[fmt_code] = format_code)
     return fmt_code
 end
 
-
 # Queries numFmt formatCode field by numFmtId.
 # Returns (and lazily builds/caches) numFmtId => formatCode for custom formats.
-function get_numFmt_cache(wb::Workbook)::Dict{Int, String}
+function get_numFmt_cache(wb::Workbook)::Dict{Int,String}
     if wb.numFmt_cache === nothing
         xroot = styles_xmlroot(wb)
         i, j = get_idces(xroot, "styleSheet", "numFmts")
@@ -222,11 +264,17 @@ function get_numFmt_cache(wb::Workbook)::Dict{Int, String}
             container = xroot[i][j]
             fmt_nodes = xml_elements(container)
             if !_count_matches(container, length(fmt_nodes))
-                throw(XLSXError("Unexpected number of format definitions found: $(length(fmt_nodes)). Expected $(container["count"])."))
+                throw(
+                    XLSXError(
+                        "Unexpected number of format definitions found: $(length(fmt_nodes)). Expected $(container["count"]).",
+                    ),
+                )
             end
             fmt_nodes
         end
-        wb.numFmt_cache = Dict{Int, String}(parse(Int, n["numFmtId"]) => n["formatCode"] for n in nodes)
+        wb.numFmt_cache = Dict{Int,String}(
+            parse(Int, n["numFmtId"]) => n["formatCode"] for n in nodes
+        )
     end
     return wb.numFmt_cache
 end
@@ -245,7 +293,8 @@ function styles_numFmt_formatCode(wb::Workbook, numFmtId::AbstractString)::Strin
     return cache[id]
 end
 
-styles_numFmt_formatCode(wb::Workbook, numFmtId::Int)::String = styles_numFmt_formatCode(wb, string(numFmtId))
+styles_numFmt_formatCode(wb::Workbook, numFmtId::Int)::String =
+    styles_numFmt_formatCode(wb, string(numFmtId))
 
 const DATETIME_CODES = ["d", "m", "yy", "h", "s", "a/p", "am/pm"]
 
@@ -253,7 +302,7 @@ function remove_formatting(code)
     # this regex should cover all the formatting cases found here(colors/conditionals/quotes/spacing):
     # https://support.office.com/en-us/article/create-or-delete-a-custom-number-format-78f2a361-936b-4c03-8772-09fab54be7f4
     ignoredformatting = r"""\[.{2,}?\]|".+?"|_.|\\.|\*."""x
-    replace(code, ignoredformatting => "")
+    return replace(code, ignoredformatting => "")
 end
 
 function styles_is_datetime(wb::Workbook, index::Integer)::Bool
@@ -299,8 +348,10 @@ styles_is_datetime(wb::Workbook, fmt::CellDataFormat) = styles_is_datetime(wb, I
 # Fill `buffer_styles_is_datetime` and `buffer_styles_is_float` for every cell
 # format, so that cells read on several threads at once only ever read them.
 function _prefill_style_buffers!(wb::Workbook)
-    has_relationship_by_type(wb, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles") || return nothing
-    for index in 0:length(get_cellXfs_nodes(wb))-1
+    has_relationship_by_type(
+        wb, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"
+    ) || return nothing
+    for index in 0:(length(get_cellXfs_nodes(wb)) - 1)
         try
             styles_is_datetime(wb, index)
             styles_is_float(wb, index)
@@ -315,8 +366,9 @@ function _prefill_style_buffers!(wb::Workbook)
 end
 
 function styles_is_datetime(wb::Workbook, index::AbstractString)
-    isempty(index) && throw(XLSXError("Internal error: empty style index given to `styles_is_datetime`."))
-    styles_is_datetime(wb, parse(Int, index))
+    isempty(index) &&
+        throw(XLSXError("Internal error: empty style index given to `styles_is_datetime`."))
+    return styles_is_datetime(wb, parse(Int, index))
 end
 
 styles_is_datetime(ws::Worksheet, index) = styles_is_datetime(get_workbook(ws), index)
@@ -329,7 +381,13 @@ function styles_is_float(wb::Workbook, index::Integer)::Bool
             isfloat = false
             numFmtId = styles_cell_xf_numFmtId(wb, index)
 
-            if numFmtId == 2 || numFmtId == 4 || (7 <= numFmtId && numFmtId <= 11) || numFmtId == 39 || numFmtId == 40 || numFmtId == 44 || numFmtId == 48
+            if numFmtId == 2 ||
+                numFmtId == 4 ||
+                (7 <= numFmtId && numFmtId <= 11) ||
+                numFmtId == 39 ||
+                numFmtId == 40 ||
+                numFmtId == 44 ||
+                numFmtId == 48
                 isfloat = true
             elseif numFmtId > 81
                 code = styles_numFmt_formatCode(wb, numFmtId)
@@ -354,8 +412,9 @@ function styles_is_float(wb::Workbook, index::Integer)::Bool
 end
 
 function styles_is_float(wb::Workbook, index::AbstractString)
-    isempty(index) && throw(XLSXError("Internal error: empty style index given to `styles_is_float`."))
-    styles_is_float(wb, parse(Int, index))
+    isempty(index) &&
+        throw(XLSXError("Internal error: empty style index given to `styles_is_float`."))
+    return styles_is_float(wb, parse(Int, index))
 end
 
 styles_is_float(wb::Workbook, fmt::CellDataFormat) = styles_is_float(wb, Int(fmt.id))
@@ -375,7 +434,9 @@ Returns -1 if not found.
             <xf applyNumberFormat="1" borderId="0" fillId="0" fontId="0" numFmtId="22" xfId="0"/>
 ```
 =#
-function styles_get_cellXf_with_numFmtId(wb::Workbook, numFmtId::Int)::AbstractCellDataFormat
+function styles_get_cellXf_with_numFmtId(
+    wb::Workbook, numFmtId::Int
+)::AbstractCellDataFormat
     return styles_get_cellXf_with_numFmtId(get_cellXfs_nodes(wb), numFmtId)
 end
 
@@ -385,12 +446,15 @@ end
 # whatever else the first format with the right number format happened to set.
 function _is_plain_xf(xf::XML.Node)::Bool
     atts = something(XML.attributes(xf), Dict{String,String}())
-    all(k -> get(atts, k, "0") == "0", ("fontId", "fillId", "borderId", "xfId")) || return false
+    all(k -> get(atts, k, "0") == "0", ("fontId", "fillId", "borderId", "xfId")) ||
+        return false
     return isempty(xml_elements(xf))
 end
 
 # The first plain cell format (see `_is_plain_xf`) with number format `numFmtId`.
-function styles_get_cellXf_with_numFmtId(allXfNodes::Vector{XML.Node}, numFmtId::Int)::AbstractCellDataFormat
+function styles_get_cellXf_with_numFmtId(
+    allXfNodes::Vector{XML.Node}, numFmtId::Int
+)::AbstractCellDataFormat
     if isempty(allXfNodes)
         return EmptyCellDataFormat()
     else
@@ -419,13 +483,20 @@ end
 function styles_add_cell_xf(wb::Workbook, new_xf::XML.Node)::CellDataFormat
     xroot = styles_xmlroot(wb)
     i, j = get_idces(xroot, "styleSheet", "cellXfs")
-    (i === nothing || j === nothing) &&
-        throw(XLSXError("Could not find `cellXfs` element in styles.xml — file may be malformed."))
+    (i === nothing || j === nothing) && throw(
+        XLSXError(
+            "Could not find `cellXfs` element in styles.xml — file may be malformed."
+        ),
+    )
     container = xroot[i][j]
     nodes = get_cellXfs_nodes(wb)
     existing_cellxf_elements_count = length(nodes)
     if !_count_matches(container, existing_cellxf_elements_count)
-        throw(XLSXError("Wrong number of xf elements found: $existing_cellxf_elements_count. Expected $(parse(Int, container["count"]))."))
+        throw(
+            XLSXError(
+                "Wrong number of xf elements found: $existing_cellxf_elements_count. Expected $(parse(Int, container["count"])).",
+            ),
+        )
     end
     # If new_xf duplicates an existing xf, use that rather than create new.
     index = get_style_index(wb, "cellXfs")

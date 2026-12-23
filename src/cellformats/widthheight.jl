@@ -53,31 +53,76 @@ function setColumnWidth end
 # bare column (or row) number, range or vector, below.
 for f in (:setColumnWidth, :setRowHeight)
     @eval begin
-        $f(ws::Worksheet, ref::SheetCellRef; kw...) = do_sheet_names_match(ws, ref) && $f(ws, ref.cellref; kw...)
-        $f(ws::Worksheet, rng::SheetCellRange; kw...) = do_sheet_names_match(ws, rng) && $f(ws, rng.rng; kw...)
-        $f(ws::Worksheet, rng::SheetColumnRange; kw...) = do_sheet_names_match(ws, rng) && $f(ws, rng.colrng; kw...)
-        $f(ws::Worksheet, rng::SheetRowRange; kw...) = do_sheet_names_match(ws, rng) && $f(ws, rng.rowrng; kw...)
-        $f(ws::Worksheet, colrng::ColumnRange; kw...)::Int = process_columnranges($f, ws, colrng; kw...)
-        $f(ws::Worksheet, rowrng::RowRange; kw...)::Int = process_rowranges($f, ws, rowrng; kw...)
-        $f(ws::Worksheet, ncrng::NonContiguousRange; kw...)::Int = process_ncranges($f, ws, ncrng; kw...)
-        $f(ws::Worksheet, ref_or_rng::AbstractString; kw...)::Int = process_ranges($f, ws, ref_or_rng; kw...)
-        $f(xl::XLSXFile, sheetcell::AbstractString; kw...)::Int = process_sheetcell($f, xl, sheetcell; kw...)
-        $f(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon; kw...) = process_colon($f, ws, row, nothing; kw...)
-        $f(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}; kw...) = process_colon($f, ws, nothing, col; kw...)
-        $f(ws::Worksheet, ::Colon, ::Colon; kw...) = process_colon($f, ws, nothing, nothing; kw...)
+        $f(ws::Worksheet, ref::SheetCellRef; kw...) =
+            do_sheet_names_match(ws, ref) && $f(ws, ref.cellref; kw...)
+        $f(ws::Worksheet, rng::SheetCellRange; kw...) =
+            do_sheet_names_match(ws, rng) && $f(ws, rng.rng; kw...)
+        $f(ws::Worksheet, rng::SheetColumnRange; kw...) =
+            do_sheet_names_match(ws, rng) && $f(ws, rng.colrng; kw...)
+        $f(ws::Worksheet, rng::SheetRowRange; kw...) =
+            do_sheet_names_match(ws, rng) && $f(ws, rng.rowrng; kw...)
+        $f(ws::Worksheet, colrng::ColumnRange; kw...)::Int =
+            process_columnranges($f, ws, colrng; kw...)
+        $f(ws::Worksheet, rowrng::RowRange; kw...)::Int =
+            process_rowranges($f, ws, rowrng; kw...)
+        $f(ws::Worksheet, ncrng::NonContiguousRange; kw...)::Int =
+            process_ncranges($f, ws, ncrng; kw...)
+        $f(ws::Worksheet, ref_or_rng::AbstractString; kw...)::Int =
+            process_ranges($f, ws, ref_or_rng; kw...)
+        $f(xl::XLSXFile, sheetcell::AbstractString; kw...)::Int =
+            process_sheetcell($f, xl, sheetcell; kw...)
+        $f(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon; kw...) =
+            process_colon($f, ws, row, nothing; kw...)
+        $f(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}; kw...) =
+            process_colon($f, ws, nothing, col; kw...)
+        $f(ws::Worksheet, ::Colon, ::Colon; kw...) =
+            process_colon($f, ws, nothing, nothing; kw...)
         $f(ws::Worksheet, ::Colon; kw...) = process_colon($f, ws, nothing, nothing; kw...)
-        $f(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, ::Colon; kw...) = process_veccolon($f, ws, row, nothing; kw...)
-        $f(ws::Worksheet, ::Colon, col::Union{Vector{Int},StepRange{<:Integer}}; kw...) = process_veccolon($f, ws, nothing, col; kw...)
-        $f(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, col::Union{Vector{Int},StepRange{<:Integer}}; kw...) = process_vecint($f, ws, row, col; kw...)
-        $f(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, col::Union{Integer,UnitRange{<:Integer}}; kw...) = process_vecint($f, ws, row, col; kw...)
-        $f(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, col::Union{Vector{Int},StepRange{<:Integer}}; kw...) = process_vecint($f, ws, row, col; kw...)
-        $f(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, col::Union{Integer,UnitRange{<:Integer}}; kw...) = $f(ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))); kw...)
+        $f(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, ::Colon; kw...) =
+            process_veccolon($f, ws, row, nothing; kw...)
+        $f(ws::Worksheet, ::Colon, col::Union{Vector{Int},StepRange{<:Integer}}; kw...) =
+            process_veccolon($f, ws, nothing, col; kw...)
+        $f(
+            ws::Worksheet,
+            row::Union{Integer,UnitRange{<:Integer}},
+            col::Union{Vector{Int},StepRange{<:Integer}};
+            kw...,
+        ) = process_vecint($f, ws, row, col; kw...)
+        $f(
+            ws::Worksheet,
+            row::Union{Vector{Int},StepRange{<:Integer}},
+            col::Union{Integer,UnitRange{<:Integer}};
+            kw...,
+        ) = process_vecint($f, ws, row, col; kw...)
+        $f(
+            ws::Worksheet,
+            row::Union{Vector{Int},StepRange{<:Integer}},
+            col::Union{Vector{Int},StepRange{<:Integer}};
+            kw...,
+        ) = process_vecint($f, ws, row, col; kw...)
+        $f(
+            ws::Worksheet,
+            row::Union{Integer,UnitRange{<:Integer}},
+            col::Union{Integer,UnitRange{<:Integer}};
+            kw...,
+        ) = $f(
+            ws,
+            CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col)));
+            kw...,
+        )
     end
 end
-setColumnWidth(ws::Worksheet, cr::CellRef; kw...)::Int = setColumnWidth(ws, CellRange(cr, cr); kw...)
-setColumnWidth(ws::Worksheet, col::Union{Integer,UnitRange{<:Integer}}; kw...) = process_colon(setColumnWidth, ws, nothing, col; kw...)  # convenience: bare column index/range
-setColumnWidth(ws::Worksheet, col::Union{Vector{Int},StepRange{<:Integer}}; kw...) = process_veccolon(setColumnWidth, ws, nothing, col; kw...)  # convenience: bare column vector/steprange
-function setColumnWidth(ws::Worksheet, rng::CellRange; width::Union{Nothing,Real}=nothing)::Int
+setColumnWidth(ws::Worksheet, cr::CellRef; kw...)::Int =
+    setColumnWidth(ws, CellRange(cr, cr); kw...)
+function setColumnWidth(ws::Worksheet, col::Union{Integer,UnitRange{<:Integer}}; kw...)
+    return process_colon(setColumnWidth, ws, nothing, col; kw...)
+end  # convenience: bare column index/range
+function setColumnWidth(ws::Worksheet, col::Union{Vector{Int},StepRange{<:Integer}}; kw...)
+    return process_veccolon(setColumnWidth, ws, nothing, col; kw...)
+end  # convenience: bare column vector/steprange
+function setColumnWidth(
+    ws::Worksheet, rng::CellRange; width::Union{Nothing,Real}=nothing
+)::Int
     _require_writable(ws, "set column widths")
 
     # Validate and resolve width before any XML work
@@ -85,8 +130,12 @@ function setColumnWidth(ws::Worksheet, rng::CellRange; width::Union{Nothing,Real
     width < 0 && throw(XLSXError("Invalid width: $width. Must be >= 0."))
 
     # The columns keep their other settings (style, hidden, ...); see `_update_col_defs!`.
-    width_atts = Dict("width" => string(width + EXCEL_COLUMN_WIDTH_PADDING), "customWidth" => "1")
-    _update_col_defs!(d -> merge!(d, width_atts), ws, rng.start.column_number, rng.stop.column_number)
+    width_atts = Dict(
+        "width" => string(width + EXCEL_COLUMN_WIDTH_PADDING), "customWidth" => "1"
+    )
+    _update_col_defs!(
+        d -> merge!(d, width_atts), ws, rng.start.column_number, rng.stop.column_number
+    )
 
     return 0
 end
@@ -121,14 +170,21 @@ julia> XLSX.getColumnWidth(sh, 1, 6)
 ```
 """
 function getColumnWidth end
-getColumnWidth(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,Float64} = process_get_sheetcell(getColumnWidth, xl, sheetcell)
-getColumnWidth(ws::Worksheet, col::Integer) = getColumnWidth(ws, get_dimension(ws).start.row_number, col)
+getColumnWidth(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,Float64} =
+    process_get_sheetcell(getColumnWidth, xl, sheetcell)
+function getColumnWidth(ws::Worksheet, col::Integer)
+    return getColumnWidth(ws, get_dimension(ws).start.row_number, col)
+end
 function getColumnWidth(ws::Worksheet, cr::AbstractString)
-    is_valid_column_name(cr) && !is_worksheet_defined_name(ws, cr) && !is_workbook_defined_name(get_workbook(ws), cr) &&
+    is_valid_column_name(cr) &&
+        !is_worksheet_defined_name(ws, cr) &&
+        !is_workbook_defined_name(get_workbook(ws), cr) &&
         return getColumnWidth(ws, decode_column_number(cr))
     return process_get_cellname(getColumnWidth, ws, cr)
 end
-getColumnWidth(ws::Worksheet, row::Integer, col::Integer) = getColumnWidth(ws, CellRef(row, col))
+function getColumnWidth(ws::Worksheet, row::Integer, col::Integer)
+    return getColumnWidth(ws, CellRef(row, col))
+end
 function getColumnWidth(ws::Worksheet, cellref::CellRef)::Union{Nothing,Real}
     # May be better if column width were part of ws.cache?
 
@@ -202,18 +258,26 @@ julia> XLSX.setRowHeight(sh, "I"; height = 24.56)
 ```
 """
 function setRowHeight end
-setRowHeight(ws::Worksheet, cr::CellRef; kw...)::Int = setRowHeight(ws::Worksheet, CellRange(cr, cr); kw...)
-setRowHeight(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}; kw...) = process_colon(setRowHeight, ws, row, nothing; kw...)
-setRowHeight(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}; kw...) = process_veccolon(setRowHeight, ws, row, nothing; kw...)
-function setRowHeight(ws::Worksheet, rng::CellRange; height::Union{Nothing,Real}=nothing)::Int
-
+setRowHeight(ws::Worksheet, cr::CellRef; kw...)::Int =
+    setRowHeight(ws::Worksheet, CellRange(cr, cr); kw...)
+function setRowHeight(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}; kw...)
+    return process_colon(setRowHeight, ws, row, nothing; kw...)
+end
+function setRowHeight(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}; kw...)
+    return process_veccolon(setRowHeight, ws, row, nothing; kw...)
+end
+function setRowHeight(
+    ws::Worksheet, rng::CellRange; height::Union{Nothing,Real}=nothing
+)::Int
     _require_writable(ws, "set row heights")
 
     top = rng.start.row_number
     bottom = rng.stop.row_number
     padded_height = isnothing(height) ? -1 : height + 0.2109375 # Excel adds cell padding to a user specified width
     if !isnothing(height) && height < 0
-        throw(XLSXError("Invalid value specified for height: $height. Height must be >= 0."))
+        throw(
+            XLSXError("Invalid value specified for height: $height. Height must be >= 0.")
+        )
     end
 
     if isnothing(height) # No-op
@@ -228,7 +292,6 @@ function setRowHeight(ws::Worksheet, rng::CellRange; height::Union{Nothing,Real}
     end
 
     return 0
-
 end
 
 """
@@ -260,12 +323,16 @@ julia> XLSX.getRowHeight(sh, 1, 6)
 ```
 """
 function getRowHeight end
-getRowHeight(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,Real} = process_get_sheetcell(getRowHeight, xl, sheetcell)
+getRowHeight(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,Real} =
+    process_get_sheetcell(getRowHeight, xl, sheetcell)
 getRowHeight(ws::Worksheet, cr::AbstractString) = process_get_cellname(getRowHeight, ws, cr)
-getRowHeight(ws::Worksheet, row::Integer) = getRowHeight(ws, row, get_dimension(ws).start.column_number)
-getRowHeight(ws::Worksheet, row::Integer, col::Integer) = getRowHeight(ws, CellRef(row, col))
+function getRowHeight(ws::Worksheet, row::Integer)
+    return getRowHeight(ws, row, get_dimension(ws).start.column_number)
+end
+function getRowHeight(ws::Worksheet, row::Integer, col::Integer)
+    return getRowHeight(ws, CellRef(row, col))
+end
 function getRowHeight(ws::Worksheet, cellref::CellRef)::Union{Nothing,Real}
-
     _require_cache(ws, "get row height")
 
     d = get_dimension(ws)

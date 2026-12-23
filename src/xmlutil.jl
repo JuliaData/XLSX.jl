@@ -7,7 +7,9 @@ xml_elements(node) = XML.elements(node)
 
 has_localname(n, tag::AbstractString) = localname(n) == tag
 
-function first_element_with_tag(node::Union{Nothing,XML.Node}, tag::AbstractString)::Union{Nothing,XML.Node}
+function first_element_with_tag(
+    node::Union{Nothing,XML.Node}, tag::AbstractString
+)::Union{Nothing,XML.Node}
     isnothing(node) && return nothing
     for n in XML.eachelement(node)
         has_localname(n, tag) && return n
@@ -15,14 +17,15 @@ function first_element_with_tag(node::Union{Nothing,XML.Node}, tag::AbstractStri
     return nothing
 end
 
-elements_with_tag(node::XML.Node, tag::AbstractString) =
-    XML.Node[n for n in XML.eachelement(node) if has_localname(n, tag)]
+function elements_with_tag(node::XML.Node, tag::AbstractString)
+    return XML.Node[n for n in XML.eachelement(node) if has_localname(n, tag)]
+end
 
 function xml_root_element(doc::XML.Node)::XML.Node
     for n in XML.eachelement(doc)
         return n
     end
-    throw(XLSXError("Document has no root element"))
+    return throw(XLSXError("Document has no root element"))
 end
 
 function xml_root_element(lz::XML.LazyNode)
@@ -30,7 +33,7 @@ function xml_root_element(lz::XML.LazyNode)
     while XML.next!(c) !== nothing
         XML.nodetype(c) == XML.Element && return XML.LazyNode(c)
     end
-    throw(XLSXError("Document has no root element"))
+    return throw(XLSXError("Document has no root element"))
 end
 
 # ── text ─────────────────────────────────────────────────────────────────────
@@ -44,11 +47,12 @@ function text_value(node::XML.Node)::Union{Nothing,String}
 end
 
 child_text(node::Union{Nothing,XML.Node}, tag::AbstractString)::Union{Nothing,String} =
-    (el = first_element_with_tag(node, tag); isnothing(el) ? nothing : text_value(el))
+    (el=first_element_with_tag(node, tag); isnothing(el) ? nothing : text_value(el))
 
 # ── attributes ───────────────────────────────────────────────────────────────
-get_attr(node::XML.Node, key::AbstractString, default::AbstractString="") =
-    get(node, key, default)
+function get_attr(node::XML.Node, key::AbstractString, default::AbstractString="")
+    return get(node, key, default)
+end
 
 """
     _attr(node, key) -> Union{Nothing,String}
@@ -61,7 +65,9 @@ throughout DrawingML, where an absent attribute means "inherit".
 Accepts `nothing` as the node, so an optional child element can be passed
 straight through: `_attr(first_element_with_tag(el, "latin"), "typeface")`.
 """
-_attr(node::XML.Node, key::AbstractString) = (v = get_attr(node, key); isempty(v) ? nothing : v)
+function _attr(node::XML.Node, key::AbstractString)
+    return (v=get_attr(node, key); isempty(v) ? nothing : v)
+end
 _attr(::Nothing, ::AbstractString) = nothing
 
 # DrawingML percentage attributes are in thousandths of a percent. Returns a
@@ -83,7 +89,10 @@ get_prefixed_attr(node::XML.Node, key::AbstractString)::Union{Nothing,String} =
 function get_prefixed_attr(atts, key::AbstractString)::Union{Nothing,String}
     isnothing(atts) && return nothing
     for (k, v) in atts
-        occursin(':', k) && !startswith(k, "xmlns:") && has_localname(k, key) && return String(v)
+        occursin(':', k) &&
+            !startswith(k, "xmlns:") &&
+            has_localname(k, key) &&
+            return String(v)
     end
     return nothing
 end
@@ -91,7 +100,8 @@ end
 """Declare the relationships namespace as `r` on `root` unless it is already
 declared there, before writing an `r:id` into the part it roots."""
 function _ensure_r_namespace!(root::XML.Node)
-    haskey(something(XML.attributes(root), Dict{String,String}()), "xmlns:r") || (root["xmlns:r"] = NS_R)
+    haskey(something(XML.attributes(root), Dict{String,String}()), "xmlns:r") ||
+        (root["xmlns:r"] = NS_R)
     return nothing
 end
 
@@ -129,7 +139,9 @@ end
 function _with_drawingml_ns(root::XML.Node)::XML.Node
     atts = something(XML.attributes(root), Dict{String,String}())
     haskey(atts, "xmlns:a") && return root
-    uses(n) = XML.nodetype(n) == XML.Element && (startswith(XML.tag(n), "a:") || any(uses, XML.children(n)))
+    uses(n) =
+        XML.nodetype(n) == XML.Element &&
+        (startswith(XML.tag(n), "a:") || any(uses, XML.children(n)))
     any(uses, XML.children(root)) || return root
     return with_attribute(root, "xmlns:a", NS_A)
 end
@@ -166,15 +178,20 @@ function with_attribute(node::XML.Node, name::AbstractString, value)
         attrs[i] = String(name) => string(value)
     end
 
-    return typeof(node)(XML.nodetype(node), XML.tag(node),
-                        isempty(attrs) ? nothing : attrs,
-                        XML.value(node), node.children)
+    return typeof(node)(
+        XML.nodetype(node),
+        XML.tag(node),
+        isempty(attrs) ? nothing : attrs,
+        XML.value(node),
+        node.children,
+    )
 end
 
 # ── nodes ──────────────────────────────────────────────────────────────────
 function copynode(o::XML.Node)
     attrs = isnothing(o.attributes) ? nothing : copy(o.attributes)
-    children = isnothing(o.children) ? nothing : XML.Node{String}[copynode(x) for x in o.children]
+    children =
+        isnothing(o.children) ? nothing : XML.Node{String}[copynode(x) for x in o.children]
     return XML.Node{String}(o.nodetype, o.tag, attrs, o.value, children)
 end
 
@@ -199,9 +216,9 @@ end
 # has a prefix. Tags that have a prefix of their own (`x14:...`) are kept.
 function _with_prefix(node::XML.Node, pfx::AbstractString)::XML.Node
     (isempty(pfx) || XML.nodetype(node) != XML.Element) && return node
-    tag  = XML.tag(node)
+    tag = XML.tag(node)
     kids = XML.Node[_with_prefix(k, pfx) for k in something(XML.children(node), XML.Node[])]
-    el   = XML.Element(occursin(':', tag) ? tag : pfx * tag, kids...)
+    el = XML.Element(occursin(':', tag) ? tag : pfx * tag, kids...)
     for (k, v) in something(XML.attributes(node), Dict{String,String}())
         el[k] = v
     end
@@ -216,7 +233,7 @@ end
 # Find the index location of child and grandchild in a parent XML node.
 function find_child_index(children, target)
     pfx = occursin(":", target)
-    findfirst(c -> keep_prefix(c, pfx) == target, children)
+    return findfirst(c -> keep_prefix(c, pfx) == target, children)
 end
 function get_idces(doc::XML.Node, t, b)
     chn = XML.children(doc)
@@ -232,7 +249,12 @@ end
 # has attributes, and none can be removed in place. These build elements anew instead.
 
 # An element's attributes, in order, as a vector to change and build from.
-_atts_vector(n::XML.Node) = Pair{String,String}[String(k) => String(v) for (k, v) in something(XML.attributes(n), Dict{String,String}())]
+function _atts_vector(n::XML.Node)
+    return Pair{String,String}[
+        String(k) => String(v) for
+        (k, v) in something(XML.attributes(n), Dict{String,String}())
+    ]
+end
 
 # `atts` with each change applied in place: a `nothing` value removes the attribute.
 function _merge_atts(atts::Vector{Pair{String,String}}, changes)
@@ -260,8 +282,13 @@ end
 
 # `node` rebuilt with `changes` (pairs; a `nothing` value removes the attribute) made
 # to its attributes, and its children kept.
-_with_atts(node::XML.Node, changes) =
-    _xml_element(XML.tag(node), _merge_atts(_atts_vector(node), changes), something(XML.children(node), XML.Node[]))
+function _with_atts(node::XML.Node, changes)
+    return _xml_element(
+        XML.tag(node),
+        _merge_atts(_atts_vector(node), changes),
+        something(XML.children(node), XML.Node[]),
+    )
+end
 
 """
     remove_attr!(node::XML.Node, key::String)
@@ -323,9 +350,11 @@ end
 # upstream with the in-place edits above).
 
 # A new element with attributes `atts` and children `kids` (`nothing` for none).
-_element_node(tag::AbstractString, atts::Vector{Pair{String,String}}, kids) =
-    XML.Node{String}(XML.Element, String(tag), atts, nothing, kids)
+function _element_node(tag::AbstractString, atts::Vector{Pair{String,String}}, kids)
+    return XML.Node{String}(XML.Element, String(tag), atts, nothing, kids)
+end
 
 # `n` with its tag, attributes or children replaced; the rest shared with `n`.
-_rebuilt(n::XML.Node; tag = XML.tag(n), attributes = n.attributes, children = n.children) =
-    typeof(n)(XML.nodetype(n), tag, attributes, XML.value(n), children)
+function _rebuilt(n::XML.Node; tag=XML.tag(n), attributes=n.attributes, children=n.children)
+    return typeof(n)(XML.nodetype(n), tag, attributes, XML.value(n), children)
+end

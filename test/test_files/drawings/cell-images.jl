@@ -2,10 +2,15 @@
     excel_file = joinpath(data_directory, "cellimages_excel.xlsx")   # made in Excel 365: see below
     # B2: a PNG placed in the cell, alt text "Logo\n"; B3: a JPEG; B4: B2's PNG again;
     # C4: a floating picture moved into the cell; B5: =IMAGE(url); D2: =SEQUENCE(3).
-    part(xf, rel) = XLSX.xml_root_element(XLSX.get_xml_data(xf, XLSX._workbook_part(xf, rel)))
-    els(root, tag) = [replace(XML.write(n), r">\s+<" => "><") for n in XLSX.elements_with_tag(root, tag)]
-    saved(xf) = (io = IOBuffer(); XLSX.writexlsx(io, xf); take!(io))
-    sheet_xml(xf) = replace(zip_readentry(ZipReader(saved(xf)), "xl/worksheets/sheet1.xml", String), r">\s+<" => "><")
+    part(xf, rel) =
+        XLSX.xml_root_element(XLSX.get_xml_data(xf, XLSX._workbook_part(xf, rel)))
+    els(root, tag) =
+        [replace(XML.write(n), r">\s+<" => "><") for n in XLSX.elements_with_tag(root, tag)]
+    saved(xf) = (io=IOBuffer(); XLSX.writexlsx(io, xf); take!(io))
+    sheet_xml(xf) = replace(
+        zip_readentry(ZipReader(saved(xf)), "xl/worksheets/sheet1.xml", String),
+        r">\s+<" => "><",
+    )
     roundtrip(xf) = XLSX.openxlsx(IOBuffer(saved(xf)); mode="rw")
     png = read(joinpath(data_directory, "track_start.png"))
     url = "https://upload.wikimedia.org/wikipedia/commons/4/47/PNG_transparency_demonstration_1.png"
@@ -22,14 +27,17 @@
         @test b5.url == url && b5.format == :png && !isempty(b5.bytes)
         @test isnothing(XLSX.getCellImage(s, "D2")) && isnothing(XLSX.getCellImage(s, "A1"))
         @test [c.cell for c in XLSX.getCellImages(s)] == ["B2", "B3", "B4", "C4", "B5"]
-        @test ismissing(s["B2"]) && XLSX.iserror(s, "B2") && XLSX.geterror(s, "B2") == "#VALUE!"   # as before: Excel stores #VALUE!
+        @test ismissing(s["B2"]) &&
+            XLSX.iserror(s, "B2") &&
+            XLSX.geterror(s, "B2") == "#VALUE!"   # as before: Excel stores #VALUE!
         @test XLSX.getText(s, "B2") == ""
         t = XLSX.readtable(excel_file, 1, "B:D"; first_row=2, header=false).data
         @test all(ismissing, t[1]) && t[3] == [1, 2, 3]
         st = XLSX.openxlsx(excel_file; enable_cache=false)                         # streamed rows
         @test all(ismissing(r[2]) for r in XLSX.eachrow(st[1]))
         @test [c.cell for c in XLSX.getCellImages(st[1])] == ["B2", "B3", "B4", "C4", "B5"]
-        @test sprint(show, b2) == "CellImage(:png, $(length(b2.bytes)) bytes, alt=\"Logo\\n\")"
+        @test sprint(show, b2) ==
+            "CellImage(:png, $(length(b2.bytes)) bytes, alt=\"Logo\\n\")"
         @test occursin("url=", sprint(show, b5))
     end
 
@@ -57,20 +65,29 @@
         s["B4"] = XLSX.CellImage(pics["B2"].bytes)
         s["C4"] = XLSX.CellImage(pics["C4"].bytes)
         # The same rich values, structures and metadata as Excel's, apart from its web picture
-        @test els(part(xf, XLSX.REL_RD_RICHVALUE), "rv") == els(part(ex, XLSX.REL_RD_RICHVALUE), "rv")[1:4]
-        @test els(part(xf, XLSX.REL_RD_STRUCTURE), "s") == els(part(ex, XLSX.REL_RD_STRUCTURE), "s")[1:2]
+        @test els(part(xf, XLSX.REL_RD_RICHVALUE), "rv") ==
+            els(part(ex, XLSX.REL_RD_RICHVALUE), "rv")[1:4]
+        @test els(part(xf, XLSX.REL_RD_STRUCTURE), "s") ==
+            els(part(ex, XLSX.REL_RD_STRUCTURE), "s")[1:2]
         @test length(XLSX.elements_with_tag(part(xf, XLSX.REL_RICHVALUEREL), "rel")) == 3   # B2's picture shared
         meta, exmeta = part(xf, XLSX.REL_SHEET_METADATA), part(ex, XLSX.REL_SHEET_METADATA)
         for tag in ("metadataTypes", "cellMetadata")
             @test els(meta, tag) == els(exmeta, tag)
         end
         @test els(XLSX.first_element_with_tag(meta, "valueMetadata"), "bk") ==
-              els(XLSX.first_element_with_tag(exmeta, "valueMetadata"), "bk")[1:4]
-        @test XML.write(part(xf, XLSX.REL_RD_TYPES)) == XML.write(part(ex, XLSX.REL_RD_TYPES))
+            els(XLSX.first_element_with_tag(exmeta, "valueMetadata"), "bk")[1:4]
+        @test XML.write(part(xf, XLSX.REL_RD_TYPES)) ==
+            XML.write(part(ex, XLSX.REL_RD_TYPES))
         @test occursin("<c r=\"B2\" t=\"e\" vm=\"1\"><v>#VALUE!</v></c>", sheet_xml(xf))
         r = roundtrip(xf)
-        @test XLSX.getCellImages(r[1]) == [(cell=c, image=XLSX.CellImage(pics[c].bytes, pics[c].format, c == "B2" ? "Logo\n" : "", nothing))
-                                           for c in ("B2", "B3", "B4", "C4")]
+        @test XLSX.getCellImages(r[1]) == [
+            (
+                cell=c,
+                image=XLSX.CellImage(
+                    pics[c].bytes, pics[c].format, c == "B2" ? "Logo\n" : "", nothing
+                ),
+            ) for c in ("B2", "B3", "B4", "C4")
+        ]
         SAVE_FILES && save_outfile(xf)
     end
 
@@ -82,8 +99,12 @@
         XLSX.setFormula(s, "D2", "=SEQUENCE(3)")
         XLSX.setFormula(s, "E2", "=SEQUENCE(2)")                                   # one record for all
         meta = part(xf, XLSX.REL_SHEET_METADATA)
-        @test [XLSX.get_attr(t, "name") for t in XLSX.xml_elements(XLSX.first_element_with_tag(meta, "metadataTypes"))] == ["XLRICHVALUE", "XLDAPR"]
-        @test els(XLSX.first_element_with_tag(meta, "cellMetadata"), "bk") == ["<bk><rc t=\"2\" v=\"0\"/></bk>"]
+        @test [
+            XLSX.get_attr(t, "name") for
+            t in XLSX.xml_elements(XLSX.first_element_with_tag(meta, "metadataTypes"))
+        ] == ["XLRICHVALUE", "XLDAPR"]
+        @test els(XLSX.first_element_with_tag(meta, "cellMetadata"), "bk") ==
+            ["<bk><rc t=\"2\" v=\"0\"/></bk>"]
         @test XLSX.getcell(s, "D2").meta == 1 && XLSX.getcell(s, "E2").meta == 1
         @test length(XLSX.elements_with_tag(meta, "futureMetadata")) == 2
         SAVE_FILES && save_outfile(xf)
@@ -92,7 +113,9 @@
     @testset "writing them" begin
         xf = XLSX.newxlsx()
         s = xf[1]
-        info = XLSX.addImage(s, "B2", joinpath(data_directory, "track_start.png"); inCell=true, alt="Start")
+        info = XLSX.addImage(
+            s, "B2", joinpath(data_directory, "track_start.png"); inCell=true, alt="Start"
+        )
         @test info == (sheet="Sheet1", media_name="image1.png", from="B2", to="B2")
         @test XLSX.getCellImage(s, "B2") == XLSX.CellImage(png, :png, "Start", nothing)
         @test XLSX.addImage(s, 3, 2, IOBuffer(png); inCell=true).media_name == "image1.png"   # shared
@@ -102,7 +125,10 @@
         @test count(k -> startswith(k, "xl/media/"), keys(xf.binary_data)) == 1
         alt = XLSX.CellImage(IOBuffer(png); alt=" spaced ")
         s["F2"] = alt
-        @test occursin("<v xml:space=\"preserve\"> spaced </v>", XML.write(part(xf, XLSX.REL_RD_RICHVALUE)))
+        @test occursin(
+            "<v xml:space=\"preserve\"> spaced </v>",
+            XML.write(part(xf, XLSX.REL_RD_RICHVALUE)),
+        )
         @test XLSX.getCellImage(roundtrip(xf)[1], "F2").alt == " spaced "
 
         XLSX.setFont(s, "B2"; bold=true)
@@ -112,7 +138,9 @@
         @test isnothing(XLSX.getCellImage(s, "B2")) && s["B2"] == 42
 
         @test_throws XLSX.XLSXError XLSX.addImage(s, "B2:C3", IOBuffer(png); inCell=true)
-        @test_throws XLSX.XLSXError XLSX.addImage(s, "B2", IOBuffer(png); inCell=true, size=(10, 10))
+        @test_throws XLSX.XLSXError XLSX.addImage(
+            s, "B2", IOBuffer(png); inCell=true, size=(10, 10)
+        )
         @test_throws XLSX.XLSXError XLSX.addImage(s, "B2", IOBuffer(png); alt="x")      # alt is for inCell
         @test_throws XLSX.XLSXError s["B2"] = XLSX.CellImage(UInt8[], :png, "", url)    # a web picture
         @test_throws XLSX.XLSXError XLSX.CellImage(UInt8[1, 2, 3])                      # not a picture
@@ -140,7 +168,9 @@
     @testset "tables and sheet edits" begin
         xf = XLSX.newxlsx()
         s = xf[1]
-        XLSX.writetable!(s, [["a", "b"], [XLSX.CellImage(png), missing]], ["name", "picture"])
+        XLSX.writetable!(
+            s, [["a", "b"], [XLSX.CellImage(png), missing]], ["name", "picture"]
+        )
         @test [c.cell for c in XLSX.getCellImages(s)] == ["B2"]
         @test isequal(XLSX.gettable(roundtrip(xf)[1]).data[2], [missing, missing])    # pictures aren't data
         XLSX.copysheet!(s, "Copy")
@@ -149,7 +179,9 @@
         @test XLSX.getcell(xf["Copy"], "B4").value == XLSX.getcell(s, "B2").value    # one rich value, as Excel shares it
         XLSX.deleteRows(s, 2)
         @test isempty(XLSX.getCellImages(s))
-        @test_throws XLSX.XLSXError XLSX.writetable(IOBuffer(), [[XLSX.CellImage(png)]], ["p"]; streaming=true)
+        @test_throws XLSX.XLSXError XLSX.writetable(
+            IOBuffer(), [[XLSX.CellImage(png)]], ["p"]; streaming=true
+        )
         SAVE_FILES && save_outfile(xf)
     end
 end

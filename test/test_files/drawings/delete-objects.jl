@@ -110,8 +110,13 @@
         xf = XLSX.newxlsx("Data")
         s = xf["Data"]
         s["A1"] = ["Step" "Amount"; "Start" 10; "Up" 5; "Down" -3]
-        c = XLSX.Charts.addChartEx(s, :waterfall, "B2:B4"; anchor="D2:K16", categories="A2:A4")
-        names() = [k for k in keys(XLSX.get_workbook(xf).workbook_names) if startswith(k, "_xlchart.")]
+        c = XLSX.Charts.addChartEx(
+            s, :waterfall, "B2:B4"; anchor="D2:K16", categories="A2:A4"
+        )
+        names() = [
+            k for k in keys(XLSX.get_workbook(xf).workbook_names) if
+            startswith(k, "_xlchart.")
+        ]
         XLSX.Charts.deleteChart(only(XLSX.Charts.getCharts(s)))
         @test isempty(XLSX.Charts.getCharts(s))
         @test isempty(XLSX.parts_with_content_type(xf, XLSX.MIME_CHARTEX))
@@ -129,7 +134,9 @@
         c = XLSX.Charts.addChart(s, :line; anchor="D2:J12")
         XLSX.Charts.addSeries(c, "Data!A1:A10")
         r = roundtrip(xf)
-        @test_throws XLSX.XLSXError XLSX.Charts.deleteChart(only(XLSX.Charts.getCharts(r["Data"])))   # read-only
+        @test_throws XLSX.XLSXError XLSX.Charts.deleteChart(
+            only(XLSX.Charts.getCharts(r["Data"]))
+        )   # read-only
     end
 
     @testset "threaded comments" begin
@@ -137,21 +144,29 @@
         @test isempty(XLSX.getThreadedComments(s))
         # As Excel 365 writes them: the threads, and the people in the workbook.
         thread = "xl/threadedComments/threadedComment1.xml"
-        xf.data[thread] = XML.parse("""
-            <ThreadedComments xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments">
-            <threadedComment ref="B3" dT="2026-03-01T09:30:00.25" personId="{P1}" id="{T1}"><text>Is this right?</text></threadedComment>
-            <threadedComment ref="B3" dT="2026-03-01T10:00:00.00" personId="{P2}" id="{T2}" parentId="{T1}"><text>Yes, checked.</text></threadedComment>
-            <threadedComment ref="B3" dT="2026-03-02T08:00:00.00" personId="{P1}" id="{T3}" parentId="{T1}"><text>Thanks</text></threadedComment>
-            <threadedComment ref="D7" dT="2026-03-05T12:00:00" personId="{P2}" id="{T4}" done="1"><text>Done &amp; dusted</text></threadedComment>
-            </ThreadedComments>""", XML.Node)
+        xf.data[thread] = XML.parse(
+            """
+<ThreadedComments xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments">
+<threadedComment ref="B3" dT="2026-03-01T09:30:00.25" personId="{P1}" id="{T1}"><text>Is this right?</text></threadedComment>
+<threadedComment ref="B3" dT="2026-03-01T10:00:00.00" personId="{P2}" id="{T2}" parentId="{T1}"><text>Yes, checked.</text></threadedComment>
+<threadedComment ref="B3" dT="2026-03-02T08:00:00.00" personId="{P1}" id="{T3}" parentId="{T1}"><text>Thanks</text></threadedComment>
+<threadedComment ref="D7" dT="2026-03-05T12:00:00" personId="{P2}" id="{T4}" done="1"><text>Done &amp; dusted</text></threadedComment>
+</ThreadedComments>""",
+            XML.Node,
+        )
         xf.files[thread] = true
-        XLSX.add_part_rel!(xf, "xl/worksheets/sheet1.xml", thread, XLSX.REL_THREADED_COMMENT)
+        XLSX.add_part_rel!(
+            xf, "xl/worksheets/sheet1.xml", thread, XLSX.REL_THREADED_COMMENT
+        )
         people = "xl/persons/person.xml"
-        xf.data[people] = XML.parse("""
-            <personList xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments">
-            <person displayName="Ana" id="{P1}" userId="ana@example.com" providerId="AD"/>
-            <person displayName="Ben" id="{P2}" userId="ben@example.com" providerId="AD"/>
-            </personList>""", XML.Node)
+        xf.data[people] = XML.parse(
+            """
+<personList xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments">
+<person displayName="Ana" id="{P1}" userId="ana@example.com" providerId="AD"/>
+<person displayName="Ben" id="{P2}" userId="ben@example.com" providerId="AD"/>
+</personList>""",
+            XML.Node,
+        )
         xf.files[people] = true
         XLSX.add_relationship!(XLSX.get_workbook(xf), "persons/person.xml", XLSX.REL_PERSON)
 
@@ -164,7 +179,10 @@
         @test [(r.author, r.text) for r in t.replies] == [("Ben", "Yes, checked."), ("Ana", "Thanks")]
         @test t.replies[1].date == XLSX.Dates.DateTime(2026, 3, 1, 10)
         d = XLSX.getThreadedComment(s, 7, 4)
-        @test d.text == "Done & dusted" && d.resolved && isempty(d.replies) && d.author == "Ben"
+        @test d.text == "Done & dusted" &&
+            d.resolved &&
+            isempty(d.replies) &&
+            d.author == "Ben"
         @test d.date == XLSX.Dates.DateTime(2026, 3, 5, 12)
         @test isnothing(XLSX.getThreadedComment(s, "A1"))
         @test XLSX.getThreadedComments(xf) == ts
@@ -179,9 +197,14 @@
     @testset "threaded comments: no people part" begin
         xf, s = fresh()
         thread = "xl/threadedComments/threadedComment1.xml"
-        xf.data[thread] = XML.parse("""<ThreadedComments xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"><threadedComment ref="A1" personId="{P1}" id="{T1}"><text>hi</text></threadedComment></ThreadedComments>""", XML.Node)
+        xf.data[thread] = XML.parse(
+            """<ThreadedComments xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"><threadedComment ref="A1" personId="{P1}" id="{T1}"><text>hi</text></threadedComment></ThreadedComments>""",
+            XML.Node,
+        )
         xf.files[thread] = true
-        XLSX.add_part_rel!(xf, "xl/worksheets/sheet1.xml", thread, XLSX.REL_THREADED_COMMENT)
+        XLSX.add_part_rel!(
+            xf, "xl/worksheets/sheet1.xml", thread, XLSX.REL_THREADED_COMMENT
+        )
         t = only(XLSX.getThreadedComments(s))
         @test t.author == "" && isnothing(t.date) && t.text == "hi"
     end

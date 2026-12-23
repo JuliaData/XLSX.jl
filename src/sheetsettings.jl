@@ -51,13 +51,21 @@ See also [`getSheetVisibility`](@ref).
 """
 function setSheetVisibility(ws::Worksheet, visibility::Symbol)
     _require_writable(ws, "change a sheet's visibility")
-    visibility in SHEET_VISIBILITIES ||
-        throw(XLSXError("Invalid visibility `:$visibility`. Must be one of $(join(SHEET_VISIBILITIES, ", "))."))
+    visibility in SHEET_VISIBILITIES || throw(
+        XLSXError(
+            "Invalid visibility `:$visibility`. Must be one of $(join(SHEET_VISIBILITIES, ", ")).",
+        ),
+    )
     visibility === ws.visibility && return nothing
     wb = get_workbook(ws)
-    if visibility !== :visible && ws.visibility === :visible &&
-       count(s -> s.visibility === :visible, wb.sheets) == 1
-        throw(XLSXError("Cannot hide `$(ws.name)`: it is the workbook's only visible sheet, and Excel needs one."))
+    if visibility !== :visible &&
+        ws.visibility === :visible &&
+        count(s -> s.visibility === :visible, wb.sheets) == 1
+        throw(
+            XLSXError(
+                "Cannot hide `$(ws.name)`: it is the workbook's only visible sheet, and Excel needs one.",
+            ),
+        )
     end
     ws.visibility = visibility
     visibility === :visible || _move_active_tab_from!(ws)
@@ -174,16 +182,27 @@ end
 # and whether Excel allows it by default. Each is an OOXML attribute of
 # `<sheetProtection>`, but inverted there: `formatCells="1"` *prevents* formatting.
 const SHEET_PROTECTION_ALLOWS = (
-    selectLockedCells = true, selectUnlockedCells = true,
-    formatCells = false, formatColumns = false, formatRows = false,
-    insertColumns = false, insertRows = false, insertHyperlinks = false,
-    deleteColumns = false, deleteRows = false,
-    sort = false, autoFilter = false, pivotTables = false,
-    objects = false, scenarios = false,
+    selectLockedCells=true,
+    selectUnlockedCells=true,
+    formatCells=false,
+    formatColumns=false,
+    formatRows=false,
+    insertColumns=false,
+    insertRows=false,
+    insertHyperlinks=false,
+    deleteColumns=false,
+    deleteRows=false,
+    sort=false,
+    autoFilter=false,
+    pivotTables=false,
+    objects=false,
+    scenarios=false,
 )
 # The attributes whose schema default is false (allowed); the others default to
 # true (prevented). An attribute is written only where it differs from its default.
-const _PROTECTION_ATTR_DEFAULT_FALSE = (:selectLockedCells, :selectUnlockedCells, :objects, :scenarios)
+const _PROTECTION_ATTR_DEFAULT_FALSE = (
+    :selectLockedCells, :selectUnlockedCells, :objects, :scenarios
+)
 
 """
     protectSheet(ws::Worksheet; password=nothing, allow...)
@@ -233,20 +252,27 @@ julia> XLSX.protectSheet(sheet; password="secret", sort=true, autoFilter=true)
 
 See also [`unprotectSheet`](@ref), [`isSheetProtected`](@ref) and [`getSheetProtection`](@ref).
 """
-function protectSheet(ws::Worksheet; password::Union{Nothing,AbstractString}=nothing, allow...)
+function protectSheet(
+    ws::Worksheet; password::Union{Nothing,AbstractString}=nothing, allow...
+)
     _require_writable(ws, "protect a sheet")
     _require_worksheet(ws, "protect a sheet")
     for (k, v) in allow
-        haskey(SHEET_PROTECTION_ALLOWS, k) ||
-            throw(XLSXError("Unknown keyword `$k`. Must be `password` or one of $(join(keys(SHEET_PROTECTION_ALLOWS), ", "))."))
-        v isa Bool || throw(XLSXError("`$k` must be `true` or `false`. Found `$(repr(v))`."))
+        haskey(SHEET_PROTECTION_ALLOWS, k) || throw(
+            XLSXError(
+                "Unknown keyword `$k`. Must be `password` or one of $(join(keys(SHEET_PROTECTION_ALLOWS), ", ")).",
+            ),
+        )
+        v isa Bool ||
+            throw(XLSXError("`$k` must be `true` or `false`. Found `$(repr(v))`."))
     end
     atts = Pair{String,String}[]
     isnothing(password) || push!(atts, "password" => _excel_password_hash(password))
     push!(atts, "sheet" => "1")
     for (k, default) in pairs(SHEET_PROTECTION_ALLOWS)
         prevented = !get(allow, k, default)
-        prevented == (k ∉ _PROTECTION_ATTR_DEFAULT_FALSE) || push!(atts, String(k) => prevented ? "1" : "0")
+        prevented == (k ∉ _PROTECTION_ATTR_DEFAULT_FALSE) ||
+            push!(atts, String(k) => prevented ? "1" : "0")
     end
     _set_sheet_element!(ws, "sheetProtection", atts; replace=true)
     return nothing
@@ -299,8 +325,11 @@ function getSheetProtection(ws::Worksheet)
     isSheetProtected(ws) || return nothing
     atts = Dict(_sheet_element_atts(ws, "sheetProtection"))
     pw = haskey(atts, "password") || haskey(atts, "hashValue")
-    allows = map(k -> !_xml_bool(atts, String(k), k ∉ _PROTECTION_ATTR_DEFAULT_FALSE), keys(SHEET_PROTECTION_ALLOWS))
-    return merge((password = pw,), NamedTuple{keys(SHEET_PROTECTION_ALLOWS)}(allows))
+    allows = map(
+        k -> !_xml_bool(atts, String(k), k ∉ _PROTECTION_ATTR_DEFAULT_FALSE),
+        keys(SHEET_PROTECTION_ALLOWS),
+    )
+    return merge((password=pw,), NamedTuple{keys(SHEET_PROTECTION_ALLOWS)}(allows))
 end
 
 # Excel's legacy password hash (ECMA-376 Part 4, 14.7.1), as 4 hex digits.
@@ -309,7 +338,11 @@ function _excel_password_hash(password::AbstractString)::String
     n = length(password)
     # The legacy hash uses only the first 15 characters, so a longer password would
     # unlock with its first 15 alone. Refuse it rather than mislead.
-    1 <= n <= 15 || throw(XLSXError("A protection password must be from 1 to 15 characters long, the most Excel's legacy hash uses."))
+    1 <= n <= 15 || throw(
+        XLSXError(
+            "A protection password must be from 1 to 15 characters long, the most Excel's legacy hash uses.",
+        ),
+    )
     h = 0x0000
     for (i, c) in enumerate(password)
         v = UInt16(c)
@@ -323,8 +356,9 @@ function _excel_password_hash(password::AbstractString)::String
     return uppercase(string(h; base=16, pad=4))
 end
 
-_xml_bool(atts::AbstractDict, k::AbstractString, default::Bool) =
-    haskey(atts, k) ? atts[k] in ("1", "true") : default
+function _xml_bool(atts::AbstractDict, k::AbstractString, default::Bool)
+    return haskey(atts, k) ? atts[k] in ("1", "true") : default
+end
 
 # ===========================================================================
 # Workbook protection
@@ -359,11 +393,20 @@ julia> XLSX.protectWorkbook(xf; password="secret")
 See also [`unprotectWorkbook`](@ref), [`isWorkbookProtected`](@ref) and
 [`getWorkbookProtection`](@ref).
 """
-function protectWorkbook(xf::XLSXFile; password::Union{Nothing,AbstractString}=nothing,
-                         structure::Bool=true, windows::Bool=false)
+function protectWorkbook(
+    xf::XLSXFile;
+    password::Union{Nothing,AbstractString}=nothing,
+    structure::Bool=true,
+    windows::Bool=false,
+)
     _require_writable(xf, "protect the workbook")
-    structure || windows ||
-        throw(XLSXError("Nothing to protect: give `structure=true`, `windows=true` or both. To remove protection, use `unprotectWorkbook`."))
+    structure ||
+        windows ||
+        throw(
+            XLSXError(
+                "Nothing to protect: give `structure=true`, `windows=true` or both. To remove protection, use `unprotectWorkbook`.",
+            ),
+        )
     atts = Pair{String,String}[]
     isnothing(password) || push!(atts, "workbookPassword" => _excel_password_hash(password))
     structure && push!(atts, "lockStructure" => "1")
@@ -411,10 +454,14 @@ function getWorkbookProtection(xf::XLSXFile)
     atts = _workbook_protection_atts(xf)
     isnothing(atts) && return nothing
     d = Dict(atts)
-    structure, windows = _xml_bool(d, "lockStructure", false), _xml_bool(d, "lockWindows", false)
+    structure, windows = _xml_bool(d, "lockStructure", false),
+    _xml_bool(d, "lockWindows", false)
     structure || windows || return nothing
-    return (password = haskey(d, "workbookPassword") || haskey(d, "workbookHashValue"),
-            structure = structure, windows = windows)
+    return (
+        password=haskey(d, "workbookPassword") || haskey(d, "workbookHashValue"),
+        structure=structure,
+        windows=windows,
+    )
 end
 
 _workbook_root(xf::XLSXFile) = xml_root_element(xmlroot(xf, "xl/workbook.xml"))
@@ -432,9 +479,11 @@ end
 function _set_workbook_protection!(xf::XLSXFile, atts)
     root = _workbook_root(xf)
     chn = XML.children(root)
-    _filter_children!(c -> !(XML.nodetype(c) == XML.Element && localname(c) == "workbookProtection"), root)
+    _filter_children!(
+        c -> !(XML.nodetype(c) == XML.Element && localname(c) == "workbookProtection"), root
+    )
     isnothing(atts) && return nothing
-    after = WORKBOOK_ORDER[findfirst(==("workbookProtection"), WORKBOOK_ORDER)+1:end]
+    after = WORKBOOK_ORDER[(findfirst(==("workbookProtection"), WORKBOOK_ORDER) + 1):end]
     i = findfirst(c -> XML.nodetype(c) == XML.Element && localname(c) in after, chn)
     el = _xml_element(something(_ns_prefix(XML.tag(root)), "") * "workbookProtection", atts)
     _insert_child!(root, something(i, length(chn) + 1), el)
@@ -445,8 +494,9 @@ end
 # Page setup and printing
 # ===========================================================================
 
-const PAPER_SIZES = (letter = 1, tabloid = 3, ledger = 4, legal = 5, executive = 7,
-                     A3 = 8, A4 = 9, A5 = 11, B4 = 12, B5 = 13)
+const PAPER_SIZES = (
+    letter=1, tabloid=3, ledger=4, legal=5, executive=7, A3=8, A4=9, A5=11, B4=12, B5=13
+)
 
 """
     setPageSetup(ws::Worksheet; orientation, paperSize, scale, fitToWidth, fitToHeight)
@@ -476,36 +526,58 @@ julia> XLSX.setPageSetup(sheet; orientation=:landscape, paperSize=:A4, fitToWidt
 See also [`getPageSetup`](@ref), [`setPageMargins`](@ref), [`setPrintOptions`](@ref),
 [`setPrintArea`](@ref) and [`setPrintTitles`](@ref).
 """
-function setPageSetup(ws::Worksheet; orientation::Union{Nothing,Symbol}=nothing,
-                      paperSize::Union{Nothing,Symbol,Integer}=nothing, scale::Union{Nothing,Integer}=nothing,
-                      fitToWidth::Union{Nothing,Integer}=nothing, fitToHeight::Union{Nothing,Integer}=nothing)
+function setPageSetup(
+    ws::Worksheet;
+    orientation::Union{Nothing,Symbol}=nothing,
+    paperSize::Union{Nothing,Symbol,Integer}=nothing,
+    scale::Union{Nothing,Integer}=nothing,
+    fitToWidth::Union{Nothing,Integer}=nothing,
+    fitToHeight::Union{Nothing,Integer}=nothing,
+)
     _require_writable(ws, "set up the page")
     _require_worksheet(ws, "set up the page")
     fit = !isnothing(fitToWidth) || !isnothing(fitToHeight)
     changes = Pair{String,Union{Nothing,String}}[]
     if !isnothing(orientation)
-        orientation in (:portrait, :landscape) ||
-            throw(XLSXError("Invalid `orientation` `:$orientation`. Must be `:portrait` or `:landscape`."))
+        orientation in (:portrait, :landscape) || throw(
+            XLSXError(
+                "Invalid `orientation` `:$orientation`. Must be `:portrait` or `:landscape`.",
+            ),
+        )
         push!(changes, "orientation" => String(orientation))
     end
     if !isnothing(paperSize)
         if paperSize isa Symbol
-            haskey(PAPER_SIZES, paperSize) ||
-                throw(XLSXError("Unknown `paperSize` `:$paperSize`. Must be one of $(join(keys(PAPER_SIZES), ", ")), or Excel's number for the size."))
+            haskey(PAPER_SIZES, paperSize) || throw(
+                XLSXError(
+                    "Unknown `paperSize` `:$paperSize`. Must be one of $(join(keys(PAPER_SIZES), ", ")), or Excel's number for the size.",
+                ),
+            )
             paperSize = PAPER_SIZES[paperSize]
         end
-        paperSize >= 1 || throw(XLSXError("Invalid `paperSize` $paperSize. Excel numbers paper sizes from 1."))
+        paperSize >= 1 || throw(
+            XLSXError("Invalid `paperSize` $paperSize. Excel numbers paper sizes from 1."),
+        )
         push!(changes, "paperSize" => string(paperSize))
     end
     if !isnothing(scale)
-        fit && throw(XLSXError("Give `scale` or `fitToWidth`/`fitToHeight`, not both: Excel uses one or the other."))
-        10 <= scale <= 400 || throw(XLSXError("Invalid `scale` $scale. Must be from 10 to 400 (percent)."))
+        fit && throw(
+            XLSXError(
+                "Give `scale` or `fitToWidth`/`fitToHeight`, not both: Excel uses one or the other.",
+            ),
+        )
+        10 <= scale <= 400 ||
+            throw(XLSXError("Invalid `scale` $scale. Must be from 10 to 400 (percent)."))
         push!(changes, "scale" => string(scale))
     end
     if fit
         for (k, v) in (("fitToWidth", fitToWidth), ("fitToHeight", fitToHeight))
             v = something(v, 0)
-            0 <= v <= 32767 || throw(XLSXError("Invalid `$k` $v. Must be from 0 (as many pages as needed) to 32767."))
+            0 <= v <= 32767 || throw(
+                XLSXError(
+                    "Invalid `$k` $v. Must be from 0 (as many pages as needed) to 32767.",
+                ),
+            )
             push!(changes, k => string(v))
         end
     end
@@ -528,17 +600,23 @@ is set to fit to pages, and `scale` only if it isn't. See [`setPageSetup`](@ref)
 """
 function getPageSetup(ws::Worksheet)
     atts = Dict(something(_sheet_element_atts(ws, "pageSetup"), Pair{String,String}[]))
-    fit = _xml_bool(Dict(something(_sheet_pr_child_atts(ws, "pageSetUpPr"), Pair{String,String}[])), "fitToPage", false)
+    fit = _xml_bool(
+        Dict(something(_sheet_pr_child_atts(ws, "pageSetUpPr"), Pair{String,String}[])),
+        "fitToPage",
+        false,
+    )
     int(k) = haskey(atts, k) ? parse(Int, atts[k]) : nothing
     orientation = get(atts, "orientation", "default")
-    return (orientation = orientation == "default" ? nothing : Symbol(orientation),
-            paperSize = int("paperSize"),
-            scale = fit ? nothing : int("scale"),
-            fitToWidth = fit ? something(int("fitToWidth"), 1) : nothing,
-            fitToHeight = fit ? something(int("fitToHeight"), 1) : nothing)
+    return (
+        orientation=orientation == "default" ? nothing : Symbol(orientation),
+        paperSize=int("paperSize"),
+        scale=fit ? nothing : int("scale"),
+        fitToWidth=fit ? something(int("fitToWidth"), 1) : nothing,
+        fitToHeight=fit ? something(int("fitToHeight"), 1) : nothing,
+    )
 end
 
-const _PAGE_MARGINS = (left = 0.7, right = 0.7, top = 0.75, bottom = 0.75, header = 0.3, footer = 0.3)
+const _PAGE_MARGINS = (left=0.7, right=0.7, top=0.75, bottom=0.75, header=0.3, footer=0.3)
 
 """
     setPageMargins(ws::Worksheet; left, right, top, bottom, header, footer)
@@ -561,12 +639,22 @@ function setPageMargins(ws::Worksheet; kw...)
     _require_writable(ws, "set page margins")
     _require_worksheet(ws, "set page margins")
     for (k, v) in kw
-        haskey(_PAGE_MARGINS, k) || throw(XLSXError("Unknown keyword `$k`. Must be one of $(join(keys(_PAGE_MARGINS), ", "))."))
-        (v isa Real && isfinite(v) && v >= 0) || throw(XLSXError("`$k` must be a number of inches, 0 or more. Found `$(repr(v))`."))
+        haskey(_PAGE_MARGINS, k) || throw(
+            XLSXError(
+                "Unknown keyword `$k`. Must be one of $(join(keys(_PAGE_MARGINS), ", ")).",
+            ),
+        )
+        (v isa Real && isfinite(v) && v >= 0) || throw(
+            XLSXError("`$k` must be a number of inches, 0 or more. Found `$(repr(v))`.")
+        )
     end
     # All six are required, so a sheet without them takes the defaults for the rest.
     old = Dict(something(_sheet_element_atts(ws, "pageMargins"), Pair{String,String}[]))
-    atts = [String(k) => (haskey(kw, k) ? string(Float64(kw[k])) : get(old, String(k), string(d))) for (k, d) in pairs(_PAGE_MARGINS)]
+    atts = [
+        String(k) =>
+            (haskey(kw, k) ? string(Float64(kw[k])) : get(old, String(k), string(d))) for
+        (k, d) in pairs(_PAGE_MARGINS)
+    ]
     _set_sheet_element!(ws, "pageMargins", atts)
     return nothing
 end
@@ -582,7 +670,12 @@ function getPageMargins(ws::Worksheet)
     atts = _sheet_element_atts(ws, "pageMargins")
     isnothing(atts) && return nothing
     d = Dict(atts)
-    return NamedTuple{keys(_PAGE_MARGINS)}(map(k -> parse(Float64, get(d, String(k), string(_PAGE_MARGINS[k]))), keys(_PAGE_MARGINS)))
+    return NamedTuple{keys(_PAGE_MARGINS)}(
+        map(
+            k -> parse(Float64, get(d, String(k), string(_PAGE_MARGINS[k]))),
+            keys(_PAGE_MARGINS),
+        ),
+    )
 end
 
 const _PRINT_OPTIONS = (:gridLines, :headings, :horizontalCentered, :verticalCentered)
@@ -605,10 +698,17 @@ function setPrintOptions(ws::Worksheet; kw...)
     _require_writable(ws, "set print options")
     _require_worksheet(ws, "set print options")
     for (k, v) in kw
-        k in _PRINT_OPTIONS || throw(XLSXError("Unknown keyword `$k`. Must be one of $(join(_PRINT_OPTIONS, ", "))."))
-        v isa Bool || throw(XLSXError("`$k` must be `true` or `false`. Found `$(repr(v))`."))
+        k in _PRINT_OPTIONS || throw(
+            XLSXError(
+                "Unknown keyword `$k`. Must be one of $(join(_PRINT_OPTIONS, ", "))."
+            ),
+        )
+        v isa Bool ||
+            throw(XLSXError("`$k` must be `true` or `false`. Found `$(repr(v))`."))
     end
-    _set_sheet_element!(ws, "printOptions", [String(k) => (v ? "1" : nothing) for (k, v) in kw])
+    _set_sheet_element!(
+        ws, "printOptions", [String(k) => (v ? "1" : nothing) for (k, v) in kw]
+    )
     return nothing
 end
 
@@ -621,7 +721,9 @@ What is printed with a worksheet: a `NamedTuple` of `Bool`s with fields
 """
 function getPrintOptions(ws::Worksheet)
     d = Dict(something(_sheet_element_atts(ws, "printOptions"), Pair{String,String}[]))
-    return NamedTuple{_PRINT_OPTIONS}(map(k -> _xml_bool(d, String(k), false), _PRINT_OPTIONS))
+    return NamedTuple{_PRINT_OPTIONS}(
+        map(k -> _xml_bool(d, String(k), false), _PRINT_OPTIONS)
+    )
 end
 
 const PRINT_AREA = "_xlnm.Print_Area"
@@ -647,13 +749,20 @@ function setPrintArea(ws::Worksheet, rng::Union{AbstractString,CellRange})
     _require_worksheet(ws, "set a print area")
     parts = rng isa CellRange ? Any[rng] : _rowcol_parts(ws, rng)
     for p in parts
-        p isa Union{CellRef,CellRange} || throw(XLSXError("A print area is made of cells, such as `A1:F40`. Found `$p`."))
+        p isa Union{CellRef,CellRange} ||
+            throw(XLSXError("A print area is made of cells, such as `A1:F40`. Found `$p`."))
     end
-    value = length(parts) == 1 ?
-        SheetCellRange(ws.name, only(parts) isa CellRef ? CellRange(only(parts), only(parts)) : only(parts)) :
+    value = if length(parts) == 1
+        SheetCellRange(
+            ws.name,
+            only(parts) isa CellRef ? CellRange(only(parts), only(parts)) : only(parts),
+        )
+    else
         NonContiguousRange(ws.name, Vector{Union{CellRef,CellRange}}(parts))
-    get_workbook(ws).worksheet_names[(ws.sheetId, PRINT_AREA)] =
-        DefinedNameValue(value, value isa NonContiguousRange ? fill(true, length(parts)) : true, false)
+    end
+    get_workbook(ws).worksheet_names[(ws.sheetId, PRINT_AREA)] = DefinedNameValue(
+        value, value isa NonContiguousRange ? fill(true, length(parts)) : true, false
+    )
     return nothing
 end
 
@@ -685,7 +794,9 @@ The file must be open for writing (`mode="rw"`).
 """
 function deletePrintArea(ws::Worksheet)::Bool
     _require_writable(ws, "remove a print area")
-    return !isnothing(pop!(get_workbook(ws).worksheet_names, (ws.sheetId, PRINT_AREA), nothing))
+    return !isnothing(
+        pop!(get_workbook(ws).worksheet_names, (ws.sheetId, PRINT_AREA), nothing)
+    )
 end
 
 """
@@ -713,24 +824,35 @@ See also [`getPrintTitles`](@ref) and [`deletePrintTitles`](@ref).
 function setPrintTitles(ws::Worksheet; rows=nothing, cols=nothing)
     _require_writable(ws, "set print titles")
     _require_worksheet(ws, "set print titles")
-    isnothing(rows) && isnothing(cols) &&
-        throw(XLSXError("Give the rows or columns to repeat as `rows`, `cols` or both. To remove the titles, use `deletePrintTitles`."))
+    isnothing(rows) &&
+        isnothing(cols) &&
+        throw(
+            XLSXError(
+                "Give the rows or columns to repeat as `rows`, `cols` or both. To remove the titles, use `deletePrintTitles`.",
+            ),
+        )
     sheet = quoteit(ws.name)
     parts = String[]
     if !isnothing(cols)   # Excel writes the columns first
         c = _one_span(_col_spans(ws, cols), "columns")
-        push!(parts, "$(sheet)!\$$(encode_column_number(first(c))):\$$(encode_column_number(last(c)))")
+        push!(
+            parts,
+            "$(sheet)!\$$(encode_column_number(first(c))):\$$(encode_column_number(last(c)))",
+        )
     end
     if !isnothing(rows)
         r = _one_span(_row_spans(ws, rows), "rows")
         push!(parts, "$(sheet)!\$$(first(r)):\$$(last(r))")
     end
-    get_workbook(ws).worksheet_names[(ws.sheetId, PRINT_TITLES)] = DefinedNameValue("=" * join(parts, ","), false, false)
+    get_workbook(ws).worksheet_names[(ws.sheetId, PRINT_TITLES)] = DefinedNameValue(
+        "=" * join(parts, ","), false, false
+    )
     return nothing
 end
 
 function _one_span(spans::Vector{UnitRange{Int}}, what::String)
-    length(spans) == 1 || throw(XLSXError("Print titles must be adjacent $what. Found $(join(spans, ", "))."))
+    length(spans) == 1 ||
+        throw(XLSXError("Print titles must be adjacent $what. Found $(join(spans, ", "))."))
     return only(spans)
 end
 
@@ -753,7 +875,7 @@ function getPrintTitles(ws::Worksheet)
             cols = decode_column_number(m[1]):decode_column_number(m[2])
         end
     end
-    return (rows = rows, cols = cols)
+    return (rows=rows, cols=cols)
 end
 
 """
@@ -766,7 +888,9 @@ The file must be open for writing (`mode="rw"`).
 """
 function deletePrintTitles(ws::Worksheet)::Bool
     _require_writable(ws, "remove print titles")
-    return !isnothing(pop!(get_workbook(ws).worksheet_names, (ws.sheetId, PRINT_TITLES), nothing))
+    return !isnothing(
+        pop!(get_workbook(ws).worksheet_names, (ws.sheetId, PRINT_TITLES), nothing)
+    )
 end
 
 # ===========================================================================
@@ -774,15 +898,22 @@ end
 # ===========================================================================
 
 # The keywords for the six headers and footers, and their elements in the schema's order.
-const _HEADER_FOOTER_PARTS = (header = "oddHeader", footer = "oddFooter",
-                              evenHeader = "evenHeader", evenFooter = "evenFooter",
-                              firstHeader = "firstHeader", firstFooter = "firstFooter")
+const _HEADER_FOOTER_PARTS = (
+    header="oddHeader",
+    footer="oddFooter",
+    evenHeader="evenHeader",
+    evenFooter="evenFooter",
+    firstHeader="firstHeader",
+    firstFooter="firstFooter",
+)
 # The options of `<headerFooter>` and their defaults, which Excel leaves unwritten.
-const _HEADER_FOOTER_FLAGS = (differentOddEven = false, differentFirst = false,
-                              scaleWithDoc = true, alignWithMargins = true)
-const _HEADER_FOOTER_SECTIONS = (left = 'L', center = 'C', right = 'R')
-const _HEADER_FOOTER_FIELDS = (page = "&P", pages = "&N", date = "&D", time = "&T",
-                               file = "&F", path = "&Z", sheet = "&A")
+const _HEADER_FOOTER_FLAGS = (
+    differentOddEven=false, differentFirst=false, scaleWithDoc=true, alignWithMargins=true
+)
+const _HEADER_FOOTER_SECTIONS = (left='L', center='C', right='R')
+const _HEADER_FOOTER_FIELDS = (
+    page="&P", pages="&N", date="&D", time="&T", file="&F", path="&Z", sheet="&A"
+)
 const _HEADER_FOOTER_MAX = 255   # characters in one header or footer, codes included
 
 """
@@ -839,20 +970,32 @@ See also [`getHeaderFooter`](@ref), [`deleteHeaderFooter`](@ref) and
 function setHeaderFooter(ws::Worksheet; kw...)
     _require_writable(ws, "set headers and footers")
     _require_worksheet(ws, "set headers and footers")
-    isempty(kw) && throw(XLSXError("Give the headers, footers or options to set as keywords, such as `header=\"Report\"`. To remove them all, use `deleteHeaderFooter`."))
+    isempty(kw) && throw(
+        XLSXError(
+            "Give the headers, footers or options to set as keywords, such as `header=\"Report\"`. To remove them all, use `deleteHeaderFooter`.",
+        ),
+    )
     texts = Dict{String,String}()
     flags = Dict{String,Bool}()
     for (k, v) in kw
         if haskey(_HEADER_FOOTER_PARTS, k)
             isnothing(v) || (texts[_HEADER_FOOTER_PARTS[k]] = _header_footer_text(v, k))
         elseif haskey(_HEADER_FOOTER_FLAGS, k)
-            v isa Bool || throw(XLSXError("`$k` must be `true` or `false`. Found `$(repr(v))`."))
+            v isa Bool ||
+                throw(XLSXError("`$k` must be `true` or `false`. Found `$(repr(v))`."))
             flags[String(k)] = v
         else
-            throw(XLSXError("Unknown keyword `$k`. Must be one of $(join((keys(_HEADER_FOOTER_PARTS)..., keys(_HEADER_FOOTER_FLAGS)...), ", "))."))
+            throw(
+                XLSXError(
+                    "Unknown keyword `$k`. Must be one of $(join((keys(_HEADER_FOOTER_PARTS)..., keys(_HEADER_FOOTER_FLAGS)...), ", ")).",
+                ),
+            )
         end
     end
-    for (flag, parts) in (("differentFirst", ("firstHeader", "firstFooter")), ("differentOddEven", ("evenHeader", "evenFooter")))
+    for (flag, parts) in (
+        ("differentFirst", ("firstHeader", "firstFooter")),
+        ("differentOddEven", ("evenHeader", "evenFooter")),
+    )
         any(p -> haskey(texts, p), parts) && get!(flags, flag, true)
     end
 
@@ -860,43 +1003,75 @@ function setHeaderFooter(ws::Worksheet; kw...)
     current = isempty(old) ? Dict{String,String}() : _header_footer_texts(only(old))
     merge!(current, texts)
     pfx = something(_ns_prefix(XML.tag(_sheet_root(ws))), "")
-    kids = XML.Node[XML.Element(pfx * p, XML.Text(current[p])) for p in values(_HEADER_FOOTER_PARTS) if !isempty(get(current, p, ""))]
-    changes = [String(k) => (flags[String(k)] == d ? nothing : flags[String(k)] ? "1" : "0")
-               for (k, d) in pairs(_HEADER_FOOTER_FLAGS) if haskey(flags, String(k))]
+    kids = XML.Node[
+        XML.Element(pfx * p, XML.Text(current[p])) for
+        p in values(_HEADER_FOOTER_PARTS) if !isempty(get(current, p, ""))
+    ]
+    changes = [
+        String(k) => (
+            if flags[String(k)] == d
+                nothing
+            elseif flags[String(k)]
+                "1"
+            else
+                "0"
+            end
+        ) for (k, d) in pairs(_HEADER_FOOTER_FLAGS) if haskey(flags, String(k))
+    ]
     _set_sheet_element!(ws, "headerFooter", changes; kids)
     return nothing
 end
 
-_header_footer_text(v, k::Symbol) = throw(XLSXError(
-    "`$k` must be a string, or a `NamedTuple` of `left`, `center` and `right` sections. Found `$(repr(v))`."))
+function _header_footer_text(v, k::Symbol)
+    return throw(
+        XLSXError(
+            "`$k` must be a string, or a `NamedTuple` of `left`, `center` and `right` sections. Found `$(repr(v))`.",
+        ),
+    )
+end
 function _header_footer_text(v::AbstractString, k::Symbol)::String
     # text with no section codes is centred: Excel writes that as a centre section
     isempty(v) || last(_header_footer_sections(v)) || (v = "&C" * v)
-    length(v) <= _HEADER_FOOTER_MAX ||
-        throw(XLSXError("`$k` is $(length(v)) characters long. Excel allows at most $_HEADER_FOOTER_MAX in a header or footer, codes included."))
+    length(v) <= _HEADER_FOOTER_MAX || throw(
+        XLSXError(
+            "`$k` is $(length(v)) characters long. Excel allows at most $_HEADER_FOOTER_MAX in a header or footer, codes included.",
+        ),
+    )
     return String(v)
 end
 function _header_footer_text(v::NamedTuple, k::Symbol)::String
     for s in keys(v)
-        haskey(_HEADER_FOOTER_SECTIONS, s) ||
-            throw(XLSXError("Unknown section `$s` in `$k`. Must be one of $(join(keys(_HEADER_FOOTER_SECTIONS), ", "))."))
+        haskey(_HEADER_FOOTER_SECTIONS, s) || throw(
+            XLSXError(
+                "Unknown section `$s` in `$k`. Must be one of $(join(keys(_HEADER_FOOTER_SECTIONS), ", ")).",
+            ),
+        )
     end
     io = IOBuffer()
     for (s, code) in pairs(_HEADER_FOOTER_SECTIONS)
         text = get(v, s, nothing)
         (isnothing(text) || text == "") && continue
-        text isa AbstractString || throw(XLSXError("The `$s` section of `$k` must be a string. Found `$(repr(text))`."))
-        last(_header_footer_sections(text)) &&
-            throw(XLSXError("The `$s` section of `$k` contains a section code (`&L`, `&C` or `&R`). Give each section by name instead."))
+        text isa AbstractString || throw(
+            XLSXError("The `$s` section of `$k` must be a string. Found `$(repr(text))`."),
+        )
+        last(_header_footer_sections(text)) && throw(
+            XLSXError(
+                "The `$s` section of `$k` contains a section code (`&L`, `&C` or `&R`). Give each section by name instead.",
+            ),
+        )
         print(io, '&', code, text)
     end
     return _header_footer_text(String(take!(io)), k)
 end
 
 # The text of each header and footer in a `<headerFooter>`, by element name.
-_header_footer_texts(el::XML.Node) = Dict{String,String}(
-    localname(c) => join(XML.value(t) for t in XML.children(c) if XML.nodetype(t) == XML.Text)
-    for c in xml_elements(el))
+function _header_footer_texts(el::XML.Node)
+    return Dict{String,String}(
+        localname(c) =>
+            join(XML.value(t) for t in XML.children(c) if XML.nodetype(t) == XML.Text) for
+        c in xml_elements(el)
+    )
+end
 
 # A header's left, centre and right sections, each `nothing` if empty, and whether
 # it has any section codes. Every other code is kept as it is. Text before the first
@@ -917,13 +1092,20 @@ function _header_footer_sections(text::AbstractString)
                 continue
             end
             # a font, `&"Arial,Bold"`, runs to its closing quote; `&&` and other codes are two characters
-            stop = d == '"' ? something(findnext('"', text, nextind(text, j)), lastindex(text)) : j
+            stop = if d == '"'
+                something(findnext('"', text, nextind(text, j)), lastindex(text))
+            else
+                j
+            end
         end
         print(secs[cur], SubString(text, i, stop))
         i = nextind(text, stop)
     end
-    section(c) = (s = String(take!(secs[c])); isempty(s) ? nothing : s)
-    return NamedTuple{keys(_HEADER_FOOTER_SECTIONS)}(map(section, values(_HEADER_FOOTER_SECTIONS))), coded
+    section(c) = (s=String(take!(secs[c])); isempty(s) ? nothing : s)
+    return NamedTuple{keys(_HEADER_FOOTER_SECTIONS)}(
+        map(section, values(_HEADER_FOOTER_SECTIONS))
+    ),
+    coded
 end
 
 """
@@ -952,9 +1134,18 @@ function getHeaderFooter(ws::Worksheet)
     isempty(els) && return nothing
     el = only(els)
     texts = _header_footer_texts(el)
-    parts = map(p -> isempty(get(texts, p, "")) ? nothing : first(_header_footer_sections(texts[p])), _HEADER_FOOTER_PARTS)
+    parts = map(
+        p ->
+            isempty(get(texts, p, "")) ? nothing : first(_header_footer_sections(texts[p])),
+        _HEADER_FOOTER_PARTS,
+    )
     atts = Dict(_atts_vector(el))
-    flags = NamedTuple{keys(_HEADER_FOOTER_FLAGS)}(map(k -> _xml_bool(atts, String(k), _HEADER_FOOTER_FLAGS[k]), keys(_HEADER_FOOTER_FLAGS)))
+    flags = NamedTuple{keys(_HEADER_FOOTER_FLAGS)}(
+        map(
+            k -> _xml_bool(atts, String(k), _HEADER_FOOTER_FLAGS[k]),
+            keys(_HEADER_FOOTER_FLAGS),
+        ),
+    )
     return merge(parts, flags)
 end
 
@@ -968,8 +1159,11 @@ The file must be open for writing (`mode="rw"`).
 """
 function deleteHeaderFooter(ws::Worksheet)::Bool
     _require_writable(ws, "remove headers and footers")
-    isempty(_sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("headerFooter",))) && return false
-    _set_sheet_element!(ws, "headerFooter", Pair{String,String}[]; replace=true, kids=XML.Node[])
+    isempty(_sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("headerFooter",))) &&
+        return false
+    _set_sheet_element!(
+        ws, "headerFooter", Pair{String,String}[]; replace=true, kids=XML.Node[]
+    )
     return true
 end
 
@@ -997,8 +1191,11 @@ julia> "Page " * XLSX.headerFooterField(:page) * " of " * XLSX.headerFooterField
 See also [`setHeaderFooter`](@ref) and [`headerFooterFont`](@ref).
 """
 function headerFooterField(field::Symbol)::String
-    haskey(_HEADER_FOOTER_FIELDS, field) ||
-        throw(XLSXError("Unknown header or footer field `:$field`. Must be one of $(join((":$k" for k in keys(_HEADER_FOOTER_FIELDS)), ", "))."))
+    haskey(_HEADER_FOOTER_FIELDS, field) || throw(
+        XLSXError(
+            "Unknown header or footer field `:$field`. Must be one of $(join((":$k" for k in keys(_HEADER_FOOTER_FIELDS)), ", ")).",
+        ),
+    )
     return _HEADER_FOOTER_FIELDS[field]
 end
 
@@ -1031,29 +1228,56 @@ julia> XLSX.headerFooterFont(italic=true, color="red")
 
 See also [`setHeaderFooter`](@ref) and [`headerFooterField`](@ref).
 """
-function headerFooterFont(; name::Union{Nothing,AbstractString}=nothing, bold::Bool=false, italic::Bool=false,
-                          under::Union{Nothing,AbstractString}=nothing, strike::Bool=false,
-                          size::Union{Nothing,Integer}=nothing, color=nothing,
-                          vertAlign::Union{Nothing,AbstractString}=nothing)::String
+function headerFooterFont(;
+    name::Union{Nothing,AbstractString}=nothing,
+    bold::Bool=false,
+    italic::Bool=false,
+    under::Union{Nothing,AbstractString}=nothing,
+    strike::Bool=false,
+    size::Union{Nothing,Integer}=nothing,
+    color=nothing,
+    vertAlign::Union{Nothing,AbstractString}=nothing,
+)::String
     io = IOBuffer()
     if !isnothing(name) || bold || italic
-        isnothing(name) || (!isempty(name) && !any(in(",\""), name)) ||
-            throw(XLSXError("Invalid font name `$(repr(name))`: a header's font name can't be empty or contain a comma or a quote."))
-        style = bold && italic ? "Bold Italic" : bold ? "Bold" : italic ? "Italic" : "Regular"
+        isnothing(name) ||
+            (!isempty(name) && !any(in(",\""), name)) ||
+            throw(
+                XLSXError(
+                    "Invalid font name `$(repr(name))`: a header's font name can't be empty or contain a comma or a quote.",
+                ),
+            )
+        style = if bold && italic
+            "Bold Italic"
+        elseif bold
+            "Bold"
+        elseif italic
+            "Italic"
+        else
+            "Regular"
+        end
         print(io, "&\"", something(name, "-"), ',', style, '"')   # "-" keeps the current font
     end
     if !isnothing(size)
-        1 <= size <= 409 || throw(XLSXError("Invalid font `size` $size. Must be from 1 to 409."))
+        1 <= size <= 409 ||
+            throw(XLSXError("Invalid font `size` $size. Must be from 1 to 409."))
         print(io, '&', size)
     end
     if !isnothing(under)
-        under in ("single", "double", "none") || throw(XLSXError("Invalid `under` `$(repr(under))`. Must be \"single\", \"double\" or \"none\"."))
+        under in ("single", "double", "none") || throw(
+            XLSXError(
+                "Invalid `under` `$(repr(under))`. Must be \"single\", \"double\" or \"none\".",
+            ),
+        )
         under == "none" || print(io, under == "single" ? "&U" : "&E")
     end
     strike && print(io, "&S")
     if !isnothing(vertAlign)
-        vertAlign in ("superscript", "subscript", "baseline") ||
-            throw(XLSXError("Invalid `vertAlign` `$(repr(vertAlign))`. Must be \"superscript\", \"subscript\" or \"baseline\"."))
+        vertAlign in ("superscript", "subscript", "baseline") || throw(
+            XLSXError(
+                "Invalid `vertAlign` `$(repr(vertAlign))`. Must be \"superscript\", \"subscript\" or \"baseline\".",
+            ),
+        )
         vertAlign == "baseline" || print(io, vertAlign == "superscript" ? "&X" : "&Y")
     end
     isnothing(color) || print(io, _header_footer_color(color))
@@ -1066,16 +1290,19 @@ function _header_footer_color(color)::String
     atts = Dict(_color_atts(color))
     haskey(atts, "rgb") && return "&K" * last(atts["rgb"], 6)
     tint = round(Int, 100 * parse(Float64, get(atts, "tint", "0")))
-    return "&K" * lpad(atts["theme"], 2, '0') * (tint < 0 ? '-' : '+') * lpad(abs(tint), 3, '0')
+    return "&K" *
+           lpad(atts["theme"], 2, '0') *
+           (tint < 0 ? '-' : '+') *
+           lpad(abs(tint), 3, '0')
 end
 
 # ===========================================================================
 # Sheet XML helpers
 # ===========================================================================
 
-_sheet_root(ws::Worksheet) = xml_root_element(get_xml_data(get_xlsxfile(ws), _sheet_path(ws)))
-
-
+function _sheet_root(ws::Worksheet)
+    return xml_root_element(get_xml_data(get_xlsxfile(ws), _sheet_path(ws)))
+end
 
 # The attributes of the sheet's top-level element `name`, or `nothing` if it has none.
 function _sheet_element_atts(ws::Worksheet, name::String)
@@ -1087,19 +1314,34 @@ end
 # children, or with `replace=true` set exactly `changes`. `kids`, if given,
 # replaces the children. Made where the schema puts it if missing, and removed
 # if left with nothing.
-function _set_sheet_element!(ws::Worksheet, name::String, changes; replace::Bool=false, kids=nothing)
+function _set_sheet_element!(
+    ws::Worksheet, name::String, changes; replace::Bool=false, kids=nothing
+)
     root = _sheet_root(ws)
     chn = XML.children(root)
     idx = findfirst(c -> localname(c) == name, chn)
     old = isnothing(idx) ? nothing : chn[idx]
-    atts = _merge_atts(isnothing(old) || replace ? Pair{String,String}[] : _atts_vector(old), changes)
-    kids = !isnothing(kids) ? kids : isnothing(old) || replace ? XML.Node[] : collect(XML.children(old))
+    atts = _merge_atts(
+        isnothing(old) || replace ? Pair{String,String}[] : _atts_vector(old), changes
+    )
+    kids = if !isnothing(kids)
+        kids
+    elseif isnothing(old) || replace
+        XML.Node[]
+    else
+        collect(XML.children(old))
+    end
     if isempty(atts) && isempty(kids)
         isnothing(idx) || _delete_child!(root, idx)
     else
-        tag = isnothing(old) ? something(_ns_prefix(XML.tag(root)), "") * name : XML.tag(old)
+        tag =
+            isnothing(old) ? something(_ns_prefix(XML.tag(root)), "") * name : XML.tag(old)
         el = _xml_element(tag, atts, kids)
-        isnothing(idx) ? _insert_child!(root, insert_index(root, name, WORKSHEET_ORDER) + 1, el) : (root[idx] = el)
+        if isnothing(idx)
+            _insert_child!(root, insert_index(root, name, WORKSHEET_ORDER) + 1, el)
+        else
+            (root[idx] = el)
+        end
     end
     update_worksheets_xml!(get_xlsxfile(ws))
     return nothing
@@ -1108,7 +1350,9 @@ end
 const _SHEET_PR_ORDER = ("tabColor", "outlinePr", "pageSetUpPr")
 
 function _sheet_pr_child_atts(ws::Worksheet, name::String)
-    for pr in _sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("sheetPr",)), c in xml_elements(pr)
+    for pr in _sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("sheetPr",)),
+        c in xml_elements(pr)
+
         localname(c) == name && return _atts_vector(c)
     end
     return nothing
@@ -1123,9 +1367,16 @@ function _set_sheet_pr_child!(ws::Worksheet, name::String, atts)
     idx = findfirst(c -> localname(c) == "sheetPr", chn)
     pr = isnothing(idx) ? nothing : chn[idx]
     pfx = something(_ns_prefix(XML.tag(isnothing(pr) ? root : pr)), "")
-    kids = XML.Node[c for c in (isnothing(pr) ? XML.Node[] : XML.children(pr)) if localname(c) != name]
+    kids = XML.Node[
+        c for c in (isnothing(pr) ? XML.Node[] : XML.children(pr)) if localname(c) != name
+    ]
     isnothing(atts) || push!(kids, _xml_element(pfx * name, atts))
-    sort!(kids; by = c -> something(findfirst(==(localname(c)), _SHEET_PR_ORDER), length(_SHEET_PR_ORDER) + 1))
+    sort!(
+        kids;
+        by=c -> something(
+            findfirst(==(localname(c)), _SHEET_PR_ORDER), length(_SHEET_PR_ORDER) + 1
+        ),
+    )
     pr_atts = isnothing(pr) ? Pair{String,String}[] : _atts_vector(pr)
     if isempty(kids) && isempty(pr_atts)
         isnothing(idx) || _delete_child!(root, idx)
@@ -1138,4 +1389,4 @@ function _set_sheet_pr_child!(ws::Worksheet, name::String, atts)
 end
 
 # "x:" for the tag "x:sheetPr", or nothing for an unprefixed one.
-_ns_prefix(tag::AbstractString) = (i = findfirst(':', tag); isnothing(i) ? nothing : tag[1:i])
+_ns_prefix(tag::AbstractString) = (i=findfirst(':', tag); isnothing(i) ? nothing : tag[1:i])
