@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Fix:** `getText` works on number formats with more than 3 decimals of a second, such as `ss.0000`. Before, it was a `BoundsError`
 - **Fix:** a true or false cell saved as `true` or `false`, rather than `1` or `0`, is read. Before, it was an error
 - **Fix:** writing an integer too large for an `Int64` is an `XLSXError` that says so. Before, it was an `InexactError`
+- Code nothing used is removed, and the longest functions are split. Nothing changes for code that uses the package
 - **Breaking:** chart settings that are one of a fixed list of words, such as a line's `dash` or a font's `under`, read back as a `Symbol`, as they are set. Before, they were a `String`. **Code such as `line.dash == "dash"` now gives `false`, with no error.** The *Migration Guide* lists the fields
 - **Breaking:** the `value_type` of error bars is `:fixed`, `:percent` or `:range`, as `setSeriesErrorBars` takes. Before, it was `:fixedVal`, `:percentage` or `:cust`
 - **Breaking:** `chartType`, `chartSchema`, `chart.title`, `chart.series` and `chart.charttypes`, deprecated in v0.13.0, are removed. Use `getChartType`, `getChartSchema`, `getChartTitle`, `getChartSeries` and `getChartTypes`

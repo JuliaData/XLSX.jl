@@ -31,7 +31,6 @@ const DML_COLOR_KIND = Dict(
 # Transforms we resolve. Others (hueMod, red, green, blue, gamma, inv, gray,
 # comp) are recorded but not applied: they are vanishingly rare in chart parts,
 # and applying them wrongly would be worse than leaving the base color.
-const DML_APPLIED_TRANSFORMS = (:lumMod, :lumOff, :satMod, :shade, :tint, :alpha)
 
 """
 The DrawingML color element among the children of `node`, or `nothing`.

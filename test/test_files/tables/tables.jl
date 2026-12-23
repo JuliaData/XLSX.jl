@@ -366,22 +366,6 @@ end
         for r in XLSX.eachrow(s)
             if !isempty(r)
                 push!(report, string(XLSX.row_number(r), " - ", XLSX.column_bounds(r)))
-
-                if XLSX.row_number(r) == 2
-                    @test XLSX.last_column_index(r, 2) == 2
-                elseif XLSX.row_number(r) == 3
-                    @test XLSX.last_column_index(r, 3) == 4
-                elseif XLSX.row_number(r) == 6
-                    @test XLSX.last_column_index(r, 1) == 4
-                    @test XLSX.last_column_index(r, 2) == 4
-                    @test XLSX.last_column_index(r, 3) == 4
-                    @test XLSX.last_column_index(r, 4) == 4
-                    @test_throws XLSX.XLSXError XLSX.last_column_index(r, 5)
-                elseif XLSX.row_number(r) == 9
-                    @test XLSX.last_column_index(r, 2) == 3
-                    @test XLSX.last_column_index(r, 3) == 3
-                    @test XLSX.last_column_index(r, 5) == 5
-                end
             end
         end
 
@@ -552,9 +536,9 @@ end
         @test XLSX.table_columns_count(rowdata) == 3
         @test XLSX.row_number(rowdata) == ri
         @test XLSX.get_column_labels(rowdata) == col_names
-        @test XLSX.get_column_label(rowdata, 1) == :HA
-        @test XLSX.get_column_label(rowdata, 2) == :HB
-        @test XLSX.get_column_label(rowdata, 3) == :HC
+        @test XLSX.get_column_labels(rowdata)[1] == :HA
+        @test XLSX.get_column_labels(rowdata)[2] == :HB
+        @test XLSX.get_column_labels(rowdata)[3] == :HC
 
         @test_throws XLSX.XLSXError XLSX.getdata(rowdata, :INVALID_COLUMN)
     end

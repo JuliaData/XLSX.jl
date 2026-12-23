@@ -134,16 +134,6 @@ function new_ReferencedFormula_Id(ws::Worksheet)
     return id
 end
 
-function build_reference_index(ws::Worksheet)
-    # Create Dict of all ReferencedFormulae in worksheet, from the formulas recorded
-    # for it (a pass over the formulas, not over every cell of the sheet)
-    refs = Dict{Int,ReferencedFormula}() # Id => ReferencedFormula
-    for (k, f) in get_workbook(ws).formulas
-        k.sheet == ws.name && f isa ReferencedFormula && (refs[f.id] = f)
-    end
-    return refs
-end
-
 # The sheet's ReferencedFormula with shared-formula id `id`, or `nothing`.
 function _find_referenced_formula(ws::Worksheet, id::Int)::Union{Nothing,ReferencedFormula}
     for (k, f) in get_workbook(ws).formulas

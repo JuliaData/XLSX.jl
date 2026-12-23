@@ -154,7 +154,7 @@ const _RUN_PROP_TYPES = Dict{Symbol,Type}(
     if f !== :raw
 )
 all(T -> T !== Union{} && !(T isa Union), values(_RUN_PROP_TYPES)) ||
-    error("A DrawingRunProps field has a type missing from _RUN_PROP_VALUE_TYPES: add it there.")
+    throw(XLSXError("Internal error: a DrawingRunProps field has a type missing from _RUN_PROP_VALUE_TYPES."))
 
 const _RUN_PROP_FIELDS = Tuple(f for f in fieldnames(DrawingRunProps) if haskey(_RUN_PROP_TYPES, f))
 

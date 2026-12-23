@@ -39,8 +39,8 @@ function deleteChart(c::AbstractChart)
     # group of shapes shares its anchor with the others, which would all go with it.
     grouped = false
     function is_frame(a)
-        XLSX._refers_to_rel(a, c.rId) || return false
-        in_group = any(s -> has_localname(s, "grpSp") && XLSX._refers_to_rel(s, c.rId), effective_shapes(a))
+        _refers_to_rel(a, c.rId) || return false
+        in_group = any(s -> has_localname(s, "grpSp") && _refers_to_rel(s, c.rId), effective_shapes(a))
         grouped |= in_group
         return !in_group
     end

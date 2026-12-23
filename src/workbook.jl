@@ -270,7 +270,6 @@ DefinedNameValue(dn::DefinedName) = DefinedNameValue(dn.value, dn.absolute, dn.h
 
 DefinedNameValue(value, isabs) = DefinedNameValue(value, isabs, false)
 
-@inline is_workbook_scoped(dn::DefinedName)::Bool = isnothing(dn.scope)
 Base.:(==)(a::DefinedName, b::DefinedName) =
     a.name == b.name && a.scope == b.scope && a.value == b.value && a.absolute == b.absolute
 Base.hash(dn::DefinedName, h::UInt) = hash(dn.absolute, hash(dn.value, hash(dn.scope, hash(dn.name, h))))

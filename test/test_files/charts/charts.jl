@@ -430,7 +430,6 @@
             f = XLSX.readxlsx(joinpath(data_directory, "chart_appearance.xlsx"))
             c = XLSX.Charts.getCharts(f)[1]
             @test XLSX.Charts.getChartSchema(c) === :c
-            @test XLSX.Charts.chartname(c) == c.name && XLSX.Charts.chartpath(c) == c.path
             @test XLSX.Charts.sheetname(c) == c.sheet
             @test XLSX.Charts.getLegendShapeProps(c) isa Union{Nothing,XLSX.Charts.DrawingShapeProps}
             @test XLSX.Charts.getChartTitleShapeProps(c) isa Union{Nothing,XLSX.Charts.DrawingShapeProps}
@@ -440,7 +439,6 @@
             s1 = XLSX.Charts.getChartSeries(c)[1]
             r = s1.values
             @test XLSX.Charts.iserror(r, 1) == XLSX.Charts.iserror(r)[1]
-            @test XLSX.Charts.no_cached_values(r) == false
 
             @test XLSX.Charts._show_color(XLSX.Charts.SchemeColor(:accent1)) == "accent1"
             pfx = Dict(XLSX.Charts.NS_A => "a")

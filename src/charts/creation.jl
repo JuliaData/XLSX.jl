@@ -103,7 +103,7 @@ _chart_anchor(r::CellRange, content::XML.Node) = build_two_cell_anchor(
 const _DRAWING_NS = Dict("xdr" => NS_XDR, "a" => NS_A)
 
 function _in_drawing_prefixes(anchor::XML.Node, root::XML.Node)
-    pfx    = XLSX.ns_prefixes(root)   # as declared: what it lacks is declared below
+    pfx    = ns_prefixes(root)   # as declared: what it lacks is declared below
     anchor = _in_prefixes(anchor, pfx; from = _DRAWING_NS)
     for (p, ns) in _DRAWING_NS
         haskey(pfx, ns) || (anchor = with_attribute(anchor, "xmlns:$p", ns))
@@ -591,6 +591,50 @@ function _vary_color_points(proto::XML.Node, npts::Integer, pfx)
     return out
 end
 
+# Refuse the options of `addSeries` that a chart of `kind` has no use for, and those it lacks.
+function _check_series_options(kind::Symbol; categories, bubble_sizes, markers, smooth, line, color)
+    okmk = kind in (_LINE_KINDS..., :radar, :scatter)
+    oksm = kind in (_LINE_KINDS..., :scatter)
+    bad(opt, v, ok) = isnothing(v) || ok ||
+        throw(XLSXError("`$opt` does not apply to a $kind chart."))
+    bad("markers", markers, okmk)
+    bad("smooth",  smooth,  oksm)
+    bad("line",    line,    kind === :scatter)
+    bad("bubble_sizes", bubble_sizes, kind === :bubble)
+    bad("color", color, !_varies_by_point(kind))
+    markers isa Union{Nothing,Bool,Symbol} ||
+        throw(XLSXError("`markers` is a symbol such as `:circle`, or `true` or `false`."))
+    smooth isa Union{Nothing,Bool} || throw(XLSXError("`smooth` is `true` or `false`."))
+    line   isa Union{Nothing,Bool} || throw(XLSXError("`line` is `true` or `false`."))
+    kind === :scatter && markers === false && line !== true && throw(XLSXError(
+        "A scatter series with no markers and no line would draw nothing. " *
+        "Pass `line = true` as well, or leave `markers` alone."))
+    if kind === :bubble
+        isnothing(bubble_sizes) && throw(XLSXError("A bubble chart series needs `bubble_sizes`."))
+        isnothing(categories)   && throw(XLSXError("A bubble chart series needs `categories`, its X values."))
+    end
+    return nothing
+end
+
+# The children of a new series that set how it looks: the template's (`pattern`), with the
+# markers, line and color asked for.
+function _series_look(pattern, kind::Symbol, col, pfx; from, markers, smooth, line)::Vector{XML.Node}
+    kids = XML.Node[]
+    for k in pattern
+        t = localname(k)
+        t == "dPt" && continue                                    # rebuilt below
+        if t == "marker" && !isnothing(markers)
+            k = _marker_with_symbol(k, markers === false ? :none : markers, pfx)
+        elseif t == "smooth" && !isnothing(smooth)
+            k = with_attribute(k, "val", smooth ? "1" : "0")
+        elseif t == "spPr" && line === true
+            k = _with_scatter_line(k, pfx)
+        end
+        push!(kids, _varies_by_point(kind) ? k : _with_color(k, col, pfx; from))
+    end
+    return kids
+end
+
 """
     addSeries(c::Chart, values; categories=nothing, name=nothing, name_ref=nothing,
               bubble_sizes=nothing, markers=nothing, smooth=nothing, line=nothing,
@@ -651,26 +695,7 @@ function addSeries(c::Chart, values;
     target = _series_target(c, group)
     kind   = target.kind
     isxy = kind in (:scatter, :bubble)
-    okmk = kind in (_LINE_KINDS..., :radar, :scatter)
-    oksm = kind in (_LINE_KINDS..., :scatter)
-    bad(opt, v, ok) = isnothing(v) || ok ||
-        throw(XLSXError("`$opt` does not apply to a $kind chart."))
-    bad("markers", markers, okmk)
-    bad("smooth",  smooth,  oksm)
-    bad("line",    line,    kind === :scatter)
-    bad("bubble_sizes", bubble_sizes, kind === :bubble)
-    bad("color", color, !_varies_by_point(kind))
-    markers isa Union{Nothing,Bool,Symbol} ||
-        throw(XLSXError("`markers` is a symbol such as `:circle`, or `true` or `false`."))
-    smooth isa Union{Nothing,Bool} || throw(XLSXError("`smooth` is `true` or `false`."))
-    line   isa Union{Nothing,Bool} || throw(XLSXError("`line` is `true` or `false`."))
-    kind === :scatter && markers === false && line !== true && throw(XLSXError(
-        "A scatter series with no markers and no line would draw nothing. " *
-        "Pass `line = true` as well, or leave `markers` alone."))
-    if kind === :bubble
-        isnothing(bubble_sizes) && throw(XLSXError("A bubble chart series needs `bubble_sizes`."))
-        isnothing(categories)   && throw(XLSXError("A bubble chart series needs `categories`, its X values."))
-    end
+    _check_series_options(kind; categories, bubble_sizes, markers, smooth, line, color)
     markers === true && (markers = :circle)
     tmpl = (target.template, target.template_group)
     if haskey(_WITH_MARKERS, kind) && !isnothing(markers) && markers !== false
@@ -696,19 +721,7 @@ function addSeries(c::Chart, values;
 
     pat, from = _series_pattern(tmpl...)
     pattern = [_in_prefixes(k, pfx) for k in pat]
-    col     = something(color, _accent(idx + 1))
-    for k in pattern
-        t = localname(k)
-        t == "dPt" && continue                                    # rebuilt below
-        if t == "marker" && !isnothing(markers)
-            k = _marker_with_symbol(k, markers === false ? :none : markers, pfx)
-        elseif t == "smooth" && !isnothing(smooth)
-            k = with_attribute(k, "val", smooth ? "1" : "0")
-        elseif t == "spPr" && line === true
-            k = _with_scatter_line(k, pfx)
-        end
-        push!(kids, _varies_by_point(kind) ? k : _with_color(k, col, pfx; from))
-    end
+    append!(kids, _series_look(pattern, kind, something(color, _accent(idx + 1)), pfx; from, markers, smooth, line))
 
     visible = _plots_visible_only(root)
     vsrc    = _series_ref(c, values)

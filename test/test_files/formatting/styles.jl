@@ -21,7 +21,8 @@ end
         @test datefmt == 164
         @test numfmt == 165
 
-        font = XLSX.styles_add_cell_font(wb, Dict("b" => nothing, "sz" => Dict("val" => "24")))
+        fontnode = XLSX.buildNode("font", Dict("b" => nothing, "sz" => Dict("val" => "24")), "")
+        font = XLSX.styles_add_cell_attribute(wb, fontnode, "fonts")
         xroot = XLSX.styles_xmlroot(wb)
         fontnodes = XLSX.elements_with_tag(XLSX.first_element_with_tag(XLSX.xml_root_element(xroot), "fonts"), "font")
         fontnode = fontnodes[font+1] # XML is zero indexed so we need to add 1 to get the right node

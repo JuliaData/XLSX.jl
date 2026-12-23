@@ -35,7 +35,6 @@ end
     return i > 0 ? @inbounds(row[i]) : nothing
 end
 
-@inline _hasrowcell(row::RowCells, col::Integer) = _rowindex(row, Int(col)) > 0
 
 # Store `cell` in its column, replacing any cell there. Cells are nearly always added
 # left to right, so a cell after the last is just pushed.

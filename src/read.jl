@@ -1087,6 +1087,89 @@ function _task_root_exception(e)
     return e
 end
 
+# Whether `file` is read in this pass: 1 is all but the shared strings and the worksheets,
+# 2 the shared strings, and 3 the worksheets, or only `target_file`.
+function _read_in_pass(file::String, pass::Int, target_file::Union{Nothing,String})::Bool
+    is_sst = occursin(r"^xl/sharedStrings\.xml$", file)
+    is_worksheet = _is_worksheet_part(file)
+    pass == 1 && return !is_sst && !is_worksheet
+    pass == 2 && return is_sst
+    return is_worksheet && (isnothing(target_file) || file == target_file)
+end
+
+# Keep what was read of one part in `xf`. A worksheet whose cells are to be cached now is
+# added to `pending`, with its raw XML, for `_fill_sheets!`.
+function _store_part!(xf::XLSXFile, file::ReadFile, pass::Int, pending::Vector{Tuple{Worksheet,Any}})
+    wb = get_workbook(xf)
+    if !isnothing(file.node)
+        xf.data[file.name] = file.node
+        xf.files[file.name] = true
+    end
+    if xf.is_writable || pass == 2
+        if occursin("xl/sharedStrings.xml", file.name)
+            if has_sst(wb)
+                xf.namespace[file.name] = _get_ns_prefix_from_string(file.raw)
+                if xf.is_writable
+                    sst_load!(wb)
+                else
+                    get_sst(wb).raw = file.raw   # loaded from this when a string is first read
+                end
+            end
+        end
+    end
+    if !isnothing(file.raw) && occursin(r"xl/worksheets/", file.name)
+        xf.namespace[file.name] = _get_ns_prefix_from_string(file.raw)
+        will_eager_fill = xf.use_cache_for_sheet_data && xf.is_writable
+        if will_eager_fill
+            # store stub now; full raw only needed transiently for the fill below
+            xf.data[file.name] = something(file.node, splitNode(file.raw, "sheetData"))
+            xf.files[file.name] = true
+            for sheet in wb.sheets
+                get_relationship_target_by_id("xl", wb, sheet.relationship_id) == file.name &&
+                    push!(pending, (sheet, file.raw))
+            end
+        elseif xf.use_cache_for_sheet_data
+            # cache-on, read-only: keep full raw resident so streaming/lazy-fill/
+            # dimension lookups can use it without re-reading from ZIP. Keep the
+            # stub too, for `eachrow` to swap in once the cache is filled.
+            xf.data[file.name] = file.raw
+            isnothing(file.node) || (xf.sheet_stubs[file.name] = file.node)
+            xf.files[file.name] = true
+        else
+            # enable_cache=false: do NOT retain worksheet XML in memory.
+            # Mark the file as known-present (internal_xml_file_exists checks
+            # xf.files) but leave it out of xf.data entirely, so consumers
+            # (SheetRowStreamIterator, match_rows, read_worksheet_dimension)
+            # fall through to on-demand reads via open_internal_file_stream,
+            # which re-decompresses+reparses straight from the FileArray-backed
+            # ZipReader each time, and never retains the parsed tree afterward.
+            xf.files[file.name] = true
+        end
+    end
+    if !isnothing(file.bin)
+        xf.binary_data[file.name] = file.bin
+    end
+    return nothing
+end
+
+# Fill the caches of the sheets in `pending`, on several threads.
+function _fill_sheets!(wb::Workbook, pending::Vector{Tuple{Worksheet,Any}})
+    # Every write to xf's Dicts is done; the fills now only read them. That
+    # includes the style lookups each cell makes: fill them for every cell
+    # format now, since a Dict must not be read on one thread while written on another.
+    isempty(pending) || _prefill_style_buffers!(wb)
+    fill_tasks = [Threads.@spawn(first_cache_fill!(sheet, parse(raw, XML.LazyNode); defer_strings = true))
+                  for (sheet, raw) in pending]
+    strings = fetch.(fill_tasks)
+    # The strings each sheet found that the table doesn't hold, added in workbook
+    # order (`pending` is in the order the parts were read), so that their indices,
+    # and the saved file, don't depend on which fill finished first.
+    for i in sortperm([findfirst(s -> s === sheet, wb.sheets) for (sheet, _) in pending])
+        _commit_pending_strings!(wb, strings[i])
+    end
+    return nothing
+end
+
 function _load_files!(xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int,
                       target_file::Union{Nothing,String}=nothing,
                       split_sheets::Bool=true)
@@ -1099,22 +1182,7 @@ function _load_files!(xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int,
 
     filtered_files = Channel{String}(1 << 20) do out
         for file in all_files
-            is_sst = occursin(r"^xl/sharedStrings\.xml$", file)
-            is_worksheet = _is_worksheet_part(file)
-            should_process = if pass == 1
-                !is_sst && !is_worksheet
-            elseif pass == 2
-                is_sst
-            else  # pass == 3
-                if !isnothing(target_file)
-                    is_worksheet && file == target_file  # single sheet only
-                else
-                    is_worksheet  # all sheets
-                end
-            end
-            if should_process
-                put!(out, file)
-            end
+            _read_in_pass(file, pass, target_file) && put!(out, file)
         end
     end
 
@@ -1126,69 +1194,9 @@ function _load_files!(xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int,
         pending = Tuple{Worksheet,Any}[]
 
         for file in read_files
-            if !isnothing(file.node)
-                xf.data[file.name] = file.node
-                xf.files[file.name] = true
-            end
-            if xf.is_writable || pass == 2
-                if occursin("xl/sharedStrings.xml", file.name)
-                    if has_sst(wb)
-                        xf.namespace[file.name] = _get_ns_prefix_from_string(file.raw)
-                        if xf.is_writable
-                            sst_load!(wb)
-                        else
-                            get_sst(wb).raw = file.raw   # loaded from this when a string is first read
-                        end
-                    end
-                end
-            end
-            if !isnothing(file.raw) && occursin(r"xl/worksheets/", file.name)
-                xf.namespace[file.name] = _get_ns_prefix_from_string(file.raw)
-                will_eager_fill = xf.use_cache_for_sheet_data && xf.is_writable
-                if will_eager_fill
-                    # store stub now; full raw only needed transiently for the fill below
-                    xf.data[file.name] = something(file.node, splitNode(file.raw, "sheetData"))
-                    xf.files[file.name] = true
-                    for sheet in wb.sheets
-                        get_relationship_target_by_id("xl", wb, sheet.relationship_id) == file.name &&
-                            push!(pending, (sheet, file.raw))
-                    end
-                elseif xf.use_cache_for_sheet_data
-                    # cache-on, read-only: keep full raw resident so streaming/lazy-fill/
-                    # dimension lookups can use it without re-reading from ZIP. Keep the
-                    # stub too, for `eachrow` to swap in once the cache is filled.
-                    xf.data[file.name] = file.raw
-                    isnothing(file.node) || (xf.sheet_stubs[file.name] = file.node)
-                    xf.files[file.name] = true
-                else
-                    # enable_cache=false: do NOT retain worksheet XML in memory.
-                    # Mark the file as known-present (internal_xml_file_exists checks
-                    # xf.files) but leave it out of xf.data entirely, so consumers
-                    # (SheetRowStreamIterator, match_rows, read_worksheet_dimension)
-                    # fall through to on-demand reads via open_internal_file_stream,
-                    # which re-decompresses+reparses straight from the FileArray-backed
-                    # ZipReader each time, and never retains the parsed tree afterward.
-                    xf.files[file.name] = true
-                end
-            end
-            if !isnothing(file.bin)
-                xf.binary_data[file.name] = file.bin
-            end
+            _store_part!(xf, file, pass, pending)
         end
-
-        # Every write to xf's Dicts is done; the fills now only read them. That
-        # includes the style lookups each cell makes: fill them for every cell
-        # format now, since a Dict must not be read on one thread while written on another.
-        isempty(pending) || _prefill_style_buffers!(wb)
-        fill_tasks = [Threads.@spawn(first_cache_fill!(sheet, parse(raw, XML.LazyNode); defer_strings = true))
-                      for (sheet, raw) in pending]
-        strings = fetch.(fill_tasks)
-        # The strings each sheet found that the table doesn't hold, added in workbook
-        # order (`pending` is in the order the parts were read), so that their indices,
-        # and the saved file, don't depend on which fill finished first.
-        for i in sortperm([findfirst(s -> s === sheet, wb.sheets) for (sheet, _) in pending])
-            _commit_pending_strings!(wb, strings[i])
-        end
+        _fill_sheets!(wb, pending)
     end
 
     nworkers = min(max_threads(), length(ZipArchives.zip_names(zip_io)))

@@ -138,7 +138,7 @@ const databars::Dict{String,Dict{String,String}} = Dict(
     ),
 )
 const colorscales::Dict{String,XML.Node} = Dict(    # Defines the 12 standard, built-in Excel color scales for conditional formatting.
-    "greenyellowred" => XML.h.cfRule(type="colorScale", priority="1",
+    "greenyellowred" => XML.h.cfRule(
         XML.h.colorScale(
             XML.h.cfvo(type="min"),
             XML.h.cfvo(type="percentile", val="50"),
@@ -146,9 +146,8 @@ const colorscales::Dict{String,XML.Node} = Dict(    # Defines the 12 standard, b
             XML.h.color(rgb="FFF8696B"),
             XML.h.color(rgb="FFFFEB84"),
             XML.h.color(rgb="FF63BE7B")
-        )
-    ),
-    "redyellowgreen" => XML.h.cfRule(type="colorScale", priority="1",
+        ); type="colorScale", priority="1"),
+    "redyellowgreen" => XML.h.cfRule(
         XML.h.colorScale(
             XML.h.cfvo(type="min"),
             XML.h.cfvo(type="percentile", val="50"),
@@ -156,9 +155,8 @@ const colorscales::Dict{String,XML.Node} = Dict(    # Defines the 12 standard, b
             XML.h.color(rgb="FF63BE7B"),
             XML.h.color(rgb="FFFFEB84"),
             XML.h.color(rgb="FFF8696B")
-        )
-    ),
-    "greenwhitered" => XML.h.cfRule(type="colorScale", priority="1",
+        ); type="colorScale", priority="1"),
+    "greenwhitered" => XML.h.cfRule(
         XML.h.colorScale(
             XML.h.cfvo(type="min"),
             XML.h.cfvo(type="percentile", val="50"),
@@ -166,9 +164,8 @@ const colorscales::Dict{String,XML.Node} = Dict(    # Defines the 12 standard, b
             XML.h.color(rgb="FFF8696B"),
             XML.h.color(rgb="FFFCFCFF"),
             XML.h.color(rgb="FF63BE7B")
-        )
-    ),
-    "redwhitegreen" => XML.h.cfRule(type="colorScale", priority="1",
+        ); type="colorScale", priority="1"),
+    "redwhitegreen" => XML.h.cfRule(
         XML.h.colorScale(
             XML.h.cfvo(type="min"),
             XML.h.cfvo(type="percentile", val="50"),
@@ -176,9 +173,8 @@ const colorscales::Dict{String,XML.Node} = Dict(    # Defines the 12 standard, b
             XML.h.color(rgb="FF63BE7B"),
             XML.h.color(rgb="FFFCFCFF"),
             XML.h.color(rgb="FFF8696B")
-        )
-    ),
-    "bluewhitered" => XML.h.cfRule(type="colorScale", priority="1",
+        ); type="colorScale", priority="1"),
+    "bluewhitered" => XML.h.cfRule(
         XML.h.colorScale(
             XML.h.cfvo(type="min"),
             XML.h.cfvo(type="percentile", val="50"),
@@ -186,9 +182,8 @@ const colorscales::Dict{String,XML.Node} = Dict(    # Defines the 12 standard, b
             XML.h.color(rgb="FFF8696B"),
             XML.h.color(rgb="FFFCFCFF"),
             XML.h.color(rgb="FF5A8AC6")
-        )
-    ),
-    "redwhiteblue" => XML.h.cfRule(type="colorScale", priority="1",
+        ); type="colorScale", priority="1"),
+    "redwhiteblue" => XML.h.cfRule(
         XML.h.colorScale(
             XML.h.cfvo(type="min"),
             XML.h.cfvo(type="percentile", val="50"),
@@ -196,191 +191,150 @@ const colorscales::Dict{String,XML.Node} = Dict(    # Defines the 12 standard, b
             XML.h.color(rgb="FF5A8AC6"),
             XML.h.color(rgb="FFFCFCFF"),
             XML.h.color(rgb="FFF8696B")
-        )
-    ),
-    "whitered" => XML.h.cfRule(type="colorScale", priority="1",
+        ); type="colorScale", priority="1"),
+    "whitered" => XML.h.cfRule(
         XML.h.colorScale(
             XML.h.cfvo(type="min"),
             XML.h.cfvo(type="max"),
             XML.h.color(rgb="FFF8696B"),
             XML.h.color(rgb="FFFCFCFF")
-        )
-    ),
-    "redwhite" => XML.h.cfRule(type="colorScale", priority="1",
+        ); type="colorScale", priority="1"),
+    "redwhite" => XML.h.cfRule(
         XML.h.colorScale(
             XML.h.cfvo(type="min"),
             XML.h.cfvo(type="max"),
             XML.h.color(rgb="FFFCFCFF"),
             XML.h.color(rgb="FFF8696B")
-        )
-    ),
-    "greenwhite" => XML.h.cfRule(type="colorScale", priority="1",
+        ); type="colorScale", priority="1"),
+    "greenwhite" => XML.h.cfRule(
         XML.h.colorScale(
             XML.h.cfvo(type="min"),
             XML.h.cfvo(type="max"),
             XML.h.color(rgb="FFFCFCFF"),
             XML.h.color(rgb="FF63BE7B")
-        )
-    ),
-    "whitegreen" => XML.h.cfRule(type="colorScale", priority="1",
+        ); type="colorScale", priority="1"),
+    "whitegreen" => XML.h.cfRule(
         XML.h.colorScale(
             XML.h.cfvo(type="min"),
             XML.h.cfvo(type="max"),
             XML.h.color(rgb="FF63BE7B"),
             XML.h.color(rgb="FFFCFCFF")
-        )
-    ),
-    "greenyellow" => XML.h.cfRule(type="colorScale", priority="1",
+        ); type="colorScale", priority="1"),
+    "greenyellow" => XML.h.cfRule(
         XML.h.colorScale(
             XML.h.cfvo(type="min"),
             XML.h.cfvo(type="max"),
             XML.h.color(rgb="FFFFEF9C"),
             XML.h.color(rgb="FF63BE7B")
-        )
-    ),
-    "yellowgreen" => XML.h.cfRule(type="colorScale", priority="1",
+        ); type="colorScale", priority="1"),
+    "yellowgreen" => XML.h.cfRule(
         XML.h.colorScale(
             XML.h.cfvo(type="min"),
             XML.h.cfvo(type="max"),
             XML.h.color(rgb="FF63BE7B"),
             XML.h.color(rgb="FFFFEF9C")
-        )
-    )
+        ); type="colorScale", priority="1")
 )
 const iconsets::Dict{String,XML.Node} = Dict(    # Defines the 20 standard, built-in Excel icon sets for conditional formatting.
-    "3Arrows" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="3Arrows",
+    "3Arrows" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="33"),
-            XML.h.cfvo(type="percent", val="67"),
-        )
-    ),
-    "4Arrows" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="4Arrows",
+            XML.h.cfvo(type="percent", val="67"); iconSet="3Arrows"); type="iconSet", priority="1"),
+    "4Arrows" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="25"),
             XML.h.cfvo(type="percent", val="50"),
-            XML.h.cfvo(type="percent", val="75"),
-        )
-    ),
-    "5Arrows" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="5Arrows",
+            XML.h.cfvo(type="percent", val="75"); iconSet="4Arrows"); type="iconSet", priority="1"),
+    "5Arrows" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="20"),
             XML.h.cfvo(type="percent", val="40"),
             XML.h.cfvo(type="percent", val="60"),
-            XML.h.cfvo(type="percent", val="80"),
-        )
-    ),
-    "3ArrowsGray" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="3ArrowsGray",
+            XML.h.cfvo(type="percent", val="80"); iconSet="5Arrows"); type="iconSet", priority="1"),
+    "3ArrowsGray" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="33"),
-            XML.h.cfvo(type="percent", val="67"),
-        )
-    ),
-    "4ArrowsGray" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="4ArrowsGray",
+            XML.h.cfvo(type="percent", val="67"); iconSet="3ArrowsGray"); type="iconSet", priority="1"),
+    "4ArrowsGray" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="25"),
             XML.h.cfvo(type="percent", val="50"),
-            XML.h.cfvo(type="percent", val="75"),
-        )
-    ),
-    "5ArrowsGray" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="5ArrowsGray",
+            XML.h.cfvo(type="percent", val="75"); iconSet="4ArrowsGray"); type="iconSet", priority="1"),
+    "5ArrowsGray" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="20"),
             XML.h.cfvo(type="percent", val="40"),
             XML.h.cfvo(type="percent", val="60"),
-            XML.h.cfvo(type="percent", val="80"),
-        )
-    ),
+            XML.h.cfvo(type="percent", val="80"); iconSet="5ArrowsGray"); type="iconSet", priority="1"),
     # The OOXML name is `3TrafficLights1`; XLSX.jl calls it `3TrafficLights`.
-    "3TrafficLights" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="3TrafficLights1",
+    "3TrafficLights" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="33"),
-            XML.h.cfvo(type="percent", val="67"),
-        )
-    ),
-    "3Signs" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="3Signs",
+            XML.h.cfvo(type="percent", val="67"); iconSet="3TrafficLights1"); type="iconSet", priority="1"),
+    "3Signs" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="33"),
-            XML.h.cfvo(type="percent", val="67"),
-        )
-    ),
-    "4RedToBlack" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="4RedToBlack",
+            XML.h.cfvo(type="percent", val="67"); iconSet="3Signs"); type="iconSet", priority="1"),
+    "4RedToBlack" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="25"),
             XML.h.cfvo(type="percent", val="50"),
-            XML.h.cfvo(type="percent", val="75"),
-        )
-    ),
-    "3TrafficLights2" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="3TrafficLights2",
+            XML.h.cfvo(type="percent", val="75"); iconSet="4RedToBlack"); type="iconSet", priority="1"),
+    "3TrafficLights2" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="33"),
-            XML.h.cfvo(type="percent", val="67"),
-        )
-    ),
-    "4TrafficLights" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="4TrafficLights",
+            XML.h.cfvo(type="percent", val="67"); iconSet="3TrafficLights2"); type="iconSet", priority="1"),
+    "4TrafficLights" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="25"),
             XML.h.cfvo(type="percent", val="50"),
-            XML.h.cfvo(type="percent", val="75"),
-        )
-    ),
-    "3Symbols" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="3Symbols",
+            XML.h.cfvo(type="percent", val="75"); iconSet="4TrafficLights"); type="iconSet", priority="1"),
+    "3Symbols" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="33"),
-            XML.h.cfvo(type="percent", val="67"),
-        )
-    ),
-    "3Symbols2" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="3Symbols2",
+            XML.h.cfvo(type="percent", val="67"); iconSet="3Symbols"); type="iconSet", priority="1"),
+    "3Symbols2" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="33"),
-            XML.h.cfvo(type="percent", val="67"),
-        )
-    ),
-    "3Flags" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="3Flags",
+            XML.h.cfvo(type="percent", val="67"); iconSet="3Symbols2"); type="iconSet", priority="1"),
+    "3Flags" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="33"),
-            XML.h.cfvo(type="percent", val="67"),
-        )
-    ),
-    "5Quarters" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="5Quarters",
+            XML.h.cfvo(type="percent", val="67"); iconSet="3Flags"); type="iconSet", priority="1"),
+    "5Quarters" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="20"),
             XML.h.cfvo(type="percent", val="40"),
             XML.h.cfvo(type="percent", val="60"),
-            XML.h.cfvo(type="percent", val="80"),
-        )
-    ),
-    "4Rating" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="4Rating",
+            XML.h.cfvo(type="percent", val="80"); iconSet="5Quarters"); type="iconSet", priority="1"),
+    "4Rating" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="25"),
             XML.h.cfvo(type="percent", val="50"),
-            XML.h.cfvo(type="percent", val="75"),
-        )
-    ),
-    "5Rating" => XML.h.cfRule(type="iconSet", priority="1",
-        XML.h.iconSet(iconSet="5Rating",
+            XML.h.cfvo(type="percent", val="75"); iconSet="4Rating"); type="iconSet", priority="1"),
+    "5Rating" => XML.h.cfRule(
+        XML.h.iconSet(
             XML.h.cfvo(type="percent", val="0"),
             XML.h.cfvo(type="percent", val="20"),
             XML.h.cfvo(type="percent", val="40"),
             XML.h.cfvo(type="percent", val="60"),
-            XML.h.cfvo(type="percent", val="80"),
-        )
-    ),
+            XML.h.cfvo(type="percent", val="80"); iconSet="5Rating"); type="iconSet", priority="1"),
     # These three require Excel 2010 extensions and will be ignored by earlier versions of Excel.
     "3Triangles" => get_x14_icon("3Triangles"),
     "3Stars" => get_x14_icon("3Stars"),

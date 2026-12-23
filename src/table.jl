@@ -17,26 +17,6 @@ function column_bounds(sr::SheetRow)
     return (minimum(cols), maximum(cols))
 end
 
-# anchor_column will be the leftmost column of the column_bounds
-function last_column_index(sr::SheetRow, anchor_column::Int)::Int
-    isempty(getcell(sr, anchor_column)) &&
-        throw(XLSXError("Can't get column bounds based on an empty anchor cell."))
-
-    cols = _sorted_rowcolumns(sr.rowcells)
-    first_i = findfirst(==(anchor_column), cols)
-    first_i === nothing &&
-        throw(XLSXError("Anchor column $anchor_column not present in row."))
-
-    lastcol = anchor_column
-    for c in cols[first_i+1:end]
-        if c != lastcol + 1
-            return lastcol
-        end
-        lastcol = c
-    end
-    return lastcol
-end
-
 function _colname_prefix_string(sheet::Worksheet, cell::Cell)
     d = getdata(sheet, cell)
     if d isa String
@@ -390,7 +370,6 @@ end
 @inline get_column_labels(index::Index) = index.column_labels
 @inline get_column_labels(itr::TableRowIterator) = get_column_labels(itr.index)
 @inline get_column_labels(r::TableRow) = get_column_labels(r.index)
-@inline get_column_label(r::TableRow, table_column_number::Int) = get_column_labels(r)[table_column_number]
 
 # Shared iteration logic for TableRow
 function _iterate_tablerow(r::TableRow, next)
@@ -723,20 +702,6 @@ function gettable(itr::TableRowIterator; infer_eltypes::Bool=true)::DataTable
     check_table_data_dimension(data)
     return DataTable(data, column_labels)
 end
-
-# Shared keyword arguments for gettable/eachtablerow dispatch
-const _TABLE_KWARGS = """
-    first_row::Union{Nothing,Int}=nothing,
-    column_labels=nothing,
-    header::Bool=true,
-    infer_eltypes::Bool=true,
-    stop_in_empty_row::Bool=true,
-    stop_in_row_function::Union{Function,Nothing}=nothing,
-    keep_empty_rows::Bool=false,
-    normalizenames::Bool=false
-    missing_strings::Union{AbstractString, AbstractVector{<:AbstractString}, Nothing}=nothing
-"""
-
 
 # Keyword documentation shared by `gettable` and `readtable`, which find and read a
 # table the same way. Interpolated into both docstrings so the two can't drift apart.

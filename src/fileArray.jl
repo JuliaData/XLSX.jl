@@ -23,9 +23,9 @@ function FileArray(filename::String, offset::Int64, len::Int64)
 end
 function FileArray(filename::String, offset::Int64=Int64(0))
     len = filesize(filename)
-    len ≥ 0 || error("filesize of $(repr(filename)) is negative")
-    offset ≥ 0 || error("offset $(offset) is negative")
-    offset ≤ len || error("offset $(offset) is larger than the filesize $(len)")
+    len ≥ 0 || throw(XLSXError("filesize of $(repr(filename)) is negative"))
+    offset ≥ 0 || throw(XLSXError("offset $(offset) is negative"))
+    offset ≤ len || throw(XLSXError("offset $(offset) is larger than the filesize $(len)"))
     FileArray(filename, offset, len - offset)
 end
 Base.size(s::FileArray) = (s.len,)
@@ -47,7 +47,7 @@ function _fill_block!(s::FileArray, pos::Int64)
     open(s.filename) do io
         seek(io, s.offset + pos)
         nb = readbytes!(io, s.block, n)
-        nb == n || error("short read")
+        nb == n || throw(XLSXError("The file is shorter than it was when it was opened."))
     end
     s.block_start = pos
     return nothing

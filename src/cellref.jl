@@ -164,9 +164,6 @@ function is_valid_row_name(n::AbstractString) :: Bool
     return true
 end
 
-const RGX_CELLNAME_LEFT = r"^[A-Z]+"
-const RGX_CELLNAME_RIGHT = r"[0-9]+$"
-
 # Splits a string representing a cell name to its column name and row number.
 @inline function split_cellname(n::AbstractString)
     !isascii(n) && throw(XLSXError("$n is not a valid cell name."))
@@ -216,9 +213,6 @@ function is_valid_cellname(n::AbstractString) :: Bool
 
     return true
 end
-
-const RGX_CELLRANGE_START = r"^[A-Z]+[0-9]+"
-const RGX_CELLRANGE_STOP = r"[A-Z]+[0-9]+$"
 
 #=
     split_cellrange(n::AbstractString) -> start_name, stop_name
@@ -415,12 +409,8 @@ end
 
 
 const RGX_COLUMN_RANGE = r"^[A-Z]?[A-Z]?[A-Z]:[A-Z]?[A-Z]?[A-Z]$"
-const RGX_COLUMN_RANGE_START = r"^[A-Z]+"
-const RGX_COLUMN_RANGE_STOP = r"[A-Z]+$"
 const RGX_SINGLE_COLUMN = r"^[A-Z]+$"
 const RGX_ROW_RANGE = r"^[1-9][0-9]*:[1-9][0-9]*$"
-const RGX_ROW_RANGE_START = r"^[1-9][0-9]*"
-const RGX_ROW_RANGE_STOP = r"[1-9][0-9]*$"
 const RGX_SINGLE_ROW = r"^[1-9][0-9]*$"
 
 # Returns tuple (column_name_start, column_name_stop).

@@ -327,7 +327,7 @@ left = 1  # 1st column
 right = 4 # 4th column
 for sheetrow in eachrow(sheet)
     for column in left:right
-        cell = XLSX.getcell(sheetrow, column)
+        cell = getcell(sheetrow, column)
 
         # do something with cell
     end

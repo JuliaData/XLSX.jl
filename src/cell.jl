@@ -52,7 +52,8 @@ function Base.show(io::IO, c::Cell)
     # `show` must never throw, even for a cell holding an unknown error code
     s = try
         sprint(_show_cell_value, c)
-    catch
+    catch e
+        e isa InterruptException && rethrow()
         string("datatype=", c.datatype, ", value=", repr(c.value))
     end
     print(io, s)
@@ -67,8 +68,6 @@ function Base.show(io::IO, ::MIME"text/plain", c::Cell)
     c.datatype == CT_STRING && !_is_pending_index(c.value) && print(io, " (sst #N is the Nth shared string)")
     c.formula && print(io, ", XLSX.getFormula(sheet, \"", c.ref, "\") its formula")
 end
-
-const RGX_INTEGER = r"^\-?[0-9]+$"
 
 const ERROR_STRING_TO_CODE = Dict{String, UInt64}(
     "#NULL!"  => UInt64(XL_NULL),

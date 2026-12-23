@@ -308,7 +308,6 @@ SCHEMA_ALTERNATIVES[(NS_A, "endParaRPr")] = SCHEMA_ALTERNATIVES[(NS_A, "defRPr")
 # "the fill group" at a call site, where a bare "solidFill" would read as a target.
 const FILL_GROUP   = "solidFill"
 const JOIN_GROUP = "miter"
-const EFFECT_GROUP = "effectLst"
 const DASH_GROUP = "prstDash"
 # c:tx is a choice of c:strRef or c:rich; either member names the group.
 const TX_GROUP = "rich"

@@ -81,7 +81,7 @@ function addsheet!(wb::Workbook, name::AbstractString="")::Worksheet
     stripped_xml = splitNode(xml_str, "sheetData")
     xdoc = parse(stripped_xml, XML.Node)   # always parse immediately — write path
 
-    new_cache = XLSX.WorksheetCache(
+    new_cache = WorksheetCache(
         true,
         CellCache(),
         Int[],

@@ -605,9 +605,6 @@ function getChartKind(c::ChartEx)::Union{Nothing,Symbol}
     return haskey(CX_KINDS, t) ? t : nothing
 end
 
-chartpath(c::AbstractChart)  = c.path
-chartname(c::AbstractChart)  = c.name
-
 """
     getChartTitle(c::Chart) -> Union{Nothing,String}
     getChartTitle(c::ChartEx) -> Union{Nothing,String}
@@ -778,11 +775,6 @@ end
 
 pad_to(v::AbstractVector, n::Int) =
     length(v) >= n ? collect(v) : vcat(collect(v), fill(missing, n - length(v)))
-
-# A ref read with `cache=false` keeps its declared ptCount but no values. An
-# absent cache gives ptCount == 0; a cache of blanks gives a full-length vector
-# of `missing`. So this combination is unambiguous.
-no_cached_values(r::ChartRef)::Bool = r.ptCount > 0 && isempty(r.data)
 
 """
     getChartData(c::Chart) -> DataTable

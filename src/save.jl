@@ -194,8 +194,6 @@ function set_worksheet_xml_document!(ws::Worksheet, xdoc::XML.Node)
     xf.data[filename] = xdoc
 end
 
-generate_sst_xml_string(wb::Workbook)::String = sprint(write_sst_xml, wb)
-
 # Write `xl/sharedStrings.xml` to `io` a chunk at a time, rather than making the whole
 # of it as one string first: a table of millions of strings would need several times
 # its size in memory to build.
@@ -240,31 +238,28 @@ function add_node_formula!(io, ref::CellRef, ws::Worksheet, pfx)
     return add_node_formula!(io, get_formula_from_cache(ws, ref), pfx)
 end
 add_node_formula!(io, f::CellFormula, pfx) = add_node_formula!(io, f.value, pfx)
+
+# The attributes of a formula that are kept as they were read.
+function _write_unhandled(io, f)
+    isnothing(f.unhandled) && return nothing
+    for (k, v) in f.unhandled
+        write(io, " ", k, "=\"", XML.escape(v; attribute = true), "\"")
+    end
+    return nothing
+end
+
 function add_node_formula!(io, f::Formula, pfx)
     write(io, "<$(pfx)f")
 
     isnothing(f.type) || isempty(f.type) || write(io, " t=\"", f.type, "\"")
     isnothing(f.ref) || isempty(f.ref) || write(io, " ref=\"", f.ref, "\"")
-    
-    # Write unhandled attributes
-    if !isnothing(f.unhandled)
-        for (k, v) in f.unhandled
-            write(io, " ", k, "=\"", XML.escape(v; attribute = true), "\"")
-        end
-    end
-    
+    _write_unhandled(io, f)
     write(io, ">", XML.escape(_formula_text(f.formula)), "</$(pfx)f>")
 end
 
 function add_node_formula!(io, f::FormulaReference, pfx)
     write(io, "<$(pfx)f t=\"shared\"")
-    
-    if !isnothing(f.unhandled)
-        for (k, v) in f.unhandled
-            write(io, " ", k, "=\"", XML.escape(v; attribute = true), "\"")
-        end
-    end
-    
+    _write_unhandled(io, f)
     write(io, " si=\"")
     print(io, f.id)
     write(io, "\"></$(pfx)f>")
@@ -272,13 +267,7 @@ end
 
 function add_node_formula!(io, f::ReferencedFormula, pfx)
     write(io, "<$(pfx)f t=\"shared\" ref=\"", f.ref, "\"")
-    
-    if !isnothing(f.unhandled)
-        for (k, v) in f.unhandled
-            write(io, " ", k, "=\"", XML.escape(v; attribute = true), "\"")
-        end
-    end
-    
+    _write_unhandled(io, f)
     write(io, " si=\"")
     print(io, f.id)
     write(io, "\">", XML.escape(_formula_text(f.formula)), "</$(pfx)f>")

@@ -87,6 +87,7 @@ using ..XLSX:
     _next_part_name, _split_zip_path, _register_sheet!, _next_xlchart_series,
     # drawings
     ensure_drawing!, _drawing_path_for_sheet, build_two_cell_anchor, _next_shape_id,
+    _refers_to_rel,
     # XML helpers
     NS_A, NS_R, NS_XDR, _attr, _pct, child_text, child_val, elements_with_tag,
     first_element_with_tag, get_attr, get_prefixed_attr, has_localname, localname,

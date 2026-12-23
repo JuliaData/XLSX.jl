@@ -387,14 +387,6 @@ function update_template_xf(ws::Worksheet, allXfNodes::Vector{XML.Node}, existin
     return styles_add_cell_xf(ws.package.workbook, new_cell_xf)
 end
 
-# Only used in testing!
-function styles_add_cell_font(wb::Workbook, attributes::Dict{String,Union{Dict{String,String},Nothing}})::Int
-    pfx = get_prefix("xl/styles.xml", get_xlsxfile(wb))
-    pfx = pfx == "" ? pfx : pfx * ":"
-    new_font = buildNode("font", attributes, pfx)
-    return styles_add_cell_attribute(wb, new_font, "fonts")
-end
-
 # Used by setFont(), setBorder(), setFill(), setAlignment() and setNumFmt()
 function styles_add_cell_attribute(wb::Workbook, new_att::XML.Node, att::String)::Int
     xroot = styles_xmlroot(wb)

@@ -684,7 +684,8 @@ end
     for i in 1:6; s[i, 1] = "s$i"; end
     src = "sst_plain_src.xlsx"
     XLSX.writexlsx(src, f; overwrite = true)
-    p = patch_xlsx_entry(src, "xl/sharedStrings.xml", _ -> """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    sst = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
         <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="6" uniqueCount="6">
         <si><t>plain</t></si>
         <si><t xml:space="preserve">a\tb</t></si>
@@ -694,7 +695,8 @@ end
         <si><t/></si>
         <si><r><t>ri</t></r><r><rPr><b/></rPr><t>ch</t></r></si>
         <si><t>漢字</t><rPh sb="0" eb="2"><t>かんじ</t></rPh></si>
-        </sst>""")
+        </sst>"""
+    p = patch_xlsx_entry(src, "xl/sharedStrings.xml", _ -> sst)
     expected = ["plain", "a\tb", " x & y ", "", "rich", "漢字"]
     xf = XLSX.openxlsx(p; mode = "rw")
     tbl = XLSX.get_sst(xf.workbook)

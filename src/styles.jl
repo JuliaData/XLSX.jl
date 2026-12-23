@@ -209,7 +209,6 @@ function styles_add_numFmt(wb::Workbook, format_code::AbstractString)::Integer
     return fmt_code
 end
 
-const FontAttribute = Union{String,Pair{String,Pair{String,String}}}
 
 # Queries numFmt formatCode field by numFmtId.
 # Returns (and lazily builds/caches) numFmtId => formatCode for custom formats.
