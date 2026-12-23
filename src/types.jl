@@ -1,59 +1,3 @@
-
-struct CellPosition
-    row::Int
-    column::Int
-end
-
-"""
-    CellRef(n::AbstractString)
-    CellRef(row::Int, col::Int)
-
-A `CellRef` represents a cell location given by row and column identifiers.
-
-`CellRef("B6")` indicates a cell located at column `2` and row `6`.
-
-These row and column integers can also be passed directly to the `CellRef` constructor: `CellRef(6,2) == CellRef("B6")`.
-
-Finally, a convenience macro `@ref_str` is provided: `ref"B6" == CellRef("B6")`.
-
-# Examples
-
-```julia
-cn = XLSX.CellRef("AB1")
-println( XLSX.row_number(cn) ) # will print 1
-println( XLSX.column_number(cn) ) # will print 28
-println( string(cn) ) # will print out AB1
-println( cellname(cn) ) # will print out AB1
-
-cn = XLSX.CellRef(1, 28)
-println( XLSX.row_number(cn) ) # will print 1
-println( XLSX.column_number(cn) ) # will print 28
-println( string(cn) ) # will print out AB1
-println( cellname(cn) ) # will print out AB1
-
-cn = XLSX.ref"AB1"
-println( XLSX.row_number(cn) ) # will print 1
-println( XLSX.column_number(cn) ) # will print 28
-println( string(cn) ) # will print out AB1
-println( cellname(cn) ) # will print out AB1
-```
-
-"""
-struct CellRef
-    row_number::Int32
-    column_number::Int32
-
-    # The only constructor, so that every `CellRef` is a cell of a sheet.
-    function CellRef(row::Integer, col::Integer)
-        (1 <= row <= EXCEL_MAX_ROWS && 1 <= col <= EXCEL_MAX_COLS) || throw(
-            XLSXError(
-                "Row $row, column $col is not a cell: rows are 1 to $EXCEL_MAX_ROWS and columns 1 to $EXCEL_MAX_COLS.",
-            ),
-        )
-        return new(Int32(row), Int32(col))
-    end
-end
-
 abstract type AbstractCellDataFormat end
 
 struct EmptyCellDataFormat <: AbstractCellDataFormat end
@@ -444,154 +388,25 @@ struct DxFormat <: AbstractCellDataFormat
     id::UInt
 end
 
-"""
-    CellConcreteType
-
-Concrete supported data-types.
-
-```julia
-Union{String, Missing, Float64, Int64, Bool, Dates.Date, Dates.Time, Dates.DateTime}
-```
-
-!!! note
-
-    In julia, the values `Inf`, `-Inf` and `NaN` are of type `Float64`. However, there is 
-    no way to represent these values as numbers in Excel. Instead, these specific values 
-    are eagerly converted to string representation (`"Inf"`, `"-Inf"` and `"NaN"`) as they 
-    are added to an XLSXFile and they are written out as such to any saved `.xlsx` file.
-
-"""
-const CellConcreteType = Union{
-    String,Missing,Float64,Int64,Bool,Dates.Date,Dates.Time,Dates.DateTime
-}
+# The values a cell can be written with: the shared core's `CellConcreteType`, the values a
+# cell can be read as, less `Dates.CompoundPeriod`, which only ODF files hold.
+#
 # `Int64`, not `Int`: the set of types a cell can hold must not depend on the
 # host word size, or 32-bit builds would silently narrow it to `Int32`.
 # `setdata!` normalises every `Integer` to `Int64`, so consumers testing a cell
 # value's type must test against `Int64` too (see setdata.jl).
+const _WritableValue = Union{
+    String,Missing,Float64,Int64,Bool,Dates.Date,Dates.Time,Dates.DateTime
+}
 
 # CellValue is a Julia type of a value read from a Spreadsheet.
 struct CellValue
-    value::CellConcreteType
+    value::_WritableValue
     styleid::AbstractCellDataFormat
-    function CellValue(value::CellConcreteType, styleid::AbstractCellDataFormat)
+    function CellValue(value::_WritableValue, styleid::AbstractCellDataFormat)
         return new(value, styleid)
     end
     CellValue(value::Integer, styleid::AbstractCellDataFormat) = new(Int64(value), styleid)
-end
-
-#=
-A `CellRange` represents a rectangular range of cells in a spreadsheet.
-
-`CellRange("A1:C4")` denotes cells ranging from `A1` (upper left corner) to `C4` (bottom right corner).
-
-As a convenience, `@range_str` macro is provided.
-
-```julia
-cr = XLSX.range"A1:C4"
-```
-=#
-
-abstract type AbstractCellRange end
-abstract type ContiguousCellRange <: AbstractCellRange end
-abstract type AbstractSheetCellRange <: AbstractCellRange end
-abstract type ContiguousSheetCellRange <: AbstractSheetCellRange end
-
-struct CellRange <: ContiguousCellRange
-    start::CellRef
-    stop::CellRef
-
-    function CellRange(a::CellRef, b::CellRef)
-        top = row_number(a)
-        bottom = row_number(b)
-        left = column_number(a)
-        right = column_number(b)
-
-        if left > right || top > bottom
-            throw(
-                XLSXError(
-                    "Invalid CellRange. Start cell should be at the top left corner of the range.",
-                ),
-            )
-        end
-
-        return new(a, b)
-    end
-end
-
-struct ColumnRange <: ContiguousCellRange
-    start::Int # column number
-    stop::Int  # column number
-
-    function ColumnRange(a::Integer, b::Integer)
-        if a > b
-            throw(
-                XLSXError(
-                    "Invalid ColumnRange. Start column must be located before end column."
-                ),
-            )
-        end
-        return new(a, b)
-    end
-end
-struct RowRange <: ContiguousCellRange
-    start::Int # row number
-    stop::Int  # row number
-
-    function RowRange(a::Integer, b::Integer)
-        if a > b
-            throw(XLSXError("Invalid RowRange. Start row must be located before end row."))
-        end
-        return new(a, b)
-    end
-end
-
-"""
-    SheetCellRef(ref::AbstractString)
-    SheetCellRef(sheet::AbstractString, cellref::CellRef)
-
-A cell on a named sheet: a [`CellRef`](@ref) together with the name of its sheet, in
-the fields `sheet` and `cellref`.
-
-`SheetCellRef("Sheet1!B2")` refers to cell `B2` on sheet `Sheet1`. A sheet name
-containing spaces or other special characters is quoted, as in Excel:
-`SheetCellRef("'Sheet 1'!B2")`, which `SheetCellRef("Sheet 1", CellRef("B2"))` also
-gives.
-
-# Examples
-
-```julia
-julia> r = XLSX.SheetCellRef("Sheet1!B2")
-Sheet1!B2
-
-julia> r.sheet
-"Sheet1"
-
-julia> r.cellref
-B2
-```
-"""
-struct SheetCellRef
-    sheet::String
-    cellref::CellRef
-end
-
-struct SheetCellRange <: ContiguousSheetCellRange
-    sheet::String
-    rng::CellRange
-end
-
-struct NonContiguousRange <: AbstractSheetCellRange
-    sheet::String
-    rng::Vector{Union{CellRef,CellRange}}
-end
-
-struct SheetColumnRange <: ContiguousSheetCellRange
-    sheet::String
-    colrng::ColumnRange
-end
-struct SheetRowRange <: ContiguousSheetCellRange
-    sheet::String
-    rowrng::RowRange
 end
 
 abstract type MSOfficePackage end
@@ -925,7 +740,7 @@ struct RichTextString <: AbstractString
 end
 
 const DefinedNameValueTypes = Union{
-    SheetCellRef,SheetCellRange,NonContiguousRange,CellConcreteType
+    SheetCellRef,SheetCellRange,NonContiguousRange,_WritableValue
 }#Int, Float64, String, Missing}
 const DefinedNameRangeTypes = Union{SheetCellRef,SheetCellRange,NonContiguousRange}
 
@@ -1106,81 +921,6 @@ struct SheetRow <: AbstractSheetRow
     rowcells::RowCells           # the row's cells (see rowcells.jl)
 end
 
-struct Index # for TableRowIterator - based on DataFrames.jl
-    lookup::Dict{Symbol,Int} # column label -> table column index
-    column_labels::Vector{Symbol}
-    column_map::Dict{Int,Int} # table column index (1-based) -> sheet column index (cellref based)
-
-    function Index(column_range::Union{ColumnRange,AbstractString}, column_labels)
-        column_labels_as_syms = [Symbol(i) for i in column_labels]
-        column_range = convert(ColumnRange, column_range)
-        if length(unique(column_labels_as_syms)) != length(column_labels_as_syms)
-            throw(XLSXError("Column labels must be unique."))
-        end
-
-        lookup = Dict{Symbol,Int}()
-        for (i, n) in enumerate(column_labels_as_syms)
-            lookup[n] = i
-        end
-
-        column_map = Dict{Int,Int}()
-        for (i, n) in enumerate(column_range)
-            column_map[i] = decode_column_number(n)
-        end
-        return new(lookup, column_labels_as_syms, column_map)
-    end
-end
-
-struct TableRowIterator{I<:SheetRowIterator}
-    itr::I
-    index::Index
-    first_data_row::Int
-    stop_in_empty_row::Bool
-    stop_in_row_function::Union{Nothing,Function}
-    keep_empty_rows::Bool
-    missing_strings::Set{String}
-    last_row::Int # the last sheet row read: `typemax(Int)` for no limit, else a cell range's last row
-end
-
-"""
-    TableRow
-
-A row of a table, as [`XLSX.eachtablerow`](@ref) gives it. Index it by column number or
-name (`r[1]`, `r[:Name]`); [`XLSX.row_number`](@ref) gives its number in the table.
-"""
-struct TableRow
-    row::Int # Index of the row in the table. This is not relative to the worksheet cell row.
-    index::Index
-    cell_values::Vector{CellConcreteType}
-end
-
-# `R` is the type of the rows the sheet's row iterator gives (`_row_type`), so that a
-# row taken from the state has a known type.
-struct TableRowIteratorState{S,R<:AbstractSheetRow}
-    table_row_index::Int
-    sheet_row_index::Int
-    sheet_row_iterator_state::S
-    missing_rows::Int # number of completely empty rows between the last row and the current row
-    row_pending::Union{Nothing,R} # if the last row was empty, this is the row that was pending to be returned
-
-    # Built with both parameters given (`_table_state`): `R` can't be told from a `nothing`
-    function TableRowIteratorState{S,R}(
-        table_row_index::Int,
-        sheet_row_index::Int,
-        sheet_row_iterator_state,
-        missing_rows::Int,
-        row_pending,
-    ) where {S,R<:AbstractSheetRow}
-        return new{S,R}(
-            table_row_index,
-            sheet_row_index,
-            sheet_row_iterator_state,
-            missing_rows,
-            row_pending,
-        )
-    end
-end
-
 struct XLSXTableRow
     table::Table
     row_number::Int
@@ -1189,69 +929,6 @@ end
 struct XLSXTableRowIterator
     table::Table
 end
-
-"""
-`XLSX.DataTable` is a simple `Tables.jl` compatibledata structure to hold tabular 
-data extracted from an Excel worksheet.
-
-It is created by [`XLSX.gettable`](@ref) or, direct from a file, with [`XLSX.readtable`](@ref).
-
-Pass a `DataTable` to any `Tables.jl` compatible sink, e.g. `DataFrame(dt)`.
-
-"""
-struct DataTable
-    data::Vector{Any} # columns
-    column_labels::Vector{Symbol}
-    column_label_index::Dict{Symbol,Int} # column_label -> column_index
-
-    function DataTable(
-        data::Vector{Any}, # columns
-        column_labels::Vector{Symbol},
-    )
-        if length(data) != length(column_labels)
-            throw(
-                XLSXError(
-                    "Data has $(length(data)) columns but $(length(column_labels)) column labels.",
-                ),
-            )
-        end
-
-        column_label_index = Dict{Symbol,Int}()
-        for (i, sym) in enumerate(column_labels)
-            if haskey(column_label_index, sym)
-                throw(XLSXError("DataTable has repeated label for column `$sym`"))
-            end
-            column_label_index[sym] = i
-        end
-
-        return new(data, column_labels, column_label_index)
-    end
-end
-
-"""
-    XLSXError(msg::String)
-
-The exception type XLSX.jl throws for every error it raises itself: a malformed
-or unsupported file, an argument that names something the workbook does not
-contain, a value outside what the format allows, or an operation the file's mode
-does not permit.
-
-One type covers all of them, so `e isa XLSXError` in a `catch` distinguishes an
-error the package raised from one escaping out of Julia or a dependency. The
-message says what went wrong and, where it helps, what was found instead.
-
-# Fields
-- `msg::String` — the message, printed after `XLSXError: `.
-
-# Example
-
-    julia> XLSX.Charts.getChartAxis(c, 99)
-    ERROR: XLSXError: Chart `chart1` has no axis with axId 99. Found: 1, 2.
-"""
-struct XLSXError <: Exception
-    msg::String
-end
-Base.showerror(io::IO, e::XLSXError) = print(io, "XLSXError: ", e.msg)
 
 mutable struct FileArray <: AbstractVector{UInt8}
     const filename::String

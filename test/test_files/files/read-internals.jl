@@ -149,20 +149,20 @@ end
     # XML parts are read straight into a String (#482)
     # ===========================================================================
 
-    @testset "_readentry_string matches zip_readentry" begin
+    @testset "readentry_string matches zip_readentry" begin
         for file in
             ("Bom - issue243.xlsx", "general.xlsx", "chart_kinds.xlsx", "issue62_71.xlsx")
             zip = XLSX.ZipArchives.ZipReader(read(joinpath(data_directory, file)))
             for name in XLSX.ZipArchives.zip_names(zip)
                 (endswith(name, ".xml") || endswith(name, ".rels")) || continue
-                @test XLSX._readentry_string(zip, name) ==
+                @test XLSX.readentry_string(zip, name) ==
                     String(XLSX.ZipArchives.zip_readentry(zip, name))
             end
-            @test_throws ArgumentError XLSX._readentry_string(zip, "absent.xml")
+            @test_throws ArgumentError XLSX.readentry_string(zip, "absent.xml")
         end
     end
 
-    @testset "_readentry_string checks the CRC" begin
+    @testset "readentry_string checks the CRC" begin
         io = IOBuffer()
         XLSX.ZipArchives.ZipWriter(io) do w
             XLSX.ZipArchives.zip_newfile(w, "part.xml")  # stored, so the bytes appear as written
@@ -172,11 +172,11 @@ end
         r = findfirst(codeunits("payload"), bytes)
         bytes[first(r)] = UInt8('P')
         reader = XLSX.ZipArchives.ZipReader(bytes)
-        @test_throws ArgumentError XLSX._readentry_string(reader, "part.xml")
+        @test_throws ArgumentError XLSX.readentry_string(reader, "part.xml")
         @test_throws XLSX.XLSXError XLSX.process_file(reader, "part.xml")
     end
 
-    @testset "_readentry_string does not copy the part" begin
+    @testset "readentry_string does not copy the part" begin
         zip = XLSX.ZipArchives.ZipReader(
             read(joinpath(data_directory, "Bom - issue243.xlsx"))
         )
@@ -185,8 +185,8 @@ end
             zip, XLSX.ZipArchives.zip_findlast_entry(zip, name)
         )
         @test n > 1_000_000
-        XLSX._readentry_string(zip, name)
-        @test (@allocated XLSX._readentry_string(zip, name)) < 1.5 * n
+        XLSX.readentry_string(zip, name)
+        @test (@allocated XLSX.readentry_string(zip, name)) < 1.5 * n
     end
 
     @testset "strip_bom_and_lf" begin

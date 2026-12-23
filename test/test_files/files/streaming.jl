@@ -162,6 +162,7 @@ end
     t = only(XLSX.tables(data))
     @test t.name == "Orders"
     @test string(t.ref) == "A1:D2501"
+    @test t.columns == ["id", "name", "when", "amount"]   # as in the header cells
     @test isequal(
         xf["Sheet1"][:],
         Any[
@@ -210,6 +211,8 @@ end
         ),
     )
     SAVE_FILES && save_outfile(IOBuffer(streamed))
+    @test only(XLSX.tables(XLSX.readxlsx(IOBuffer(streamed))["Rows"])).columns ==
+        ["id", "name", "when"]
     t = XLSX.readtable(IOBuffer(streamed), "Rows")
     @test t.column_labels == [:id, :name, :when]
     @test t.data == Any[1:20, ["n$i" for i in 1:20], [Date(2026, 1, i) for i in 1:20]]
@@ -395,7 +398,7 @@ end
     )
     append!(vals, -vals)
     @test all(x -> written(x) == string(x), vals)
-    @test count(x -> XLSX._write_short_float(io, w, x), vals) > length(vals) ÷ 10   # most short ones are
+    @test count(x -> XLSX.SheetCore._write_short_float(io, w.num, x), vals) > length(vals) ÷ 10   # most short ones are
     take!(io)
 end
 
@@ -432,6 +435,7 @@ end
             @test XLSX.gettable(xf["First"]).data == Any[[1, 2], ["x", "y"]]
             @test xf["Second"]["A3"] == 2.5
             @test [only(XLSX.tables(xf[n])).name for n in 1:2] == ["First", "Second"]
+            @test [only(XLSX.tables(xf[n])).columns for n in 1:2] == [["a", "b"], ["c"]]
         end
     end
 end

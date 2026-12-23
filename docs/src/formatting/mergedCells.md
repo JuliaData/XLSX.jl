@@ -19,7 +19,7 @@ XLSXFile("customXml.xlsx") containing 2 Worksheets
      Document History 17x3          A1:C17
 
 julia> XLSX.getMergedCells(f[1])
-25-element Vector{XLSX.CellRange}:
+25-element Vector{XLSX.SheetCore.CellRange}:
  D49:H49
  D72:J72
  F94:J94

@@ -33,7 +33,7 @@ if Pkg.pkgversion(FileIO) > v"1.19.0"
         # Test show renders expected number of rows and columns.
         @testset "show plain text" begin
             s = sprint(show, efile)
-            @test s == "XLSX.DataTable with 13 columns and 4 rows."
+            @test s == "DataTable with 13 columns and 4 rows."
         end
 
         @testset "read table" begin

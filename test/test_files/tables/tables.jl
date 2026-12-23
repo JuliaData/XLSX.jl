@@ -766,7 +766,7 @@ end
     dtable = XLSX.gettable(s)
 
     plaintext = sprint(show, dtable)
-    @test plaintext == "XLSX.DataTable with 6 columns and 8 rows."
+    @test plaintext == "DataTable with 6 columns and 8 rows."
 
     data, col_names = dtable.data, dtable.column_labels
     @test col_names == [

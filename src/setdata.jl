@@ -289,7 +289,7 @@ function setdata!(
     )
 end
 
-function setdata!(ws::Worksheet, ref::CellRef, val::Union{AbstractFormula,CellConcreteType}) # use existing cell format if it exists
+function setdata!(ws::Worksheet, ref::CellRef, val::Union{AbstractFormula,_WritableValue}) # use existing cell format if it exists
     c = getcell(ws, ref)
     if !(c isa EmptyCell) &&
         c.formula &&
@@ -457,7 +457,7 @@ end
 function setdata!(ws::Worksheet, ref::CellRef, value)
     return throw(
         XLSXError(
-            "$value: Unsupported datatype $(typeof(value)) for writing data to Excel file. Supported data types are $(CellConcreteType) or $(CellValue).",
+            "$value: Unsupported datatype $(typeof(value)) for writing data to Excel file. Supported data types are $(_WritableValue) or $(CellValue).",
         ),
     )
 end

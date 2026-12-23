@@ -92,6 +92,28 @@ dates reads a day later than the date written, as it already did in Excel.
 A date before 1900-01-01 (or 1904-01-01, in a workbook using the 1904 date system) is an
 `XLSXError`. Write it as text, with `string(date)`.
 
+### Errors are shown as `SpreadsheetError`
+
+An error from this package now prints as `SpreadsheetError: …`, where it was
+`XLSXError: …`. [`XLSX.XLSXError`](@ref) is still its name in code: `e isa XLSX.XLSXError`,
+`@test_throws XLSX.XLSXError …` and `e.msg` work as before.
+
+Code that looks for `"XLSXError"` in the printed error no longer finds it. Test the type
+instead:
+
+```julia
+occursin("XLSXError", sprint(showerror, e))   # now false
+e isa XLSX.XLSXError                          # works in every version
+```
+
+The wording of some messages has changed too, such as those for a table that doesn't fit
+on a sheet or a column name that isn't valid.
+
+### Cell references sort row by row
+
+`CellRef`s and `CellRange`s sort by row, then by column: `A1`, `B1`, `A2`, `A10`. They sorted
+as text, with `A10` before `A2`.
+
 ## Behaviour changes in v0.13 patch releases
 
 The v0.13.x patch releases fixed many edge cases. A few of the fixes change

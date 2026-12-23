@@ -288,15 +288,6 @@ function _merge_dict_tag(tag::String, new_val, old_atts::Dict, build_fn::Functio
     return isnothing(new_val) ? get(old_atts, tag, missing) : build_fn(new_val)
 end
 
-"""
-    is_valid_format(fmt::AbstractString) -> Bool
-
-Whether `fmt` is a number format code Excel accepts: checked against Excel 365, which
-refuses, for example, an unclosed quote or bracket, more than four sections, a colour
-it doesn't know (`[Purple]`) or date codes mixed with digit placeholders (`0 h`).
-"""
-is_valid_format(fmt::AbstractString) = !isnothing(_parse_numfmt(fmt; strict=true))
-
 function first2_after_colon(tag::AbstractString)
     parts = split(tag, ':'; limit=2)
     s = length(parts) == 1 ? parts[1] : parts[2]

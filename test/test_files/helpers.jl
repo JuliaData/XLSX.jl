@@ -3,53 +3,6 @@ Helpers shared by more than one test file. Included first by `runtests.jl`;
 helpers used by a single file live in that file.
 =#
 
-# ── Saving test outputs (see `SAVE_FILES` in runtests.jl) ─────────────────────
-
-function current_testset_label()
-    ts = Test.get_testset()
-    return ts === nothing ? "untitled" : strip(ts.description)
-end
-
-function sanitize_filename(s::AbstractString)
-    return replace(s, r"[^A-Za-z0-9_-]" => "_")
-end
-
-const outfile_counter = Ref(0)
-
-function save_outfile(xf::XLSX.XLSXFile)
-    outfile_counter[] += 1
-    label = sanitize_filename(current_testset_label())
-    # Excel won't open a macro-enabled workbook saved with an `.xlsx` extension
-    src_ext = xf.source isa AbstractString ? lowercase(splitext(xf.source)[2]) : ""
-    ext = if (src_ext in (".xlsm", ".xltm") || xf.template_type == XLSX.XLTMTemplate)
-        ".xlsm"
-    else
-        ".xlsx"
-    end
-    fname = "outfile_$(lpad(outfile_counter[], 3, '0'))_$(label)$(ext)"
-    return XLSX.writexlsx(joinpath(outdir, fname), xf)
-end
-
-function save_outfile(name::AbstractString)
-    outfile_counter[] += 1
-    label = sanitize_filename(current_testset_label())
-    ext = splitext(name)[2]  # preserves ".xlsx", ".xlsm", ".xltx", ".xltm", etc.
-    fname = "outfile_$(lpad(outfile_counter[], 3, '0'))_$(label)$(ext)"
-    return cp(name, joinpath(outdir, fname))
-end
-
-function save_outfile(io::IO)
-    outfile_counter[] += 1
-    label = sanitize_filename(current_testset_label())
-    fname = "outfile_$(lpad(outfile_counter[], 3, '0'))_$(label).xlsx"
-    pos = position(io)
-    seekstart(io)
-    open(joinpath(outdir, fname), "w") do out
-        return write(out, io)
-    end
-    return seek(io, pos)
-end
-
 # ── Checking table data ───────────────────────────────────────────────────────
 
 # Checks whether `data` equals `test_data`

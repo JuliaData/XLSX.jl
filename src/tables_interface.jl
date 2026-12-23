@@ -1,57 +1,4 @@
-
 # Tables.jl interface
-
-Tables.istable(::Type{<:TableRowIterator}) = true
-Tables.rowaccess(::Type{<:TableRowIterator}) = true
-Tables.rows(itr::TableRowIterator) = itr
-function Tables.schema(itr::TableRowIterator)
-    return Tables.Schema(
-        itr.index.column_labels, fill(Any, length(itr.index.column_labels))
-    )
-end
-Tables.columnnames(tr::TableRow) = tr.index.column_labels
-Tables.getcolumn(tr::TableRow, nm::Symbol) = getdata(tr, nm)
-# `::Int` is needed: an `::Integer` method alone is ambiguous with Tables.jl's
-# `getcolumn(x, ::Int)`. Other integer types are converted to `Int`.
-Tables.getcolumn(tr::TableRow, i::Int) = getdata(tr, i)
-Tables.getcolumn(tr::TableRow, i::Integer) = getdata(tr, Int(i))
-
-_as_vector(y::AbstractVector) = y
-_as_vector(y) = collect(y)
-
-_sheetname_string(name::AbstractString) = String(name)
-_sheetname_string(name::Symbol) = String(name)
-function _sheetname_string(name)
-    return throw(
-        XLSXError(
-            "Sheet name must be an `AbstractString` or `Symbol`, got `$(typeof(name))`. " *
-            "Write sheets as `\"Sheet1\" => table` or `:Sheet1 => table`.",
-        ),
-    )
-end
-
-# The top-left cell of each of `n` sheets written by a multi-sheet `writetable`: one cell
-# (`"A3"` or a `CellRef`) for every sheet, or a vector or tuple with one per sheet.
-# OpenDocumentSpreadsheets.jl's `SheetCore` has the same helper.
-_anchor_ref(a::CellRef) = a
-_anchor_ref(a::AbstractString) = CellRef(String(a))
-function _anchor_ref(a)
-    return throw(
-        XLSXError(
-            "`anchor_cell` must be a cell such as `\"A3\"`, or a vector or tuple of them (one per sheet), got `$(typeof(a))`.",
-        ),
-    )
-end
-_sheet_anchors(a::Union{AbstractString,CellRef}, n::Integer) = fill(_anchor_ref(a), n)
-function _sheet_anchors(a::Union{AbstractVector,Tuple}, n::Integer)
-    length(a) == n || throw(
-        XLSXError(
-            "`anchor_cell` gives $(length(a)) cells for $n sheets: give one cell for every sheet, or one per sheet.",
-        ),
-    )
-    return CellRef[_anchor_ref(x) for x in a]
-end
-_sheet_anchors(a, ::Integer) = _anchor_ref(a)    # throws
 
 # The `streaming=true` check of a multi-sheet `writetable`: every sheet must start at A1.
 function _check_streaming_anchors(anchors)
@@ -60,63 +7,6 @@ function _check_streaming_anchors(anchors)
             "`streaming=true` writes from cell A1: `anchor_cell` can't be used with it."
         ),
     )
-end
-
-# Returns `nothing` if `t` is a usable `(sheetname, data, columnnames)` spec,
-# otherwise a phrase describing why it isn't. Shared by `_is_sheet_spec_vector`
-# and `_shape_hint` so the guard and the diagnostic can never disagree.
-function _sheet_spec_problem(t)
-    t isa Tuple || return "is a `$(typeof(t))`, not a tuple"
-    length(t) == 3 || return "is a $(length(t))-tuple, not a 3-tuple"
-    (t[1] isa AbstractString || t[1] isa Symbol) ||
-        return "has a sheet name of type `$(typeof(t[1]))`, which is neither `AbstractString` nor `Symbol`"
-    return nothing
-end
-
-function _is_sheet_spec_vector(x)
-    return x isa AbstractVector &&
-           !isempty(x) &&
-           all(t -> isnothing(_sheet_spec_problem(t)), x)
-end
-
-# The element type must be pinned: the result is re-dispatched through
-# `writetable`, and an inferred `Vector{Any}` would land back in the fallback
-# method and loop.
-function _normalize_sheet_specs(x)
-    return Tuple{String,Vector{Any},Vector{String}}[
-        (_sheetname_string(name), Any[c for c in data], [string(l) for l in labels]) for
-        (name, data, labels) in x
-    ]
-end
-
-function _shape_hint(x)
-    if x isa AbstractVector && !isempty(x) && any(t -> t isa Tuple, x)
-        i = findfirst(t -> !isnothing(_sheet_spec_problem(t)), x)
-        isnothing(i) && return ""
-        return "\nThis looks like a vector of `(sheetname, data, columnnames)` tuples, " *
-               "but element $i " *
-               _sheet_spec_problem(x[i]) *
-               "."
-    elseif x isa Pair
-        return "\n`writetable` accepts `name => table` pairs where `name` is an " *
-               "`AbstractString` or `Symbol` (got `$(typeof(x.first))`). `writetable!` " *
-               "writes into a sheet that already exists, so it takes the table alone."
-    end
-    return ""
-end
-
-function _table_to_arrays(x)
-    if Tables.istable(x)
-        columns = Any[_as_vector(c) for c in Tables.Columns(x)]
-        colnames = collect(Symbol, Tables.columnnames(x))
-        return columns, colnames
-    else
-        throw(
-            XLSXError(
-                "$(typeof(x)) does not implement Tables.jl interface." * _shape_hint(x)
-            ),
-        )
-    end
 end
 
 """
@@ -232,28 +122,6 @@ Write a Tables.jl compatible `table` to the specified sheet starting with the
 anchor cell (if given) in the top left.
 """
 writetable!(sheet::Worksheet, x; kw...) = writetable!(sheet, _table_to_arrays(x)...; kw...)
-
-#
-# DataTable
-#
-
-Tables.istable(::Type{DataTable}) = true
-Tables.columnaccess(::Type{DataTable}) = true
-Tables.columns(dt::DataTable) = dt # DataTable implements Tables.AbstractColumns interface
-function Tables.schema(dt::DataTable)
-    return Tables.Schema(dt.column_labels, Type[eltype(c) for c in dt.data])
-end
-Tables.columnnames(dt::DataTable) = dt.column_labels
-Tables.getcolumn(dt::DataTable, i::Int) = dt.data[i]
-
-function Tables.getcolumn(dt::DataTable, column_label::Symbol)
-    if !haskey(dt.column_label_index, column_label)
-        throw(XLSXError("Column `$column_label` not found."))
-    end
-
-    column_index = dt.column_label_index[column_label]
-    return Tables.getcolumn(dt, column_index)
-end
 
 #
 # ====================================================================================== Excel Tables

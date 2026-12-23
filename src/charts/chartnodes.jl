@@ -87,8 +87,8 @@ function _bool_val(el::Union{Nothing,XML.Node}, tag::AbstractString)
     return _xsd_bool(_attr(first_element_with_tag(el, tag), "val"))
 end
 
-# An integer `val`. Parsed to Int64: c:axId and c:crossAx carry unsigned 32-bit values,
-# which Excel writes near the top of the range, past Int32 on 32-bit Julia.
+# An integer `val`. Parsed to Int64: c:axId and c:crossAx carry unsigned 32-bit values, which
+# can be too large for an `Int` on 32-bit Julia.
 function _int_val(el::Union{Nothing,XML.Node}, tag::AbstractString)
     return (
         v=_attr(first_element_with_tag(el, tag), "val");

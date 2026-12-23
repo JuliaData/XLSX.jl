@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **Changed:** errors print as `SpreadsheetError: …` instead of `XLSXError: …`. `XLSXError` is still the type to catch or test for, as in `e isa XLSX.XLSXError`, and `e.msg` still holds the message. Code that looks for `XLSXError` in the printed text no longer finds it. The wording of some messages has changed, such as those for a table too large for a sheet
+- **Changed:** `CellRef`s and `CellRange`s sort by row, then by column: `A1`, `B1`, `A2`, `A10`. Before, they sorted as text, with `A10` before `A2`
+- **Changed:** a `DataTable` displays as `DataTable with 2 columns and 3 rows.`, without `XLSX.` in front. The types of cell references show as `XLSX.SheetCore.CellRange` and so on, as in `Vector{XLSX.SheetCore.CellRange}`. `XLSX.CellRange` is the same type
+- Cell references, table reading, number formats and other code that doesn't depend on the file format is now in a module, `XLSX.SheetCore`, that OpenDocumentSpreadsheets.jl has an identical copy of. It is internal: use the names in `XLSX`, as before
 - **Changed:** functions that remove something are all named `delete…`: `deleteAutoFilter`, `deleteCheckbox`, `deleteHeaderFooter`, `deleteIgnoredErrors`, `deleteMergedCells`, `deletePanes`, `deletePrintArea`, `deletePrintTitles`, `deleteTabColor`, `deletetotals!` and `deleteConditionalFormats`. The older names (`remove…`, and `clearConditionalFormats`) still work, as the same functions
 - **Breaking:** `getRowHeight` of an empty row is `nothing`, as for any row with no height set. Before, it was `-1`
 - Comments, threaded comments, hyperlinks, images, `getDataValidation` and `getConditionalFormats` take a workbook and a reference with its sheet, as in `addComment(xf, "Sheet1!A1", "text")`
@@ -35,7 +39,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Fix:** `:x` and `:y` find the axes of charts made by openpyxl, which records both as being on the left, and titles given to them are turned the right way. Before, both were errors
 - **Fix:** chart and axis titles can be set in files made by LibreOffice, and in files with no theme, such as Apache POI's. Before, both were errors. Theme colors in a file with no theme are read as those Excel 365 gives it
 - **Changed:** a chart function used on a chart it isn't for, such as `setAxisMax` on a waterfall chart, throws an `XLSXError` that says which charts it is for. Before, it was a `MethodError`. Errors about markers, gap widths and axis units name the kind of chart or axis instead of its XML
-- **Fix:** on 32-bit Julia, `:x`, `:y` and the other axis positions work on charts whose axis ids are past 2³¹, as Excel often writes them. Before, they could be an `InexactError`
+- **Fix:** on 32-bit Julia, `:x`, `:y` and the other axis positions work on charts whose axis ids are past 2³¹, which the file format allows. Before, they could be an `InexactError`
 - `setSeriesRange` changes the cells a series of a chart plots, its categories or its bubble sizes, and keeps its name and formatting
 - `refreshChartData` updates a chart's own copy of the cells it plots, for one chart, a sheet or a workbook, so that `getChartData` and programs other than Excel see values changed since. It doesn't calculate formulas
 - `addSeries` and `addChartEx` take categories in several columns, or several rows, as levels

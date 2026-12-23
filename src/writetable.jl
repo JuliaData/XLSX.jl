@@ -340,39 +340,6 @@ _table_cell_value(_) = nothing
     return nothing
 end
 
-# The number of rows in `data`, a vector of columns named by `columnnames`, checked
-# to fit in a sheet.
-function _check_table_shape(data, columnnames)::Int
-    col_count = length(data)
-    col_count != length(columnnames) && throw(
-        XLSXError(
-            "Column count mismatch between `data` ($col_count columns) and `columnnames` ($(length(columnnames)) columns).",
-        ),
-    )
-    col_count <= 0 && throw(XLSXError("Can't write table with no columns."))
-    col_count > EXCEL_MAX_COLS && throw(
-        XLSXError(
-            "`data` contains $col_count columns, but Excel only supports up to $EXCEL_MAX_COLS; must reduce `data` size",
-        ),
-    )
-    row_count = length(data[1])
-    row_count > EXCEL_MAX_ROWS - 1 && throw(
-        XLSXError(
-            "`data` contains $row_count rows, but Excel only supports up to $(EXCEL_MAX_ROWS-1); must reduce `data` size",
-        ),
-    )
-    if col_count > 1
-        for c in 2:col_count
-            length(data[c]) != row_count && throw(
-                XLSXError(
-                    "Row count mismatch between column 1 ($row_count rows) and column $c ($(length(data[c])) rows).",
-                ),
-            )
-        end
-    end
-    return row_count
-end
-
 #
 # Helper Functions
 #

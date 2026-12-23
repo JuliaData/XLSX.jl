@@ -410,7 +410,6 @@ The `mode` argument controls how the file is opened. The following modes are all
     If `source` is an `IO`, its content is replaced in the same way, so it must be writable and seekable
     (e.g. `IOBuffer(bytes; read=true, write=true)`).
 
-
 !!! note
 
     When a native Excel template (`.xltx`) file is opened in "rw" mode using do-block syntax, it will always be written 
@@ -1277,35 +1276,6 @@ function _load_files!(
     return wait(consumer)
 end
 
-# Decompress an XML part straight into a String. `String(take!(buf))` takes over
-# the buffer's memory instead of copying it (#482).
-function _readentry_string(zip_io::ZipArchives.ZipReader, filename::String)::String
-    i = ZipArchives.zip_findlast_entry(zip_io, filename)
-    isnothing(i) && throw(ArgumentError("entry with name $(repr(filename)) not found"))
-    n = Int(ZipArchives.zip_uncompressed_size(zip_io, i))
-    buf = IOBuffer(; sizehint=n)
-    chunk = Vector{UInt8}(undef, clamp(n, 1, 1 << 16))
-    crc = UInt32(0)
-    io = ZipArchives.zip_openentry(zip_io, i)
-    try
-        while !eof(io)
-            nr = readbytes!(io, chunk)
-            position(buf) + nr <= n ||
-                throw(ArgumentError("`$filename` is longer than the zip directory says"))
-            block = view(chunk, 1:nr)
-            crc = ZipArchives.zip_crc32(block, crc)
-            write(buf, block)
-        end
-    finally
-        close(io)
-    end
-    position(buf) == n ||
-        throw(ArgumentError("`$filename` is shorter than the zip directory says"))
-    crc == ZipArchives.zip_stored_crc32(zip_io, i) ||
-        throw(ArgumentError("CRC mismatch in `$filename`"))
-    return String(take!(buf))
-end
-
 # `split_sheets=false` (readtable's value rows, src/valuerows.jl) keeps a worksheet whole:
 # no `<sheetData>` stub is made, as nothing will use it.
 function process_file(
@@ -1318,7 +1288,7 @@ function process_file(
     try
         if !is_binary_path(filename) &&
             (endswith(filename, ".xml") || endswith(filename, ".rels"))
-            xml_str = strip_bom_and_lf(_readentry_string(zip_io, filename))
+            xml_str = strip_bom_and_lf(readentry_string(zip_io, filename))
             if filename == "xl/sharedStrings.xml"
                 node = XML.Element("sst")  # placeholder; SST is loaded via sst_load!
                 raw = xml_str
@@ -1388,7 +1358,6 @@ end
 Return a scalar, vector or matrix with values from a spreadsheet file.
 `ref`` can be a defined name, a cell reference or a cell, column, row 
 or non-contiguous range.
-
 
 See also [`XLSX.getdata`](@ref).
 

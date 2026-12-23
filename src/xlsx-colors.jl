@@ -5,35 +5,25 @@ first two digits, transparency, Excel ignores), the name of a [Colors.jl](https:
 color as a String or Symbol, a Colors.jl `Colorant`, or a theme color (`"accent1"`, `:tx1`
 or a [`XLSX.SchemeColor`](@ref)). See [Specifying colors](@ref)."""
 
-# Check if a string is a valid named color in Colors.jl and convert to "FFRRGGBB" if it is.
-get_colorant(color_symb::Symbol) = get_colorant(String(color_symb))
-function get_colorant(color_string::String)
-    try
-        c = parse(Colors.Colorant, color_string)
-        rgb = Colors.hex(c, :RRGGBB)
-        return "FF" * rgb
+# A color as "AARRGGBB", as the shared core reads it. A color it doesn't know is an error that
+# offers what this package takes too: Excel's theme colors.
+get_color(c::Colors.Colorant)::String = SheetCore.get_color(c)
+function get_color(c::Union{Symbol,AbstractString})::String
+    argb = try
+        SheetCore.get_color(c)
     catch e
-        e isa ArgumentError || rethrow()   # Colors.jl's error for an unrecognised color
-        return nothing
+        e isa XLSXError || rethrow()
+        nothing
     end
-end
-get_color(s::Symbol)::String = get_color(String(s))
-function get_color(str::AbstractString)::String
-    h = lstrip(str, '#')
-    occursin(r"^[0-9A-F]{8}$"i, h) && return uppercase(h)          # AARRGGBB
-    occursin(r"^[0-9A-F]{6}$"i, h) && return "FF" * uppercase(h)   # RRGGBB, opaque
-    s = replace(lowercase(str), "grey" => "gray")
-    c = get_colorant(s)
-    isnothing(c) && throw(
+    isnothing(argb) && throw(
         XLSXError(
-            "Invalid color specified: $str. Give a color name from Colors.jl, a hex " *
+            "Invalid color specified: $c. Give a color name from Colors.jl, a hex " *
             "color as RRGGBB or AARRGGBB (with or without a leading #), a theme color " *
             "name such as `accent1`, a Colors.jl `Colorant` or a `SchemeColor`.",
         ),
     )
-    return c
+    return argb
 end
-get_color(c::Colors.Colorant)::String = uppercase(Colors.hex(c, :AARRGGBB))
 
 # Spreadsheet theme-index slot for each SchemeColor token spelling.
 const _THEME_SLOT = Dict(:bg1 => "lt1", :tx1 => "dk1", :bg2 => "lt2", :tx2 => "dk2")

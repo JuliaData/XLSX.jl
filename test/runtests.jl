@@ -10,13 +10,13 @@ using ZipArchives
 using Logging
 using Colors
 
-# If SAVE_FILES is true then every testset that creates an XLSXFile in memory
-# or that writes an xlsx file will have a file created in `outdir`.
+# If SAVE_FILES is true then every testset that makes a workbook in memory, or writes a
+# file with this package, will have a file created in `outdir` (`test_files/save-files.jl`).
 # It may be possible to create files that XLSX.jl can handle but Excel, which 
 # has stricter rules, rejects. By creating the output of every testset as a 
 # file explicitly, it is possible to confirm that this never happens in practice 
-# by manually opening each output file.
-# If TRUE, approx 700 files are created in `outdir`.
+# by opening each output file: `test/open_in_excel.jl` opens them all.
+# If TRUE, approx 3000 files are created in `outdir`.
 # This flag should be reserved for local use and **never** left as TRUE for CI.
 const SAVE_FILES = false
 
@@ -99,7 +99,7 @@ function testgroup(theme::AbstractString, files::Vector{Pair{String,String}})
             for (label, path) in files
                 @assert textwidth(label) <= NAME_WIDTH - 2 "test label \"$label\" is too long"
                 @testset "$label" begin
-                    include(joinpath(files_directory, path))
+                    include_test(joinpath(files_directory, path))
                 end
             end
         end
@@ -110,7 +110,11 @@ function testgroup(theme::AbstractString, files::Vector{Pair{String,String}})
     return nothing
 end
 
-include(joinpath(files_directory, "helpers.jl"))  # shared helpers first
+include(joinpath(files_directory, "save-files.jl"))
+# A test file, saving what it makes when `SAVE_FILES` is on.
+include_test(path) = SAVE_FILES ? include(saving, path) : include(path)
+
+include_test(joinpath(files_directory, "helpers.jl"))  # shared helpers first
 
 testgroup(
     "XML",
@@ -227,9 +231,16 @@ testgroup(
     [
         "string argument types" => "quality/string-types.jl",
         "docstrings attached" => "quality/docstrings.jl",
+        "shared core" => "quality/core.jl",
         "Aqua" => "quality/aqua.jl",
     ],
 )
+
+if SAVE_FILES
+    @info "$(outfile_counter[]) files saved in $outdir"
+    isempty(failed_saves) ||
+        @warn "Workbooks that could not be saved:\n" * join(failed_saves, "\n")
+end
 
 # leave the temporary directory so it can be removed
 cd(test_run_directory)

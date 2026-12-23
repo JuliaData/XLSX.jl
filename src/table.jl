@@ -1,15 +1,6 @@
-
 #
 # Table
 #
-
-Base.show(io::IO, dt::DataTable) = Base.show(io, MIME"text/plain"(), dt)
-
-function Base.show(io::IO, ::MIME"text/plain", dt::DataTable)
-    return print(
-        io, "XLSX.DataTable with $(length(dt.data)) columns and $(length(dt.data[1])) rows."
-    )
-end
 
 # Returns a tuple with the first and last index of the columns for a `SheetRow`.
 function column_bounds(sr::SheetRow)
@@ -34,63 +25,6 @@ _colname_prefix_string(::Worksheet, ::EmptyCell) = "#Empty"
 # No_unique_label -> No_unique_label_2
 function push_unique!(vect::Vector{String}, sheet::Worksheet, cell::AbstractCell)
     return push_unique!(vect, _colname_prefix_string(sheet, cell))
-end
-
-function push_unique!(vect::Vector{String}, base::String)
-    name = base
-    i = 1
-    while name in vect
-        i += 1
-        name = base * "_" * string(i)
-    end
-    push!(vect, name)
-    return nothing
-end
-
-# Issue 260
-const RESERVED = Set([
-    "local",
-    "global",
-    "export",
-    "let",
-    "for",
-    "struct",
-    "while",
-    "const",
-    "continue",
-    "import",
-    "function",
-    "if",
-    "else",
-    "try",
-    "begin",
-    "break",
-    "catch",
-    "return",
-    "using",
-    "baremodule",
-    "macro",
-    "finally",
-    "module",
-    "elseif",
-    "end",
-    "quote",
-    "do",
-])
-# Whether `c` may start, or appear in, a Julia identifier. `Base.isidentifier` is the
-# public test, so `c` is tried as a one-character name, and after a letter.
-_is_id_start_char(c::Char) = Base.isidentifier(string(c))
-_is_id_char(c::Char) = Base.isidentifier(string('a', c))
-
-normalizename(name::Symbol) = name
-normalizename(name::AbstractString) = normalizename(String(name))   # e.g. a SubString label (#498)
-function normalizename(name::String)::Symbol
-    uname = strip(Unicode.normalize(name))
-    id = Base.isidentifier(uname) ? uname : map(c -> _is_id_char(c) ? c : '_', uname)
-    cleansed = string(
-        (isempty(id) || !_is_id_start_char(id[1]) || id in RESERVED) ? "_" : "", id
-    )
-    return Symbol(replace(cleansed, r"(_)\1+" => "_"))
 end
 
 """
@@ -323,21 +257,6 @@ function _table_sheet_rows(sheet::Worksheet, cols::UnitRange{Int})
     return SheetRowStreamIterator(sheet, cols)
 end
 
-# Detects the contiguous column range starting from `columns_ordered[ci]`
-function _detect_column_range(row, columns_ordered::Vector, ci::Int)::ColumnRange
-    cn_start = columns_ordered[ci]
-    column_stop = cn_start
-    for ci_stop in (ci + 1):length(columns_ordered)
-        cn_stop = columns_ordered[ci_stop]
-        # Stop if the next cell is empty or there's a gap in column indices
-        if ismissing(getdata(row, cn_stop)) || (cn_stop - 1 != column_stop)
-            return ColumnRange(cn_start, column_stop)
-        end
-        column_stop = cn_stop
-    end
-    return ColumnRange(cn_start, column_stop)
-end
-
 eachtablerow(sheet::Worksheet; kw...)::TableRowIterator =
     _eachtablerow(sheet, nothing; kw...)
 
@@ -422,14 +341,20 @@ end
     return _push_row_cell!(col, ws, r, column, ms)
 end
 
-# Push a row's values to the columns, a function barrier so that the row's type is known.
-function _push_row!(
-    data::Vector{Any},
-    ws::Worksheet,
-    r::AbstractSheetRow,
-    sheet_columns::Vector{Int},
-    ms::Set{String},
+# How the shared core's table reader (src/core/tablerows.jl) reads this package's rows.
+SheetCore.table_row_value(r::AbstractSheetRow, column::Int) =
+    _row_value(get_worksheet(r), r, column)
+SheetCore.table_row_isempty(r::AbstractSheetRow) = isempty(r)
+SheetCore.table_row_columns(r::AbstractSheetRow) = _present_columns(r)
+function SheetCore.table_push_value!(
+    col::Vector, r::AbstractSheetRow, column::Int, ms::Set{String}
 )
+    return _push_row_cell!(col, get_worksheet(r), r, column, ms)
+end
+function SheetCore._push_row!(
+    data::Vector{Any}, r::AbstractSheetRow, sheet_columns::Vector{Int}, ms::Set{String}
+)
+    ws = get_worksheet(r)
     for ci in eachindex(data)
         data[ci] = _push_any_column!(data[ci], ws, r, sheet_columns[ci], ms)
     end
@@ -474,412 +399,12 @@ end
 
 @inline get_worksheet(tri::TableRowIterator) = get_worksheet(tri.itr)
 
-# Returns real sheet column numbers (based on cellref)
-@inline sheet_column_numbers(i::Index) = values(i.column_map)
-
-# Returns an iterator for table column numbers.
-@inline table_column_numbers(i::Index) = eachindex(i.column_labels)
-@inline table_column_numbers(r::TableRow) = table_column_numbers(r.index)
-
-# Maps table column index (1-based) -> sheet column index (cellref based)
-@inline table_column_to_sheet_column_number(index::Index, table_column_number::Int) =
-    index.column_map[table_column_number]
-@inline table_columns_count(i::Index) = length(i.column_labels)
-@inline table_columns_count(itr::TableRowIterator) = table_columns_count(itr.index)
-@inline table_columns_count(r::TableRow) = table_columns_count(r.index)
-@inline row_number(r::TableRow) = r.row
-@inline get_column_labels(index::Index) = index.column_labels
-@inline get_column_labels(itr::TableRowIterator) = get_column_labels(itr.index)
-@inline get_column_labels(r::TableRow) = get_column_labels(r.index)
-
-# Shared iteration logic for TableRow
-function _iterate_tablerow(r::TableRow, next)
-    isnothing(next) && return nothing
-    col, state = next
-    return r[col], state
-end
-
-Base.length(r::TableRow) = table_columns_count(r)
-Base.eltype(::Type{TableRow}) = CellConcreteType
-Base.iterate(r::TableRow) = _iterate_tablerow(r, iterate(table_column_numbers(r)))
-function Base.iterate(r::TableRow, state)
-    return _iterate_tablerow(r, iterate(table_column_numbers(r), state))
-end
-
-Base.getindex(r::TableRow, x) = getdata(r, x)
-
-# Helper — apply missing_strings substitution to a single cell value
-@inline function _apply_missing_strings(val, ms::Set{String})
-    isempty(ms) && return val
-    val isa String && val in ms && return missing
-    return val
-end
-
-function TableRow(
-    table_row::Int,
-    index::Index,
-    sheet_row::AbstractSheetRow,
-    missing_strings::Set{String}=Set{String}(),
-)
-    ws = get_worksheet(sheet_row)
-
-    cell_values = map(table_column_numbers(index)) do table_column_number
-        sheet_column = table_column_to_sheet_column_number(index, table_column_number)
-        val = _row_value(ws, sheet_row, sheet_column)
-        return _apply_missing_strings(val, missing_strings)
-    end
-
-    return TableRow(table_row, index, cell_values)
-end
-
-getdata(r::TableRow, table_column_number::Int) = r.cell_values[table_column_number]
-function getdata(
-    r::TableRow, table_column_numbers::Union{Vector{T},UnitRange{T}}
-) where {T<:Integer}
-    return CellConcreteType[r.cell_values[x] for x in table_column_numbers]
-end
-
-function getdata(r::TableRow, column_label::Symbol)
-    index = r.index
-    if haskey(index.lookup, column_label)
-        return getdata(r, index.lookup[column_label])
-    else
-        throw(XLSXError("Invalid column label: $column_label."))
-    end
-end
-
-# Checks if there are any data inside column range (row not entirely empty)
-function is_empty_table_row(itr::TableRowIterator, sheet_row::AbstractSheetRow)::Bool
-    isempty(sheet_row) && return true
-    ws = get_worksheet(itr)
-    return all(
-        c -> ismissing(_row_value(ws, sheet_row, c)), sheet_column_numbers(itr.index)
-    )
-end
-
-Base.IteratorSize(::Type{<:TableRowIterator}) = Base.SizeUnknown()
-Base.eltype(::TableRowIterator) = TableRow
-
-# Returns true if the stop_in_row_function exists and signals a stop
-@inline _should_stop(itr::TableRowIterator, row::TableRow) =
-    !isnothing(itr.stop_in_row_function) && itr.stop_in_row_function(row)
-
 # The rows a sheet row iterator gives.
 _row_type(::Type{<:SheetRowIterator}) = AbstractSheetRow
 _row_type(::Type{<:WorksheetCache}) = SheetRow
 _row_type(::Type{<:SheetRowStreamIterator}) = SheetRow
 _row_type(::Type{ValueRowIterator}) = ValueRow
-
-# A table read's state, typed by the rows of `itr`'s sheet.
-function _table_state(
-    itr::TableRowIterator{I},
-    table_row_index::Int,
-    sheet_row_index::Int,
-    sheet_row_state::S,
-    missing_rows::Int,
-    row_pending,
-) where {I,S}
-    return TableRowIteratorState{S,_row_type(I)}(
-        table_row_index, sheet_row_index, sheet_row_state, missing_rows, row_pending
-    )
-end
-
-# Handles a gap between expected and actual row numbers.
-# Returns: (nothing, state) to emit a missing row, :skip to continue past the gap, or
-# nothing to stop.
-function _handle_gap(
-    itr::TableRowIterator,
-    table_row_index::Int,
-    expected_row::Int,
-    actual_row::Int,
-    sheet_row,
-    sheet_row_iterator_state,
-)
-    itr.stop_in_empty_row && return nothing
-    itr.keep_empty_rows || return :skip
-
-    newstate = _table_state(
-        itr,
-        table_row_index,
-        expected_row,
-        sheet_row_iterator_state,
-        actual_row - expected_row - 1,
-        sheet_row,
-    )
-    return nothing, newstate
-end
-
-# Advances past empty XML rows, respecting keep_empty_rows and stop_in_empty_row.
-# Returns: (sheet_row, state) on success, or nothing to stop.
-function _skip_empty_rows(itr::TableRowIterator, sheet_row, sheet_row_iterator_state)
-    if itr.keep_empty_rows
-        is_empty_table_row(itr, sheet_row) && itr.stop_in_empty_row && return nothing
-        return sheet_row, sheet_row_iterator_state
-    end
-
-    while is_empty_table_row(itr, sheet_row)
-        itr.stop_in_empty_row && return nothing
-        next = iterate(itr.itr, sheet_row_iterator_state)
-        isnothing(next) && return nothing
-        sheet_row, sheet_row_iterator_state = next
-    end
-    return sheet_row, sheet_row_iterator_state
-end
-
-# The state a table read starts from, or `nothing` if the sheet has no rows from
-# `first_data_row` on.
-function _table_start(itr::TableRowIterator)
-    next = iterate(itr.itr)
-    while !isnothing(next) && row_number(next[1]) < itr.first_data_row
-        next = iterate(itr.itr, next[2])
-    end
-    isnothing(next) && return nothing
-
-    sheet_row, sheet_row_state = next
-    return _table_state(itr, 0, itr.first_data_row - 1, sheet_row_state, 0, sheet_row)
-end
-
-# One step of a table read: `(sheet_row, state)` for the next table row — `sheet_row`
-# is `nothing` for a row absent from the sheet that `keep_empty_rows` turns into an
-# all-missing row — or `nothing` at the end of the table. The row's table index is
-# `state.table_row_index`. Shared by `iterate`, which wraps each step in a `TableRow`,
-# and `gettable`, which writes it straight into columns, so both see the same rows.
-# `stop_in_row_function` is not applied here: it needs the `TableRow`.
-function _table_step(itr::TableRowIterator, state::TableRowIteratorState)
-    table_row_index = state.table_row_index + 1
-    state.sheet_row_index >= itr.last_row && return nothing   # the end of a cell range
-
-    # Emit any pending missing rows before advancing to the next sheet row
-    if state.missing_rows > 0
-        @assert itr.keep_empty_rows "Inconsistent state: missing_rows > 0 but keep_empty_rows=false"
-        newstate = _table_state(
-            itr,
-            table_row_index,
-            state.sheet_row_index + 1,
-            state.sheet_row_iterator_state,
-            state.missing_rows - 1,
-            state.row_pending,
-        )
-        return nothing, newstate
-    end
-
-    # Get next sheet row: from pending (gap case) or from the iterator
-    local sheet_row, sheet_row_iterator_state
-    if !isnothing(state.row_pending)
-        sheet_row = state.row_pending
-        sheet_row_iterator_state = state.sheet_row_iterator_state
-    else
-        next = iterate(itr.itr, state.sheet_row_iterator_state)
-        isnothing(next) && return nothing
-        sheet_row, sheet_row_iterator_state = next
-    end
-
-    actual_row = row_number(sheet_row)
-    actual_row > itr.last_row && return nothing
-    expected_row = state.sheet_row_index + 1
-
-    # Handle gap between expected and actual row numbers
-    if actual_row > expected_row
-        result = _handle_gap(
-            itr,
-            table_row_index,
-            expected_row,
-            actual_row,
-            sheet_row,
-            sheet_row_iterator_state,
-        )
-        result === :skip || return result  # return if nothing or (nothing, state)
-        # :skip means keep_empty_rows=false — fall through to process actual_row
-    end
-
-    # Skip over empty XML rows
-    result = _skip_empty_rows(itr, sheet_row, sheet_row_iterator_state)
-    isnothing(result) && return nothing
-    sheet_row, sheet_row_iterator_state = result
-    row_number(sheet_row) > itr.last_row && return nothing
-
-    return sheet_row,
-    _table_state(
-        itr, table_row_index, row_number(sheet_row), sheet_row_iterator_state, 0, nothing
-    )
-end
-
-function Base.iterate(itr::TableRowIterator)
-    state = _table_start(itr)
-    isnothing(state) && return nothing
-    return iterate(itr, state)
-end
-
-function Base.iterate(itr::TableRowIterator, state::TableRowIteratorState)
-    step = _table_step(itr, state)
-    isnothing(step) && return nothing
-    sheet_row, newstate = step
-    table_row = if isnothing(sheet_row)
-        TableRow(
-            newstate.table_row_index,
-            itr.index,
-            fill(missing, length(sheet_column_numbers(itr.index))),
-        )
-    else
-        TableRow(newstate.table_row_index, itr.index, sheet_row, itr.missing_strings)
-    end
-    _should_stop(itr, table_row) && return nothing
-    return table_row, newstate
-end
-
-infer_eltype(v::Vector{Any}) = _infer_values_eltype(v)
-
-# The element type `infer_eltype` gives a `Vector{Any}` of `v`'s values, for a vector of
-# any element type: `gettable` builds typed columns, and must infer exactly as before.
-function _infer_values_eltype(v::AbstractVector)
-    isempty(v) && return Any
-    hasmissing = false
-    t = Any
-    for x in v
-        if ismissing(x)
-            hasmissing = true
-        elseif t === Any
-            t = typeof(x)
-        elseif typeof(x) != t
-            t = promote_type(t, typeof(x))
-            t === Any && return Any
-        end
-    end
-    return hasmissing ? Union{Missing,t} : t
-end
-
-infer_eltype(v::Vector{T}) where {T} = T
-
-# Address issue 225
-function typed_column(v::Vector{Any})
-    T = infer_eltype(v)
-    result = Vector{T}(undef, length(v))
-    for (i, x) in enumerate(v)
-        result[i] = x
-    end
-    return result
-end
-function Tables.columns(tr::TableRowIterator)
-    schema = Tables.schema(tr)
-    names = schema.names
-    rows = Tables.rows(tr)
-    collected = collect(rows)
-    if isempty(collected)
-        return NamedTuple{names}(map(_ -> Any[], names))
-    end
-    cols = Tables.columntable(collected)
-    return map(v -> typed_column(Vector{Any}(v)), cols)
-end
-
-function check_table_data_dimension(data::Vector)
-    isempty(data) && return nothing
-    for (i, col) in enumerate(data)
-        isa(col, Vector) || throw(
-            XLSXError("Data type at index $i is not a vector. Found: $(typeof(col)).")
-        )
-    end
-    length(data) == 1 && return nothing
-    row_count = length(data[1])
-    for (i, col) in enumerate(@view data[2:end])
-        length(col) == row_count || throw(
-            XLSXError("Not all columns have the same number of rows. Check column $(i+1)."),
-        )
-    end
-end
-
-# Typed column builders for `gettable`. A column starts with no element type and widens,
-# by copying, to the Union of the types of the values pushed so far, up to
-# `_MAX_COLUMN_TYPES` of them, then to `Any`. Values are kept as read, not converted, so
-# that a column ending up as `Any` holds them unchanged, as a `Vector{Any}` built from the
-# start would; `_finish_column` then infers and converts exactly as `infer_eltype` does.
-# This keeps numbers unboxed and saves the copy inference used to make of every column.
-const _MAX_COLUMN_TYPES = 4
-
-_new_column(infer_eltypes::Bool) = infer_eltypes ? Vector{Union{}}() : Any[]
-
-# Push `x` to `col`, returning the column it went into: `col`, or a wider copy of it.
-@inline function _push_column!(col::Vector{T}, x::S) where {T,S}
-    S <: T || return _widen_column!(col, x)
-    push!(col, x)
-    return col
-end
-
-function _widen_column!(col::Vector{T}, x::S) where {T,S}
-    W = if S <: CellConcreteType && _column_type_count(T) < _MAX_COLUMN_TYPES
-        Union{T,S}
-    else
-        Any
-    end
-    wide = Vector{W}(undef, length(col))
-    copyto!(wide, col)
-    push!(wide, x)
-    return wide
-end
-
-# The number of cell value types a column's element type has collected (only cell value
-# types are collected: any other widens to `Any`).
-const _CELL_CONCRETE_TYPES = (
-    String, Missing, Float64, Int64, Bool, Dates.Date, Dates.Time, Dates.DateTime
-)
-_column_type_count(T::Type) = count(t -> t <: T, _CELL_CONCRETE_TYPES)
-
-# The column `infer_eltypes=true` returns: its values with `infer_eltype`'s element type.
-function _finish_column(col::Vector{T}) where {T}
-    E = _infer_values_eltype(col)
-    return E === T ? col : convert(Vector{E}, col)
-end
-
-# `gettable`'s read of the rows straight into the columns: the rows `iterate` would give,
-# without building a `TableRow` (and its vector) for each one. A function of its own, so
-# that the state, whose type `_table_start` can't infer, has a known type in the loop.
-function _gettable_rows!(
-    data::Vector{Any}, itr::TableRowIterator, state::TableRowIteratorState
-)
-    ws = get_worksheet(itr)
-    sheet_columns = [
-        table_column_to_sheet_column_number(itr.index, ci) for ci in eachindex(data)
-    ]
-    while true
-        step = _table_step(itr, state)
-        isnothing(step) && break
-        sheet_row, state = step
-        if isnothing(sheet_row)
-            for ci in eachindex(data)
-                data[ci] = _push_column!(data[ci], missing)
-            end
-        else
-            _push_row!(data, ws, sheet_row, sheet_columns, itr.missing_strings)
-        end
-    end
-    return nothing
-end
-
-function gettable(itr::TableRowIterator; infer_eltypes::Bool=true)::DataTable
-    column_labels = get_column_labels(itr)
-    columns_count = table_columns_count(itr)
-    data = Any[_new_column(infer_eltypes) for _ in 1:columns_count]
-
-    if isnothing(itr.stop_in_row_function)
-        state = _table_start(itr)
-        isnothing(state) || _gettable_rows!(data, itr, state)
-    else
-        # The callback needs each `TableRow`
-        for r in itr
-            for (ci, cv) in enumerate(r)
-                data[ci] = _push_column!(data[ci], cv)
-            end
-        end
-    end
-
-    if infer_eltypes
-        for i in eachindex(data)
-            data[i] = _finish_column(data[i])
-        end
-    end
-
-    check_table_data_dimension(data)
-    return DataTable(data, column_labels)
-end
+SheetCore._source_row_type(itr::SheetRowIterator) = _row_type(typeof(itr))
 
 # Keyword documentation shared by `gettable` and `readtable`, which find and read a
 # table the same way. Interpolated into both docstrings so the two can't drift apart.

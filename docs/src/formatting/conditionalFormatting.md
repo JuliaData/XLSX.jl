@@ -259,7 +259,7 @@ julia> XLSX.setConditionalFormat(s, "C2:C5", :top10;
 0
 
 julia> XLSX.getConditionalFormats(s)
-3-element Vector{Pair{XLSX.CellRange, NamedTuple}}:
+3-element Vector{Pair{XLSX.SheetCore.CellRange, NamedTuple}}:
  C2:C5 => (type = "top10", priority = 3)
  B2:B5 => (type = "containsText", priority = 2)
  A2:A5 => (type = "cellIs", priority = 1)
@@ -902,7 +902,7 @@ julia> XLSX.setConditionalFormat(s, "A2:A5", :cellIs;
 0
 
 julia> XLSX.getConditionalFormats(s)
-3-element Vector{Pair{XLSX.CellRange, NamedTuple}}:
+3-element Vector{Pair{XLSX.SheetCore.CellRange, NamedTuple}}:
  A2:A5 => (type = "cellIs", priority = 3)
  A2:C5 => (type = "colorScale", priority = 1)
  A2:C5 => (type = "top10", priority = 2)
@@ -995,7 +995,7 @@ julia> XLSX.setConditionalFormat(s, "B1:B10", :cellIs; operator="greaterThan", v
 julia> XLSX.setConditionalFormat(s, "B1:B10", :containsBlanks);
 
 julia> XLSX.getConditionalFormats(s)
-3-element Vector{Pair{Union{XLSX.CellRange, XLSX.NonContiguousRange}, @NamedTuple{type::String, priority::Int64}}}:
+3-element Vector{Pair{Union{XLSX.SheetCore.CellRange, XLSX.SheetCore.NonContiguousRange{XLSX.SheetCore.ExcelStyle}}, @NamedTuple{type::String, priority::Int64}}}:
  A1:A10 => (type = "dataBar", priority = 1)
  B1:B10 => (type = "cellIs", priority = 2)
  B1:B10 => (type = "containsBlanks", priority = 3)

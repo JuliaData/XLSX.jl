@@ -390,28 +390,6 @@ function Base.show(io::IO, ::MIME"text/plain", v::AbstractVector{DefinedName})
     end
 end
 
-# A sheet name as a formula writes it: quoted when it holds anything but word
-# characters, starts with a digit, or could be read as a cell address (`A1`, `R1C1`).
-function quoteit(x::AbstractString)
-    if occursin(r"[^\w]|\s", x) ||
-        (!isempty(x) && isdigit(first(x))) ||
-        _is_cell_address_like(x)
-        escaped = replace(x, "'" => "''")
-        return "'$escaped'"
-    else
-        return x
-    end
-end
-
-function unquoteit(x::AbstractString)
-    if startswith(x, "'") && endswith(x, "'") && ncodeunits(x) >= 2
-        inner = x[2:prevind(x, end)] # First character always ASCII - "'".
-        return replace(inner, "''" => "'")
-    else
-        return x
-    end
-end
-
 # Defined names are case-insensitive in Excel. Need to check on this basis
 # (haskey is insufficient). These return the key *as stored*, which is what
 # `delete!` needs; the `is_*` predicates are wrappers so the matching rule

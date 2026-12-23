@@ -49,7 +49,7 @@ The iterator element is a SheetRow.
         zip_io = ZipArchives.ZipReader(FileArray(abspath(xf.source)))
     end
 
-    return parse(strip_bom_and_lf(_readentry_string(zip_io, filename)), XML.LazyNode)
+    return parse(strip_bom_and_lf(readentry_string(zip_io, filename)), XML.LazyNode)
 end
 
 # Open the sheet's XML stream and return its <sheetData> node.

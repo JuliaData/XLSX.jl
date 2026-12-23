@@ -391,7 +391,7 @@ This function therefore behaves like a static conditional format.
         breaks=[0.2, 0.4, 0.6, 0.8],
         colors=[:red, :orange, :yellow3, :chartreuse3, :green], 
         showVal="false")
-    ERROR: XLSXError: No numeric values in `C2:C11` to band.
+    ERROR: SpreadsheetError: No numeric values in `C2:C11` to band.
     ```
 
 !!! note

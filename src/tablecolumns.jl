@@ -159,10 +159,12 @@ function _sync_table_headers!(ws::Worksheet)
     end
     return nothing
 end
-function _sync_table_headers!(xf::XLSXFile)
+# The sheets numbered in `streamed` are left out: their header cells are in the file already,
+# not in memory, and their tables were named to match.
+function _sync_table_headers!(xf::XLSXFile; streamed=())
     wb = get_workbook(xf)
-    for ws in wb.sheets
-        is_chartsheet(wb, ws.name) || _sync_table_headers!(ws)
+    for (i, ws) in enumerate(wb.sheets)
+        i in streamed || is_chartsheet(wb, ws.name) || _sync_table_headers!(ws)
     end
     return nothing
 end

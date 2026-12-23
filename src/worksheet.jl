@@ -1063,7 +1063,7 @@ independent of the data.
 
 ```julia
 julia> XLSX.partition(sheet, "B2:B101", v -> v isa Real ? (v < 0 ? :neg : :pos) : nothing)
-2-element Vector{Pair{Symbol, XLSX.NonContiguousRange}}:
+2-element Vector{Pair{Symbol, XLSX.SheetCore.NonContiguousRange{XLSX.SheetCore.ExcelStyle}}}:
  :pos => B2:B7,B12,B15:B98
  :neg => B8:B11,B13:B14,B99:B101
 ```
@@ -1132,7 +1132,7 @@ and shape of the matrices [`getdata`](@ref) returns for the resulting range.
 
 ```julia
 julia> XLSX.partition(sheet, "B2:B101", [10, 50]; labels=[:low, :mid, :high])
-3-element Vector{Pair{Symbol, XLSX.NonContiguousRange}}:
+3-element Vector{Pair{Symbol, XLSX.SheetCore.NonContiguousRange{XLSX.SheetCore.ExcelStyle}}}:
   :low => B2:B4,B9,B22:B31
   :mid => B5:B8,B10:B21
  :high => B32:B101

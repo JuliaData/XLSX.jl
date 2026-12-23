@@ -20,7 +20,7 @@ julia> s = f["Sheet1"]
 2×2 Worksheet: ["Sheet1"](A1:B2)
 
 julia> XLSX.getMergedCells(s)
-1-element Vector{XLSX.CellRange}:
+1-element Vector{XLSX.SheetCore.CellRange}:
  B1:B2
  
 ```

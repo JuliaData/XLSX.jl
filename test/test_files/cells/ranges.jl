@@ -172,7 +172,7 @@
 
         # cell ranges and Base methods on references
         @test XLSX.getcellrange(sh, :) == XLSX.getcellrange(sh, XLSX.get_dimension(sh))
-        @test isless(XLSX.CellRef("A2"), XLSX.CellRef("B1"))
+        @test isless(XLSX.CellRef("B1"), XLSX.CellRef("A2"))   # row by row
         @test 2 in XLSX.ColumnRange("A:C") && 2 in XLSX.RowRange("1:3")
         @test convert(XLSX.RowRange, "2:4") == XLSX.RowRange("2:4")
         @test convert(XLSX.RowRange, XLSX.RowRange("2:4")) == XLSX.RowRange("2:4")

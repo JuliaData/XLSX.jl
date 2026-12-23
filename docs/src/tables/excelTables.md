@@ -133,7 +133,7 @@ julia> DataFrame(t)                    # Tables.jl sink
    5 │ Erin        38     162
 
 julia> XLSX.gettable(t)                # as an `XLSX.DataTable`
-XLSX.DataTable(Any[["Alice", "Bob", "Carol", "Dave", "Erin"], [34, 41, 29, 55, 38], [165, 180, 158, 175, 162]], [:name, :age, :height], Dict(:name => 1, :age => 2, :height => 3))
+DataTable with 3 columns and 5 rows.
 
 julia> XLSX.getdata(t)                 # as a `Matrix`
 5×3 Matrix{Any}:

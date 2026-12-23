@@ -251,7 +251,7 @@ end
                 occursin(r"xl/worksheets/sheet\d*\.xml", name) || continue
                 nsheets += 1
                 ok = _splitnode_agree(
-                    XLSX.strip_bom_and_lf(XLSX._readentry_string(zip, name))
+                    XLSX.strip_bom_and_lf(XLSX.readentry_string(zip, name))
                 )
                 ok || println("splitNode differs from the reference: $file $name")
                 @test ok
