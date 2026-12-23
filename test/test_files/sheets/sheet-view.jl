@@ -81,7 +81,7 @@
         XLSX.setSheetView(s; zoom=120)                                    # the panes are kept
         @test count("<selection", view_xml(xf, s)) == 3 && occursin("state=\"frozen\"", view_xml(xf, s))
 
-        XLSX.removePanes(s)
+        XLSX.deletePanes(s)
         XLSX.splitPanes(s; nrows=2)                                       # a split pane scrolls anywhere
         XLSX.setSheetView(s; topLeftCell="A1")
         @test XLSX.getSheetView(s).topLeftCell == XLSX.CellRef("A1")

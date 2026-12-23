@@ -582,13 +582,14 @@ function process_get_cellref(f::Function, ws::Worksheet, cellref::CellRef; kw...
 end
 function process_get_cellname(f::Function, ws::Worksheet, ref_or_rng::AbstractString; kw...)
     ref_or_rng = String(ref_or_rng)   # as in process_ranges (#498)
-    if is_workbook_defined_name(get_workbook(ws), ref_or_rng)
-        wb = get_workbook(ws)
-        v = get_defined_name_value(wb, ref_or_rng)
+    wb = get_workbook(ws)
+    is_local = is_worksheet_defined_name(ws, ref_or_rng)      # the sheet's own names first, as in process_ranges
+    if is_local || is_workbook_defined_name(wb, ref_or_rng)
+        v = get_defined_name_value(is_local ? ws : wb, ref_or_rng)
         if is_defined_name_value_a_constant(v)
-            throw(XLSXError("Can only assign attributes to cells but `$(ref_or_rng)` is a constant: $(ref_or_rng)=$v."))
+            throw(XLSXError("Only cells have attributes but `$(ref_or_rng)` is a constant: $(ref_or_rng)=$v."))
         elseif is_defined_name_value_a_reference(v)
-            new_att = f(get_xlsxfile(wb), unquoteit(string(v)); kw...)
+            new_att = f(get_xlsxfile(wb), string(v); kw...)
         else
             throw(XLSXError("Unexpected defined name value: $v."))
         end

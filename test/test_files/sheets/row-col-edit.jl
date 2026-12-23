@@ -679,7 +679,7 @@
         @test table_filter(xf, s)["ref"] == "A1:D11"
         @test_throws XLSX.XLSXError XLSX.deleteRows(s, 12)   # the totals row
         SAVE_FILES && save_outfile(xf)                     # the table with its totals row
-        XLSX.removetotals!(s, "Sales")
+        XLSX.deletetotals!(s, "Sales")
         XLSX.deleteRows(s, 12)
         @test tbl(s).ref == XLSX.CellRange("A1:D11")
     end

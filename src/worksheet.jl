@@ -199,6 +199,13 @@ function _sheet_top_elements(xf::XLSXFile, sheet_path::String, names)::Vector{XM
     return out
 end
 
+"""
+    get_dimension(ws::Worksheet) -> CellRange
+
+The range of cells in use on a worksheet, such as `A1:D20`: `A1:A1` if it is empty.
+"""
+function get_dimension end
+
 # Returns the recorded dimension, or derives it from worksheet rows if absent.
 # Display can pass allow_load=false to keep an unread sheet lazy. Empty sheets
 # use an A1:A1 fallback without persisting it as their dimension.

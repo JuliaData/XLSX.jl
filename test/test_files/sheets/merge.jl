@@ -156,7 +156,7 @@ end
 @testset "unmerge cells" begin
 
     XLSX.openxlsx(joinpath(data_directory, "customXml.xlsx")) do f
-        @test_throws XLSX.XLSXError XLSX.removeMergedCells(f["Mock-up"]) # File isn't writeable
+        @test_throws XLSX.XLSXError XLSX.deleteMergedCells(f["Mock-up"]) # File isn't writeable
     end
 
     f = XLSX.opentemplate(joinpath(data_directory, "customXml.xlsx"))
@@ -165,7 +165,7 @@ end
     @test length(XLSX.getMergedCells(s)) == 25
 
     # Naming any cell of a merged range unmerges the whole range.
-    @test XLSX.removeMergedCells(s, "F72") == 0
+    @test XLSX.deleteMergedCells(s, "F72") == 0
     @test !XLSX.isMergedCell(s, "D72")
     @test !XLSX.isMergedCell(s, "J72")
     @test length(XLSX.getMergedCells(s)) == 24
@@ -174,63 +174,63 @@ end
     @test s["D72"] == Dates.Date("2025-03-24")
 
     # An enclosed range works too, and the sheetcell form reaches the same range.
-    @test XLSX.removeMergedCells(f, "Mock-up!E11:F11") == 0
+    @test XLSX.deleteMergedCells(f, "Mock-up!E11:F11") == 0
     @test isnothing(XLSX.getMergedBaseCell(s, "G11"))
     @test length(XLSX.getMergedCells(s)) == 23
 
     # Each merged range must enclose the argument in its own right, so three
     # single-row merges need three calls.
-    @test XLSX.removeMergedCells(s, "D12") == 0
-    @test XLSX.removeMergedCells(s, "D13") == 0
+    @test XLSX.deleteMergedCells(s, "D12") == 0
+    @test XLSX.deleteMergedCells(s, "D13") == 0
     @test isnothing(XLSX.getMergedBaseCell(s, "G12"))
     @test isnothing(XLSX.getMergedBaseCell(s, "G13"))
     @test length(XLSX.getMergedCells(s)) == 21
 
     # A range exactly equal to the merge is enclosed by it.
-    @test XLSX.removeMergedCells(s, "D14:E14,D16:E16") == -1 # process_ncranges return
+    @test XLSX.deleteMergedCells(s, "D14:E14,D16:E16") == -1 # process_ncranges return
     @test !XLSX.isMergedCell(s, "E14")
     @test !XLSX.isMergedCell(s, "E16")
     @test length(XLSX.getMergedCells(s)) == 19
 
     # Index forms.
-    @test XLSX.removeMergedCells(s, 18, 4) == 0             # cell D18, inside D18:E18
+    @test XLSX.deleteMergedCells(s, 18, 4) == 0             # cell D18, inside D18:E18
     @test !XLSX.isMergedCell(s, "E18")
-    @test XLSX.removeMergedCells(s, 20, 4:5) == 0           # D20:E20 exactly
+    @test XLSX.deleteMergedCells(s, 20, 4:5) == 0           # D20:E20 exactly
     @test !XLSX.isMergedCell(s, "E20")
     @test length(XLSX.getMergedCells(s)) == 17
 
     # A large merged range encloses a smaller range argument.
     @test XLSX.isMergedCell(s, "H57")
-    @test XLSX.removeMergedCells(s, "E56:F58") == 0         # inside D55:J60
+    @test XLSX.deleteMergedCells(s, "E56:F58") == 0         # inside D55:J60
     @test !XLSX.isMergedCell(s, "H57")
 
     # A range wider than the merge encloses nothing: no-op, not an error.
     n = length(XLSX.getMergedCells(s))
     @test XLSX.isMergedCell(s, "F47")                       # D47:H47
-    @test XLSX.removeMergedCells(s, "D47:J47") == 0
+    @test XLSX.deleteMergedCells(s, "D47:J47") == 0
     @test XLSX.isMergedCell(s, "F47")                       # still merged
     @test length(XLSX.getMergedCells(s)) == n
 
     # Unmerging a cell that isn't merged is also a no-op.
-    @test XLSX.removeMergedCells(s, "B2") == 0
+    @test XLSX.deleteMergedCells(s, "B2") == 0
     @test length(XLSX.getMergedCells(s)) == n
 
     # Out of dimension / mismatched sheet still throw.
-    @test_throws XLSX.XLSXError XLSX.removeMergedCells(s, "ZZ1:ZZ2")
-    @test_throws XLSX.XLSXError XLSX.removeMergedCells(s, "Document History!D9:H9")
+    @test_throws XLSX.XLSXError XLSX.deleteMergedCells(s, "ZZ1:ZZ2")
+    @test_throws XLSX.XLSXError XLSX.deleteMergedCells(s, "Document History!D9:H9")
 
     # Remove all: the <mergeCells> block is dropped entirely.
-    @test XLSX.removeMergedCells(s) == 0
+    @test XLSX.deleteMergedCells(s) == 0
     @test isnothing(XLSX.getMergedCells(s))
     @test !XLSX.isMergedCell(s, "D9")
 
     # ...and removing all again is a no-op.
-    @test XLSX.removeMergedCells(s) == 0
-    @test XLSX.removeMergedCells(s, :) == 0
+    @test XLSX.deleteMergedCells(s) == 0
+    @test XLSX.deleteMergedCells(s, :) == 0
 
     # A sheet that never had merged cells.
     @test isnothing(XLSX.getMergedCells(f["Document History"]))
-    @test XLSX.removeMergedCells(f["Document History"]) == 0
+    @test XLSX.deleteMergedCells(f["Document History"]) == 0
 
     # Round trip: re-merge after unmerging, and check the file still opens.
     @test XLSX.mergeCells(s, "D9:H9") == 0
@@ -251,7 +251,7 @@ end
     s2["A2"] = "text here now"
     @test s2["A2"] == "text here now"
     @test ismissing(s2["A3"])
-    @test XLSX.removeMergedCells(s2, "A2") == 0
+    @test XLSX.deleteMergedCells(s2, "A2") == 0
     @test isnothing(XLSX.getMergedCells(s2))
     @test s2["A1"] == 5
     @test s2["A2"] == "text here now"   # no longer hidden
@@ -270,13 +270,13 @@ end
 
         # merged cells: each argument form names exactly the merged range, so unmerges it
         merged() = something(XLSX.getMergedCells(sh), XLSX.CellRange[])
-        for (rng, unmerge) in (("A1:A7", () -> XLSX.removeMergedCells(sh, XLSX.ColumnRange("A:A"))),
-                               ("A1:A7", () -> XLSX.removeMergedCells(sh, XLSX.SheetColumnRange("Sheet1!A:A"))),
-                               ("A1:A7", () -> XLSX.removeMergedCells(sh, :, 1)),
-                               ("A1:D1", () -> XLSX.removeMergedCells(sh, XLSX.RowRange("1:1"))),
-                               ("A1:D1", () -> XLSX.removeMergedCells(sh, XLSX.SheetRowRange("Sheet1!1:1"))),
-                               ("A1:D1", () -> XLSX.removeMergedCells(sh, 1, :)),
-                               ("A1:D7", () -> XLSX.removeMergedCells(sh, :, :)))
+        for (rng, unmerge) in (("A1:A7", () -> XLSX.deleteMergedCells(sh, XLSX.ColumnRange("A:A"))),
+                               ("A1:A7", () -> XLSX.deleteMergedCells(sh, XLSX.SheetColumnRange("Sheet1!A:A"))),
+                               ("A1:A7", () -> XLSX.deleteMergedCells(sh, :, 1)),
+                               ("A1:D1", () -> XLSX.deleteMergedCells(sh, XLSX.RowRange("1:1"))),
+                               ("A1:D1", () -> XLSX.deleteMergedCells(sh, XLSX.SheetRowRange("Sheet1!1:1"))),
+                               ("A1:D1", () -> XLSX.deleteMergedCells(sh, 1, :)),
+                               ("A1:D7", () -> XLSX.deleteMergedCells(sh, :, :)))
             XLSX.mergeCells(sh, rng)
             @test length(merged()) == 1
             unmerge()
@@ -284,7 +284,7 @@ end
         end
         XLSX.mergeCells(sh, XLSX.NonContiguousRange("Sheet1!A1:B2,Sheet1!C1:D2"))
         @test length(merged()) == 2
-        XLSX.removeMergedCells(sh)
+        XLSX.deleteMergedCells(sh)
         @test isempty(merged())
         SAVE_FILES && save_outfile(xf)
     end

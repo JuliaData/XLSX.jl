@@ -209,7 +209,7 @@
         @test !occursin("sortState", sheet_xml(xf)) && !occursin("filterMode", sheet_xml(xf))
 
         XLSX.setAutoFilter(s, "A1:D9"; filters=["Colour" => "Blue"], sort="Name" => :descending)
-        @test XLSX.removeAutoFilter(s)
+        @test XLSX.deleteAutoFilter(s)
         @test !occursin("sortState", sheet_xml(xf)) && !occursin("filterMode", sheet_xml(xf))
         @test !isempty(hidden(s))   # rows stay hidden, as documented
 
@@ -217,7 +217,7 @@
         XLSX.setTabColor(s, "FFFF0000")
         XLSX.setAutoFilter(s, "A1:D9"; filters=["Colour" => "Blue"])
         @test occursin("""<sheetPr filterMode="1"><tabColor""", sheet_xml(xf))
-        XLSX.removeAutoFilter(s)
+        XLSX.deleteAutoFilter(s)
         @test occursin("<sheetPr><tabColor", sheet_xml(xf))
 
         # Excel's file: its criteria kept as the same range is sorted

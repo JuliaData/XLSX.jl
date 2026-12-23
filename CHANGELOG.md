@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **Changed:** functions that remove something are all named `delete…`: `deleteAutoFilter`, `deleteCheckbox`, `deleteHeaderFooter`, `deleteIgnoredErrors`, `deleteMergedCells`, `deletePanes`, `deletePrintArea`, `deletePrintTitles`, `deleteTabColor`, `deletetotals!` and `deleteConditionalFormats`. The older names (`remove…`, and `clearConditionalFormats`) still work, as the same functions
+- **Breaking:** `getRowHeight` of an empty row is `nothing`, as for any row with no height set. Before, it was `-1`
+- Comments, threaded comments, hyperlinks, images, `getDataValidation` and `getConditionalFormats` take a workbook and a reference with its sheet, as in `addComment(xf, "Sheet1!A1", "text")`
+- `getRowHeight(ws, 3)`, and `getColumnWidth(ws, "C")` or `getColumnWidth(ws, 3)`, take a row or column on its own
+- `getConditionalFormats(ws, "A1:B10")` gives only the conditional formats that apply to any of those cells
+- `readtransposedtable` reads from an `IO`, and takes a sheet's number, as `readtable` does
+- `setdata!` and `getSparklines` are exported. `Cell`, `EmptyCell`, `TableRow` and `get_dimension` are public
 - **Fix:** `openxlsx` with a `do` block, given an `IO` to change, leaves it as it was if saving fails. Before, it was emptied first, and what it held was lost
 - **Changed:** a cell off the sheet, such as `ws[0, 1]`, row 1048577 or `CellRef("XFE1")`, is an error. Before, writing one was accepted, and saving could then make a file Excel can't open, or never finish
 - **Changed:** `addsheet!`, `copysheet!` and `streamxlsx`, given the name of a sheet already in the workbook, throw an `XLSXError`, as `renamesheet!` does. Before, they quietly added a number to the name. A sheet given no name still gets one that isn't in use
@@ -13,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Fix:** dates from 1900-01-01 to 1900-02-28 are written and read as Excel numbers them. Before, they were a day out: 1900-01-01 showed in Excel as 2 January. **Changed:** a date before 1900-01-01, or before 1904-01-01 in a workbook using the 1904 date system, is an error, as Excel can't show one. Before, it was written as a negative number
 - **Fix:** control characters, which XML can't hold, are left out of comments, formulas, defined names, properties, number formats, rich text and chart titles, as they are from other cell text. Before, Excel couldn't open the file
 - `getColumnWidth`, `getRowHeight`, `getMergedCells`, `isMergedCell` and `getMergedBaseCell` work on a file open only for reading. Before, they were errors
+- **Fix:** `getFont`, `getColumnWidth` and the other functions that read formatting take a name scoped to the sheet, as those that set it do, and a name on a sheet called something like `O'Brien`. Before, both were errors
 - **Fix:** `getText` works on number formats with more than 3 decimals of a second, such as `ss.0000`. Before, it was a `BoundsError`
 - **Fix:** a true or false cell saved as `true` or `false`, rather than `1` or `0`, is read. Before, it was an error
 - **Fix:** writing an integer too large for an `Int64` is an `XLSXError` that says so. Before, it was an `InexactError`

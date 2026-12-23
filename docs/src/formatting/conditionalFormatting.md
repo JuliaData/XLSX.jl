@@ -1001,18 +1001,18 @@ julia> XLSX.getConditionalFormats(s)
  B1:B10 => (type = "containsBlanks", priority = 3)
 ```
 
-[`XLSX.clearConditionalFormats`](@ref) removes every rule that lies entirely inside a
+[`XLSX.deleteConditionalFormats`](@ref) removes every rule that lies entirely inside a
 cell range, and returns how many it removed. A rule that reaches outside the range is
 left alone:
 
 ```jldoctest cfclear
-julia> XLSX.clearConditionalFormats(s, "B1:B10")
+julia> XLSX.deleteConditionalFormats(s, "B1:B10")
 2
 
-julia> XLSX.clearConditionalFormats(s, "A1:A5")      # the data bar covers A1:A10
+julia> XLSX.deleteConditionalFormats(s, "A1:A5")      # the data bar covers A1:A10
 0
 
-julia> XLSX.clearConditionalFormats(s, "A1:A10")
+julia> XLSX.deleteConditionalFormats(s, "A1:A10")
 1
 ```
 
@@ -1021,11 +1021,11 @@ height or width of the sheet, or several ranges separated by commas. `:` removes
 rule on the sheet:
 
 ```julia
-julia> XLSX.clearConditionalFormats(s, :)
+julia> XLSX.deleteConditionalFormats(s, :)
 ```
 
-`clearConditionalFormats` is public but not exported: call it as
-`XLSX.clearConditionalFormats`.
+`deleteConditionalFormats` is public but not exported: call it as
+`XLSX.deleteConditionalFormats`.
 
 ## See also
 

@@ -38,7 +38,7 @@ XLSX.getMergedCells
 XLSX.isMergedCell
 XLSX.getMergedBaseCell
 XLSX.mergeCells
-XLSX.removeMergedCells
+XLSX.deleteMergedCells
 ```
 
 ## Freeze/Split panes
@@ -49,7 +49,7 @@ Guide: [Freeze and split panes](../formatting/freezeAndSplitPanes.md).
 XLSX.freezePanes
 XLSX.splitFreeze
 XLSX.splitPanes
-XLSX.removePanes
+XLSX.deletePanes
 ```
 
 ## Sheet view
@@ -68,7 +68,7 @@ Guide: [Filtering](../sheets/autoFilter.md).
 ```@docs
 XLSX.setAutoFilter
 XLSX.getAutoFilter
-XLSX.removeAutoFilter
+XLSX.deleteAutoFilter
 ```
 
 ## Inserting and deleting rows and columns

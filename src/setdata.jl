@@ -114,6 +114,22 @@ function xlsx_encode(ws::Worksheet, val::Dates.DateTime)
     return (CT_DATETIME, reinterpret(UInt64, datetime_to_excel_value(val, is1904)))
 end
 xlsx_encode(::Worksheet, val::Dates.Time) = (CT_TIME, reinterpret(UInt64, time_to_excel_value(val)))
+"""
+    setdata!(ws::Worksheet, ref, value)
+    setdata!(ws::Worksheet, row, col, value)
+
+Write `value` to a cell, or to every cell of a range: the same as `ws[ref] = value` and
+`ws[row, col] = value`. `ref` is a cell, a range, whole rows or columns, or a defined
+name. A matrix fills a range of its own size, or starts at the cell given.
+
+```julia
+setdata!(ws, "A1", 10)
+setdata!(ws, 2, 1, "text")
+setdata!(ws, "B1", [1 2; 3 4])      # B1:C2
+```
+"""
+function setdata! end
+
 # `ws[ref] = v` and `ws[r, c] = v`. A vector is written along a row or column; any other
 # value goes in every cell addressed. Each has one entry point, the vector one more
 # specific, which then dispatches on the indices; typing the value and the indices on

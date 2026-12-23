@@ -480,7 +480,7 @@ The warnings are `evalError`, `twoDigitTextYear`, `numberStoredAsText`, `formula
 listed once, with all the warnings ignored in it, so ranges are split where the
 warnings of their cells differ. Whole columns (`"B:B"`) and rows reach the edges of
 the sheet. [`XLSX.getIgnoredErrors`](@ref) also gives one cell's warnings, and
-[`XLSX.removeIgnoredErrors`](@ref) shows all the warnings again, in a range or the
+[`XLSX.deleteIgnoredErrors`](@ref) shows all the warnings again, in a range or the
 whole sheet. The ranges move as rows and columns are inserted and deleted.
 
 ## See also

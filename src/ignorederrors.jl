@@ -42,7 +42,7 @@ julia> XLSX.setIgnoredErrors(sheet, "A2:A100"; numberStoredAsText=true)   # IDs 
 julia> XLSX.setIgnoredErrors(sheet, "C:C"; formula=true, formulaRange=true)
 ```
 
-See also [`getIgnoredErrors`](@ref) and [`removeIgnoredErrors`](@ref).
+See also [`getIgnoredErrors`](@ref) and [`deleteIgnoredErrors`](@ref).
 """
 function setIgnoredErrors(ws::Worksheet, ref::Union{AbstractString,CellRef,CellRange}; kw...)
     _require_writable(ws, "set ignored errors")
@@ -97,22 +97,22 @@ function getIgnoredErrors(ws::Worksheet, cell::Union{AbstractString,CellRef})::V
 end
 
 """
-    removeIgnoredErrors(ws::Worksheet) -> Bool
-    removeIgnoredErrors(ws::Worksheet, ref) -> Bool
+    deleteIgnoredErrors(ws::Worksheet) -> Bool
+    deleteIgnoredErrors(ws::Worksheet, ref) -> Bool
 
 Show every error-checking warning again, in the whole sheet or in the cells of `ref`
 (given as for [`setIgnoredErrors`](@ref)). Returns `false` if no warning was ignored there.
 
 The file must be open for writing (`mode="rw"`).
 """
-function removeIgnoredErrors(ws::Worksheet)::Bool
+function deleteIgnoredErrors(ws::Worksheet)::Bool
     _require_writable(ws, "remove ignored errors")
     _require_worksheet(ws, "remove ignored errors")
     isempty(_read_ignored_errors(ws)) && return false
     _set_sheet_element!(ws, "ignoredErrors", Pair{String,String}[]; replace=true, kids=XML.Node[])
     return true
 end
-function removeIgnoredErrors(ws::Worksheet, ref::Union{AbstractString,CellRef,CellRange})::Bool
+function deleteIgnoredErrors(ws::Worksheet, ref::Union{AbstractString,CellRef,CellRange})::Bool
     _require_writable(ws, "remove ignored errors")
     _require_worksheet(ws, "remove ignored errors")
     region = _cell_region(ws, ref)

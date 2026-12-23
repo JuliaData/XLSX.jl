@@ -28,7 +28,7 @@ import PrecompileTools as PCT    # this is a small dependency.
 # `writetable`'s `totals` stays bare because nothing competes with it.
 #
 # Parameters that inject pre-computed state rather than describe the 
-# subject (mergedCells, enable_cache, sheet_template_data) are named 
+# subject (mergedCells, enable_cache) are named 
 # for what they supply, not what they configure.
 #
 # Formatting keywords mirror the OOXML attribute name verbatim when it is
@@ -41,10 +41,10 @@ import PrecompileTools as PCT    # this is a small dependency.
 # and use underscores — `missing_strings` takes a set and defaults to nothing,
 # unlike CSV.jl's `missingstring`. Grandfathered: `sheetname`, `overwrite`.
 #
-# Verbs: `delete*` destroys a first-class entity (`deletesheet!`,
-# `deletetable!`); `remove*` clears a property of an entity that survives
-# (`removetotals!`, `removePanes`). So a future image deletion is
-# `deleteImage`, but unmerging cells is `removeMergedCells`.
+# Verbs: `add*` and `delete*` for what a sheet or workbook can have several of, `set*`
+# and `delete*` for what it has one of. Every removal is `delete*`, as in
+# OpenDocumentSpreadsheets.jl; the older `remove*` and `clear*` names are aliases
+# (src/aliases.jl). `clearFormulaValues` empties values and deletes nothing.
 #
 # Function casing follows the family a function joins, not a global rule:
 # `*table`/`*sheet`/`*data` are lowercase (`addtable!`, `getdata`), the
@@ -67,7 +67,7 @@ export
     addHyperlink, deleteHyperlink,
     addDataValidation, deleteDataValidation,
     # Cells & data
-    CellRef, SheetCellRef, row_number, column_number, eachtablerow,
+    setdata!, CellRef, SheetCellRef, row_number, column_number, eachtablerow,
     readdata, getdata, gettable, readtable, readto,
     iserror, geterror,
     gettransposedtable, readtransposedtable,
@@ -81,33 +81,36 @@ export
     RichTextString, RichTextRun,
     setColumnWidth, setRowHeight, autofitColumns,
     setColumnHidden, setRowHidden, groupColumns, groupRows, ungroupColumns, ungroupRows,
-    setAutoFilter, removeAutoFilter,
+    setAutoFilter, deleteAutoFilter,
     insertRows, deleteRows, insertColumns, deleteColumns,
-    setSheetVisibility, setTabColor, removeTabColor,
+    setSheetVisibility, setTabColor, deleteTabColor,
     setDocumentProperties, setCustomProperty, deleteCustomProperty,
     protectSheet, unprotectSheet, setCellProtection, protectWorkbook, unprotectWorkbook,
-    setCheckbox, removeCheckbox,
-    setIgnoredErrors, removeIgnoredErrors,
-    addSparklines, deleteSparklines,
-    setPageSetup, setPageMargins, setPrintOptions, setPrintArea, removePrintArea, setPrintTitles, removePrintTitles,
-    setHeaderFooter, removeHeaderFooter, headerFooterField, headerFooterFont,
-    getMergedCells, isMergedCell, getMergedBaseCell, mergeCells, removeMergedCells,
-    freezePanes, splitFreeze, splitPanes, removePanes, setSheetView,
+    setCheckbox, deleteCheckbox,
+    setIgnoredErrors, deleteIgnoredErrors,
+    addSparklines, getSparklines, deleteSparklines,
+    setPageSetup, setPageMargins, setPrintOptions, setPrintArea, deletePrintArea, setPrintTitles, deletePrintTitles,
+    setHeaderFooter, deleteHeaderFooter, headerFooterField, headerFooterFont,
+    getMergedCells, isMergedCell, getMergedBaseCell, mergeCells, deleteMergedCells,
+    freezePanes, splitFreeze, splitPanes, deletePanes, setSheetView,
     # Excel Tables
-    addtable!, deletetable!, settotals!, gettotals, removetotals!, appendtable!, renamecolumn!, gettablerange,
-    setcalculatedcolumn!, getcalculatedcolumn, resizetable!, addtablecolumn!
+    addtable!, deletetable!, settotals!, gettotals, deletetotals!, appendtable!, renamecolumn!, gettablerange,
+    setcalculatedcolumn!, getcalculatedcolumn, resizetable!, addtablecolumn!,
+    # Older names (aliases.jl)
+    removeAutoFilter, removeCheckbox, removeHeaderFooter, removeIgnoredErrors, removeMergedCells, removePanes,
+    removePrintArea, removePrintTitles, removeTabColor, removetotals!
 
 @static if VERSION >= v"1.11"
     eval(Meta.parse("""
-    public getcell, getcellrange, getFormula, getRichTextString,
-           getConditionalFormats, setColoredDataBars, clearConditionalFormats,
+    public Cell, EmptyCell, TableRow, get_dimension, getcell, getcellrange, getFormula, getRichTextString,
+           getConditionalFormats, setColoredDataBars, deleteConditionalFormats, clearConditionalFormats,
            getColumnWidth, getRowHeight,
            isColumnHidden, isRowHidden, getColumnOutlineLevel, getRowOutlineLevel,
            getAutoFilter, getSheetVisibility, getTabColor,
            isSheetProtected, getSheetProtection, getCellProtection, isWorkbookProtected, getWorkbookProtection,
            getPageSetup, getPageMargins, getPrintOptions, getPrintArea, getPrintTitles, getHeaderFooter, getSheetView,
            getDocumentProperties, getCustomProperty, getCustomProperties,
-           getIgnoredErrors, getSparklines, getShapes, getCellImage, getCellImages, getCheckboxes, hasCheckbox,
+           getIgnoredErrors, getShapes, getCellImage, getCellImages, getCheckboxes, hasCheckbox,
            getFormat, getFont, getBorder, getFill, getAlignment, getText,
            DataTable, Table, TableStyleInfo, table, tables,
            getDefinedNames, getAllDefinedNames,
@@ -197,6 +200,8 @@ include("shifttables.jl")
 include("shiftpivots.jl")
 include("tablecolumns.jl")
 include("fileArray.jl")
+include("fileforms.jl")   # after the functions it adds to
+include("aliases.jl")
 
 # Charts depends on the core and must load after it; the core never refers to Charts.
 include("charts/Charts.jl")

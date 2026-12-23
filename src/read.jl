@@ -1705,34 +1705,19 @@ julia> PrettyTable(readtransposedtable("HTable.xlsx", "Multiple", "2:7"; first_c
 
 See also: [`XLSX.gettransposedtable`](@ref), [`XLSX.readtable`](@ref).
 """
-function readtransposedtable(filename::AbstractString, sheetname::AbstractString, rows::AbstractString; first_column=nothing, column_labels=nothing, header::Bool=true, normalizenames::Bool=false)
-    if !isfile(filename)
-        throw(XLSXError("File $filename not found."))
-    end
-    xf = open_or_read_xlsx(filename, true, true, false; load_formulas=false, target_sheet=sheetname)
-    hassheet(xf, sheetname) || throw(XLSX.XLSXError("Sheet $sheetname not found in file $filename"))
-    return gettransposedtable(xf[sheetname], rows; first_column, column_labels, header, normalizenames)
+function readtransposedtable(
+    source::Union{AbstractString,IO},
+    sheet::Union{AbstractString,Integer}=1,
+    rows::Union{AbstractString,Nothing}=nothing;
+    first_column=nothing,
+    column_labels=nothing,
+    header::Bool=true,
+    normalizenames::Bool=false
+)
+    source isa IO || isfile(source) || throw(XLSXError("File $source not found."))
+    xf = open_or_read_xlsx(source, true, true, false; load_formulas=false, target_sheet=sheet)
+    return gettransposedtable(getsheet(xf, sheet), rows; first_column, column_labels, header, normalizenames)
 end
-
-function readtransposedtable(filename::AbstractString, sheetname::AbstractString; first_column=nothing, column_labels=nothing, header::Bool=true, normalizenames::Bool=false)
-    if !isfile(filename)
-        throw(XLSXError("File $filename not found."))
-    end
-    xf = open_or_read_xlsx(filename, true, true, false; load_formulas=false, target_sheet=sheetname)
-    hassheet(xf, sheetname) || throw(XLSX.XLSXError("Sheet $sheetname not found in file $filename"))
-    dim = get_dimension(xf[sheetname])
-    return gettransposedtable(xf[sheetname], "$(dim.start.row_number):$(dim.stop.row_number)"; first_column, column_labels, header, normalizenames)
-end
-
-function readtransposedtable(filename::AbstractString; first_column=nothing, column_labels=nothing, header::Bool=true, normalizenames::Bool=false)
-    if !isfile(filename)
-        throw(XLSXError("File $filename not found."))
-    end
-    xf = open_or_read_xlsx(filename, true, true, false; target_sheet=1, load_formulas=false)
-    dim = get_dimension(xf[1])
-    return gettransposedtable(xf[1], "$(dim.start.row_number):$(dim.stop.row_number)"; first_column, column_labels, header, normalizenames)
-end
-
 
 # Hooks for FileIOExt.jl
 

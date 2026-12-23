@@ -96,8 +96,10 @@ end
     getColumnWidth(xf::XLSXFile,  cr::String) -> ::Union{Nothing, Real}
 
     getColumnWidth(sh::Worksheet,  row::Int, col::Int) -> ::Union{Nothing, Real}
+    getColumnWidth(sh::Worksheet,  col) -> ::Union{Nothing, Real}
 
-Get the width of a column defined by a cell reference or named cell.
+Get the width of a column defined by a cell reference or named cell, or by its letters or
+number (`"F"` or `6`).
 The specified cell must be within the sheet dimension.
 
 A standard cell reference or defined name may be used to define the column. 
@@ -112,13 +114,20 @@ julia> XLSX.getColumnWidth(xf, "Sheet1!A2")
 
 julia> XLSX.getColumnWidth(sh, "F1")
 
+julia> XLSX.getColumnWidth(sh, "F")
+
 julia> XLSX.getColumnWidth(sh, 1, 6)
  
 ```
 """
 function getColumnWidth end
 getColumnWidth(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,Float64} = process_get_sheetcell(getColumnWidth, xl, sheetcell)
-getColumnWidth(ws::Worksheet, cr::AbstractString) = process_get_cellname(getColumnWidth, ws, cr)
+getColumnWidth(ws::Worksheet, col::Integer) = getColumnWidth(ws, get_dimension(ws).start.row_number, col)
+function getColumnWidth(ws::Worksheet, cr::AbstractString)
+    is_valid_column_name(cr) && !is_worksheet_defined_name(ws, cr) && !is_workbook_defined_name(get_workbook(ws), cr) &&
+        return getColumnWidth(ws, decode_column_number(cr))
+    return process_get_cellname(getColumnWidth, ws, cr)
+end
 getColumnWidth(ws::Worksheet, row::Integer, col::Integer) = getColumnWidth(ws, CellRef(row, col))
 function getColumnWidth(ws::Worksheet, cellref::CellRef)::Union{Nothing,Real}
     # May be better if column width were part of ws.cache?
@@ -227,23 +236,24 @@ end
     getRowHeight(xf::XLSXFile,  cr::String) -> ::Union{Nothing, Real}
 
     getRowHeight(sh::Worksheet,  row::Int, col::Int) -> ::Union{Nothing, Real}
+    getRowHeight(sh::Worksheet,  row::Int) -> ::Union{Nothing, Real}
 
-Get the height of a row defined by a cell reference or named cell.
+Get the height of a row defined by a cell reference or named cell, or by its number.
 The specified cell must be within the sheet dimension.
 
 A standard cell reference or defined name must be used to define the row. 
 The function will use the row number and ignore the column.
 
 The function returns the value of the row height or nothing if the row 
-does not have an explicitly defined height.
-
-If the row is not found (an empty row), returns -1.
+does not have an explicitly defined height, as an empty row doesn't.
 
 # Examples:
 ```julia
 julia> XLSX.getRowHeight(xf, "Sheet1!A2")
 
 julia> XLSX.getRowHeight(sh, "F1")
+
+julia> XLSX.getRowHeight(sh, 1)
 
 julia> XLSX.getRowHeight(sh, 1, 6)
  
@@ -252,6 +262,7 @@ julia> XLSX.getRowHeight(sh, 1, 6)
 function getRowHeight end
 getRowHeight(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,Real} = process_get_sheetcell(getRowHeight, xl, sheetcell)
 getRowHeight(ws::Worksheet, cr::AbstractString) = process_get_cellname(getRowHeight, ws, cr)
+getRowHeight(ws::Worksheet, row::Integer) = getRowHeight(ws, row, get_dimension(ws).start.column_number)
 getRowHeight(ws::Worksheet, row::Integer, col::Integer) = getRowHeight(ws, CellRef(row, col))
 function getRowHeight(ws::Worksheet, cellref::CellRef)::Union{Nothing,Real}
 
@@ -266,10 +277,5 @@ function getRowHeight(ws::Worksheet, cellref::CellRef)::Union{Nothing,Real}
         _ = ws[cellref] # Ensure cache filled at least to include the last row in `rng`.
     end
 
-    if haskey(ws.cache.row_ht, cellref.row_number) # Row might still be empty
-        return ws.cache.row_ht[cellref.row_number]
-    end
-
-    return -1 # Row specified not found (is empty)
-
+    return get(ws.cache.row_ht, cellref.row_number, nothing)   # an empty row has none
 end

@@ -70,6 +70,19 @@ holds a control character, and `History`.
 A row outside 1 to 1,048,576 or a column outside 1 to 16,384 (`XFD`) is an `XLSXError`,
 in `CellRef` as in `ws[row, column]`.
 
+### Removal functions are named `delete…`
+
+`removePanes` is now `deletePanes`, and so on for each `remove…` function, and
+`clearConditionalFormats` is `deleteConditionalFormats`. The older names still work.
+
+### `getRowHeight` of an empty row is `nothing`
+
+It was `-1`, while a row in use with no height set gave `nothing`.
+
+### `setdata!` and `getSparklines` are exported
+
+If another package you use exports either name, write `XLSX.setdata!`.
+
 ### Dates before March 1900
 
 Excel numbers the days from 1900-01-01 to 1900-02-28 differently from later ones, because

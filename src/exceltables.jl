@@ -653,7 +653,7 @@ end
 function _check_table_autofilter(sheet::Worksheet, ref::CellRange, name::AbstractString)
     af = getAutoFilter(sheet)
     !isnothing(af) && intersects(ref, af) &&
-        throw(XLSXError("Table `$name` (`$ref`) would overlap the sheet's AutoFilter (`$af`). Remove it first with `removeAutoFilter`."))
+        throw(XLSXError("Table `$name` (`$ref`) would overlap the sheet's AutoFilter (`$af`). Remove it first with `deleteAutoFilter`."))
     return nothing
 end
 
@@ -994,7 +994,7 @@ julia> tot.revenue.value
 
 `gettotals` requires the `XLSXFile` to have `enable_cache=true` (the default). It throws otherwise.
 
-See also [`XLSX.settotals!`](@ref), [`XLSX.removetotals!`](@ref), [`XLSX.table`](@ref).
+See also [`XLSX.settotals!`](@ref), [`XLSX.deletetotals!`](@ref), [`XLSX.table`](@ref).
 """
 gettotals(t::Table)                                = _gettotals(table(t.sheet, t.name))
 gettotals(sheet::Worksheet, name::AbstractString)  = _gettotals(table(sheet, name))
@@ -1052,9 +1052,9 @@ function _gettotals(t::Table)
 end
 
 """
-    removetotals!(t::Table) -> Table
-    removetotals!(sheet::Worksheet, name::AbstractString) -> Table
-    removetotals!(sheet::Worksheet, id::Integer) -> Table
+    deletetotals!(t::Table) -> Table
+    deletetotals!(sheet::Worksheet, name::AbstractString) -> Table
+    deletetotals!(sheet::Worksheet, id::Integer) -> Table
 
 Remove the totals row from the Excel Table given directly as `t` or by `name` or `id` on 
 `sheet`, shrinking the Table by one row. Every column's totals function or label is 
@@ -1064,11 +1064,11 @@ Does nothing if the Table has no totals row.
 
 See also [`XLSX.settotals!`](@ref), [`XLSX.addtable!`](@ref).
 """
-removetotals!(t::Table)                                = _removetotals!(table(t.sheet, t.name))
-removetotals!(sheet::Worksheet, name::AbstractString)  = _removetotals!(table(sheet, name))
-removetotals!(sheet::Worksheet, id::Integer)           = _removetotals!(table(sheet, id))
+deletetotals!(t::Table)                                = _deletetotals!(table(t.sheet, t.name))
+deletetotals!(sheet::Worksheet, name::AbstractString)  = _deletetotals!(table(sheet, name))
+deletetotals!(sheet::Worksheet, id::Integer)           = _deletetotals!(table(sheet, id))
 
-function _removetotals!(t::Table)
+function _deletetotals!(t::Table)
     sheet = t.sheet
     name = t.name
     xf = get_xlsxfile(sheet)

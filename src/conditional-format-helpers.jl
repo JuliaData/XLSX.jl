@@ -111,9 +111,7 @@ function next_cf_priority!(ws::Worksheet)::Int
         # One-time O(n) scan over whatever rules already exist (e.g. in a
         # file opened with existing conditional formatting). Every
         # subsequent call is O(1).
-        allcfs    = allCfs(ws)
-        allextcfs = allExtCfs(ws)
-        old_cf    = append!(getConditionalFormats(ws, allcfs), getConditionalExtFormats(ws, allextcfs))
+        old_cf = getConditionalFormats(ws)
         ws.next_cf_priority = isempty(old_cf) ? 1 : maximum(last(x).priority for x in old_cf) + 1
     end
     pr = ws.next_cf_priority

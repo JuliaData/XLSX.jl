@@ -79,7 +79,7 @@ julia> XLSX.setAutoFilter(sheet, "A1:D50";
            sort = "Amount" => :descending)
 ```
 
-See also [`getAutoFilter`](@ref) and [`removeAutoFilter`](@ref).
+See also [`getAutoFilter`](@ref) and [`deleteAutoFilter`](@ref).
 """
 function setAutoFilter end
 setAutoFilter(xf::XLSXFile, ref::AbstractString; kw...) = setAutoFilter(_rowcol_sheet(xf, ref)...; kw...)
@@ -202,14 +202,14 @@ function getAutoFilter(ws::Worksheet)::Union{Nothing,CellRange}
 end
 
 """
-    removeAutoFilter(ws::Worksheet) -> Bool
+    deleteAutoFilter(ws::Worksheet) -> Bool
 
 Remove the sheet's filter, its criteria and its sort. Returns `false` if it had
 none. Rows the filter hid stay hidden; show them with [`setRowHidden`](@ref).
 
 The file must be open for writing (`mode="rw"`).
 """
-function removeAutoFilter(ws::Worksheet)::Bool
+function deleteAutoFilter(ws::Worksheet)::Bool
     _require_writable(ws, "remove an AutoFilter")
     _require_worksheet(ws, "remove an AutoFilter")
     delete!(get_workbook(ws).worksheet_names, (ws.sheetId, FILTER_DATABASE))

@@ -366,6 +366,13 @@ XL_SPILL
 
 abstract type AbstractCell end
 
+"""
+    Cell
+
+A cell that holds a value, a formula or a format, as [`XLSX.getcell`](@ref) returns it.
+Its fields aren't part of the API: use [`XLSX.getdata`](@ref) for its value,
+[`XLSX.getFormula`](@ref) for its formula, and `XLSX.getFont` and the like for its format.
+"""
 struct Cell <: AbstractCell   # immutable: change a cell by storing a changed copy (see `_updatecell!`)
     ref::CellRef 
     value::UInt64 # Needs to be `reinterpret`ed according to the `Cell.datatype`
@@ -375,6 +382,11 @@ struct Cell <: AbstractCell   # immutable: change a cell by storing a changed co
     formula::Bool # has a formula in Workbook.formulas
 end
 
+"""
+    EmptyCell
+
+What [`XLSX.getcell`](@ref) returns for a cell with no value, formula or format.
+"""
 struct EmptyCell <: AbstractCell
     ref::CellRef
 end
@@ -1039,6 +1051,12 @@ struct TableRowIterator{I<:SheetRowIterator}
     last_row::Int # the last sheet row read: `typemax(Int)` for no limit, else a cell range's last row
 end
 
+"""
+    TableRow
+
+A row of a table, as [`XLSX.eachtablerow`](@ref) gives it. Index it by column number or
+name (`r[1]`, `r[:Name]`); [`XLSX.row_number`](@ref) gives its number in the table.
+"""
 struct TableRow
     row::Int # Index of the row in the table. This is not relative to the worksheet cell row.
     index::Index

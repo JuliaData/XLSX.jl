@@ -70,20 +70,20 @@
     @testset "removing" begin
         xf = XLSX.newxlsx()
         s = xf[1]
-        XLSX.removeCheckbox(s, "A1")                                               # none yet: nothing to do
+        XLSX.deleteCheckbox(s, "A1")                                               # none yet: nothing to do
         @test isnothing(XLSX._workbook_part(xf, XLSX.REL_FEATURE_BAG))
         s["B2:B3"] = false
         XLSX.setFont(s, "B2:B3"; italic=true)
         italic = XLSX.getcell(s, "B2").style
         XLSX.setCheckbox(s, "B2:B3")
         s["B3"] = true
-        XLSX.removeCheckbox(s, "B2:B3")
+        XLSX.deleteCheckbox(s, "B2:B3")
         @test isempty(XLSX.getCheckboxes(s))
         @test s["B2"] === false && s["B3"] === true                               # the values stay
         @test XLSX.getcell(s, "B2").style == italic                               # back to the format it had
         @test isnothing(XLSX.first_element_with_tag(xf_node(xf, "B2"), "extLst"))
         XLSX.setCheckbox(s, 4, 2)
-        XLSX.removeCheckbox(xf, "Sheet1!B4")
+        XLSX.deleteCheckbox(xf, "Sheet1!B4")
         @test !XLSX.hasCheckbox(s, "B4")
         SAVE_FILES && save_outfile(xf)
     end
@@ -94,11 +94,11 @@
         XLSX.setCheckbox(ex[1], "E2")
         @test bags(ex) == before                                                   # its bags are reused
         @test XLSX.getcell(ex[1], "E2").style == XLSX.getcell(ex[1], "B2").style
-        XLSX.removeCheckbox(ex[1], "C2")
+        XLSX.deleteCheckbox(ex[1], "C2")
         @test !XLSX.hasCheckbox(ex[1], "C2") && haskey(XLSX.getFont(ex[1], "C2").font, "b")
         ro = XLSX.readxlsx(excel_file)
         @test_throws XLSX.XLSXError XLSX.setCheckbox(ro[1], "A1")
-        @test_throws XLSX.XLSXError XLSX.removeCheckbox(ro[1], "A1")
+        @test_throws XLSX.XLSXError XLSX.deleteCheckbox(ro[1], "A1")
         SAVE_FILES && save_outfile(ex)
     end
 end

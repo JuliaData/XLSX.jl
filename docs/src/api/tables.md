@@ -34,5 +34,5 @@ XLSX.deletetable!
 XLSX.settotals!
 XLSX.gettablerange
 XLSX.gettotals
-XLSX.removetotals!
+XLSX.deletetotals!
 ```

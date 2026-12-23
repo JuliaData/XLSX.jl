@@ -10,7 +10,7 @@
 # - A table all of whose rows (columns) are deleted is deleted.
 # - Deleting a table's header row, its totals row or all its data rows, without
 #   the rest of it, is refused: a table must keep them. (Excel turns off the
-#   totals row; here, use `removetotals!` first.)
+#   totals row; here, use `deletetotals!` first.)
 #
 # References to a deleted table, or to its deleted columns (`Sales[Amount]`),
 # become #REF! in every formula, name, conditional format, validation and chart.
@@ -34,7 +34,7 @@ function _plan_table_edits(ws::Worksheet, e::RowColEdit)::Vector{Tuple{Table,Sym
                 t.has_header_row && gone(lo) &&
                     throw(XLSXError("Cannot delete row $lo: it is the header row of table `$(t.name)`. Delete the whole table's rows, or the table, instead."))
                 t.has_totals_row && gone(hi) &&
-                    throw(XLSXError("Cannot delete row $hi: it is the totals row of table `$(t.name)`. Remove it with `removetotals!` first."))
+                    throw(XLSXError("Cannot delete row $hi: it is the totals row of table `$(t.name)`. Remove it with `deletetotals!` first."))
                 first_data, last_data = lo + t.has_header_row, hi - t.has_totals_row
                 all(gone, first_data:last_data) &&
                     throw(XLSXError("Cannot delete rows $first_data to $last_data: they are all the data rows of table `$(t.name)`, which must keep at least one."))

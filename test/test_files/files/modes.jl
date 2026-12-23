@@ -218,3 +218,36 @@ end
         @test_throws XLSX.XLSXError XLSX.getRowHeight(nc[1], "A1")   # kept in the cache
     end
 end
+
+@testset "the width of a column and height of a row on its own" begin
+    ws = XLSX.newxlsx("s")[1]
+    ws["B2:C4"] = [1 2; 3 4; 5 6]
+    XLSX.setColumnWidth(ws, "C2"; width=20)
+    XLSX.setRowHeight(ws, "B3"; height=30)
+    @test XLSX.getColumnWidth(ws, "C") == XLSX.getColumnWidth(ws, 3) == XLSX.getColumnWidth(ws, "C2")
+    @test isnothing(XLSX.getColumnWidth(ws, "B"))
+    @test XLSX.getRowHeight(ws, 3) == XLSX.getRowHeight(ws, "B3") > 30
+    @test isnothing(XLSX.getRowHeight(ws, 2))
+    @test isnothing(XLSX.getRowHeight(ws, 1))   # a row with no cells
+    XLSX.addDefinedName(ws, "ABC", "C2")     # a name comes before a column of the same letters
+    @test XLSX.getColumnWidth(ws, "ABC") == XLSX.getColumnWidth(ws, "C")
+end
+
+@testset "getters take names scoped to a sheet, and sheets whose names need quotes" begin
+    for sheet in ("s", "My Sheet", "O'Brien")
+        xf = XLSX.newxlsx(sheet)
+        ws = xf[1]
+        ws["A1:C4"] = 1
+        XLSX.setFont(ws, "C2"; bold=true)
+        XLSX.setColumnWidth(ws, "C2"; width=20)
+        XLSX.addDefinedName(ws, "loc", "C2")
+        XLSX.addDefinedName(xf, "glob", XLSX.quoteit(sheet) * "!C2")
+        for name in ("loc", "glob")
+            @test XLSX.getFont(ws, name).fontId == XLSX.getFont(ws, "C2").fontId
+            @test haskey(XLSX.getFont(ws, name).font, "b")
+            @test XLSX.getColumnWidth(ws, name) == XLSX.getColumnWidth(ws, "C2")
+        end
+        XLSX.addDefinedName(ws, "k", 3)
+        @test_throws XLSX.XLSXError XLSX.getFont(ws, "k")
+    end
+end

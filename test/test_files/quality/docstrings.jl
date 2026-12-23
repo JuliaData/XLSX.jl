@@ -71,3 +71,16 @@ end
         @test length(misplaced_docstrings([dir])) == 2
     end
 end
+
+@testset "older names are the same functions" begin
+    for (old, new) in (
+        :removeAutoFilter => :deleteAutoFilter, :removeCheckbox => :deleteCheckbox,
+        :removeHeaderFooter => :deleteHeaderFooter, :removeIgnoredErrors => :deleteIgnoredErrors,
+        :removeMergedCells => :deleteMergedCells, :removePanes => :deletePanes,
+        :removePrintArea => :deletePrintArea, :removePrintTitles => :deletePrintTitles,
+        :removeTabColor => :deleteTabColor, :removetotals! => :deletetotals!,
+        :clearConditionalFormats => :deleteConditionalFormats,
+    )
+        @test getfield(XLSX, old) === getfield(XLSX, new)
+    end
+end

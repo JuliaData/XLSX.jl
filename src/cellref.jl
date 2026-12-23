@@ -948,7 +948,7 @@ _range_of(ref::AbstractString)::CellRange =
 # A cell (`A1`), range (`A1:B2`), whole columns (`B:D`) or whole rows (`3:5`), as the
 # cells it covers, columns and rows reaching across the whole sheet. `nothing` for
 # anything else. The one parser of an area for the range forms that allow all four
-# (an `sqref`, `clearConditionalFormats`' ranges).
+# (an `sqref`, `deleteConditionalFormats`' ranges).
 function _area(p::AbstractString)::Union{Nothing,CellRange}
     is_valid_cellname(p)  && return _range_of(p)
     is_valid_cellrange(p) && return CellRange(p)

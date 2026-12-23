@@ -187,8 +187,8 @@ julia> XLSX.mergeCells(sh, "A:D")           # Merge columns to the extent of the
 ```
 """
 function mergeCells end
-# The address methods mergeCells and removeMergedCells share.
-for f in (:mergeCells, :removeMergedCells)
+# The address methods mergeCells and deleteMergedCells share.
+for f in (:mergeCells, :deleteMergedCells)
     @eval begin
         $f(ws::Worksheet, rng::SheetCellRange) = do_sheet_names_match(ws, rng) && $f(ws, rng.rng)
         $f(ws::Worksheet, rng::SheetColumnRange) = do_sheet_names_match(ws, rng) && $f(ws, rng.colrng)
@@ -268,20 +268,20 @@ function mergeCells(ws::Worksheet, cr::CellRange)
 end
 
 """
-    removeMergedCells(ws::Worksheet, cr::String) -> 0
-    removeMergedCells(xf::XLSXFile,  cr::String) -> 0
+    deleteMergedCells(ws::Worksheet, cr::String) -> 0
+    deleteMergedCells(xf::XLSXFile,  cr::String) -> 0
 
-    removeMergedCells(ws::Worksheet, row::Int, col::Int) -> 0
+    deleteMergedCells(ws::Worksheet, row::Int, col::Int) -> 0
 
-    removeMergedCells(ws::Worksheet)             -> 0
-    removeMergedCells(ws::Worksheet, ::Colon)    -> 0
+    deleteMergedCells(ws::Worksheet)             -> 0
+    deleteMergedCells(ws::Worksheet, ::Colon)    -> 0
 
 Unmerge merged cells in a worksheet.
 
 A merged range is unmerged if it fully encloses the range given by `cr`. Naming
 any single cell of a merged range is therefore enough to unmerge the whole of
 it, without needing to know its extent. A range larger than the merge encloses
-nothing and is a no-op: `removeMergedCells(sh, "D47:J47")` leaves a merged
+nothing and is a no-op: `deleteMergedCells(sh, "D47:J47")` leaves a merged
 `D47:H47` intact.
 
 Because merged ranges cannot overlap one another, a contiguous `cr` unmerges at
@@ -304,26 +304,26 @@ The Excel file must be opened in write mode to work with merged cells.
 
 # Examples:
 ```julia
-julia> XLSX.removeMergedCells(xf, "Sheet1!B2")     # Unmerge the range containing B2.
+julia> XLSX.deleteMergedCells(xf, "Sheet1!B2")     # Unmerge the range containing B2.
 
-julia> XLSX.removeMergedCells(sh, "B2:C3")         # Unmerge a range enclosing B2:C3.
+julia> XLSX.deleteMergedCells(sh, "B2:C3")         # Unmerge a range enclosing B2:C3.
 
-julia> XLSX.removeMergedCells(sh, 4, 4)            # Unmerge the range containing D4.
+julia> XLSX.deleteMergedCells(sh, 4, 4)            # Unmerge the range containing D4.
 
-julia> XLSX.removeMergedCells(sh, :, 10)           # Unmerge a whole-column merge in J.
+julia> XLSX.deleteMergedCells(sh, :, 10)           # Unmerge a whole-column merge in J.
 
-julia> XLSX.removeMergedCells(sh)                  # Unmerge everything in the worksheet.
+julia> XLSX.deleteMergedCells(sh)                  # Unmerge everything in the worksheet.
 
 ```
 """
-function removeMergedCells end
+function deleteMergedCells end
 
 # Unlike `mergeCells`, a single cell is meaningful here: it identifies the merged
 # range that contains it, so `process_ranges` can hand us a bare `CellRef`.
-removeMergedCells(ws::Worksheet, cellref::CellRef)::Int = removeMergedCells(ws, CellRange(cellref, cellref))
+deleteMergedCells(ws::Worksheet, cellref::CellRef)::Int = deleteMergedCells(ws, CellRange(cellref, cellref))
 
-removeMergedCells(ws::Worksheet)::Int = _remove_merged_cells(ws, nothing)
-removeMergedCells(ws::Worksheet, cr::CellRange)::Int = _remove_merged_cells(ws, cr)
+deleteMergedCells(ws::Worksheet)::Int = _remove_merged_cells(ws, nothing)
+deleteMergedCells(ws::Worksheet, cr::CellRange)::Int = _remove_merged_cells(ws, cr)
 
 # `cr === nothing` means "every merged range in the worksheet".
 function _remove_merged_cells(ws::Worksheet, cr::Union{CellRange,Nothing})::Int

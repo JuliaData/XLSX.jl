@@ -1227,7 +1227,7 @@ end
         end
     end
 
-    @testset "removetotals!" begin
+    @testset "deletetotals!" begin
         @testset "removes the totals row and shrinks ref" begin
             f = XLSX.newxlsx()
             sh = f[1]
@@ -1240,7 +1240,7 @@ end
             @test XLSX.table(sh, "Bulk").ref == XLSX.CellRange("A1:B4")
             @test XLSX.table(sh, "Bulk").has_totals_row == true
 
-            t = XLSX.removetotals!(sh, "Bulk")
+            t = XLSX.deletetotals!(sh, "Bulk")
 
             @test t.ref == XLSX.CellRange("A1:B3")
             @test t.has_totals_row == false
@@ -1269,7 +1269,7 @@ end
             @test XLSX.get_attr(root, "totalsRowShown", "") != ""
             @test XLSX.get_attr(root, "totalsRowCount", "") != ""
 
-            XLSX.removetotals!(sh, "T")
+            XLSX.deletetotals!(sh, "T")
 
             @test XLSX.get_attr(root, "totalsRowShown", "") == ""
             @test XLSX.get_attr(root, "totalsRowCount", "") == ""
@@ -1285,7 +1285,7 @@ end
             XLSX.addtable!(sh, "A1:C2"; name="T")
             XLSX.settotals!(sh, "T", "label" => "Total", "num" => :sum)
 
-            XLSX.removetotals!(sh, "T")
+            XLSX.deletetotals!(sh, "T")
 
             table_doc = XLSX.get_xml_data(XLSX.get_xlsxfile(sh), XLSX._table_part_path(sh, "T"))
             i, j = XLSX.get_idces(table_doc, "table", "tableColumns")
@@ -1310,7 +1310,7 @@ end
 
             @test !isnothing(XLSX.getFormula(sh, "C3"))
 
-            XLSX.removetotals!(sh, "PnL")
+            XLSX.deletetotals!(sh, "PnL")
 
             @test XLSX.table(sh, "PnL").ref == XLSX.CellRange("A1:C2")
             @test ismissing(sh["A3"])
@@ -1325,7 +1325,7 @@ end
             sh["A2"] = 1;   sh["B2"] = 2
             t_before = XLSX.addtable!(sh, "A1:B2"; name="T")
 
-            t_after = XLSX.removetotals!(sh, "T")
+            t_after = XLSX.deletetotals!(sh, "T")
 
             @test t_after.ref == t_before.ref
             @test t_after.has_totals_row == false
@@ -1342,7 +1342,7 @@ end
             tbl = XLSX.addtable!(sh, "A1:B2"; name="ById")
             XLSX.settotals!(sh, "ById", "b" => :sum)
 
-            t = XLSX.removetotals!(sh, tbl.id)
+            t = XLSX.deletetotals!(sh, tbl.id)
             @test t.has_totals_row == false
             @test t.ref == XLSX.CellRange("A1:B2")
             SAVE_FILES && save_outfile(f)
@@ -1355,14 +1355,14 @@ end
             sh["A2"] = 1;   sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
 
-            @test_throws KeyError XLSX.removetotals!(sh, "NoSuchTable")
+            @test_throws KeyError XLSX.deletetotals!(sh, "NoSuchTable")
             SAVE_FILES && save_outfile(f)
         end
 
         @testset "not writable errors" begin
             XLSX.openxlsx(joinpath(data_directory, "two_tables.xlsx")) do xf   # read-only
                 sh2 = xf["Sheet2"]
-                @test_throws XLSX.XLSXError XLSX.removetotals!(sh2, "with_total")
+                @test_throws XLSX.XLSXError XLSX.deletetotals!(sh2, "with_total")
             end
         end
 
@@ -1377,7 +1377,7 @@ end
             XLSX.settotals!(sh, "Bulk", "amount" => :sum)
             @test XLSX.table(sh, "Bulk").ref == XLSX.CellRange("A1:B4")
 
-            XLSX.removetotals!(sh, "Bulk")
+            XLSX.deletetotals!(sh, "Bulk")
             @test XLSX.table(sh, "Bulk").ref == XLSX.CellRange("A1:B3")
 
             # row 4 must be empty again, so settotals! can re-extend into it
@@ -1395,7 +1395,7 @@ end
             sh["A2"] = 1;   sh["B2"] = 10
             XLSX.addtable!(sh, "A1:B2"; name="T")
             XLSX.settotals!(sh, "T", "b" => :sum)
-            XLSX.removetotals!(sh, "T")
+            XLSX.deletetotals!(sh, "T")
 
             t = XLSX.appendtable!(sh, "T", [(2, 20), (3, 30)])
             @test t.ref == XLSX.CellRange("A1:B4")
@@ -1412,7 +1412,7 @@ end
             sh["A3"] = "Pears";  sh["B3"] = 8
             XLSX.addtable!(sh, "A1:B3"; name="Bulk", style="TableStyleMedium2")
             XLSX.settotals!(sh, "Bulk", "item" => "Total", "amount" => :sum)
-            XLSX.removetotals!(sh, "Bulk")
+            XLSX.deletetotals!(sh, "Bulk")
             SAVE_FILES && save_outfile(f)
 
             outfile = "removetotals_roundtrip.xlsx"
@@ -1446,7 +1446,7 @@ end
             @test t_before.has_totals_row == true
             old_stop = t_before.ref.stop.row_number
 
-            t = XLSX.removetotals!(sh2, "with_total")
+            t = XLSX.deletetotals!(sh2, "with_total")
 
             @test t.has_totals_row == false
             @test t.ref.stop.row_number == old_stop - 1
@@ -1636,7 +1636,7 @@ end
             SAVE_FILES && save_outfile(f)
         end
 
-        @testset "empty again after removetotals!" begin
+        @testset "empty again after deletetotals!" begin
             f = XLSX.newxlsx()
             sh = f[1]
             sh["A1"] = "a"; sh["B1"] = "b"
@@ -1645,7 +1645,7 @@ end
             t = XLSX.settotals!(sh, "T", "b" => :sum)
             @test !isempty(XLSX.gettotals(t))
 
-            t = XLSX.removetotals!(sh, "T")
+            t = XLSX.deletetotals!(sh, "T")
             @test isempty(XLSX.gettotals(t))
             SAVE_FILES && save_outfile(f)
         end
@@ -3789,8 +3789,8 @@ end
             XLSX.settotals!(t, "revenue" => :sum)
             @test XLSX.gettotals(t).revenue.setting == :sum
 
-            @test XLSX.removetotals!(t) isa XLSX.Table
-#            XLSX.removetotals!(t)
+            @test XLSX.deletetotals!(t) isa XLSX.Table
+#            XLSX.deletetotals!(t)
             @test isempty(XLSX.gettotals(s, "Sales"))
             SAVE_FILES && save_outfile(f)
         end

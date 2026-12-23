@@ -278,7 +278,7 @@ julia> XLSX.setColoredDataBars(sheet, "B2:B101"; breaks=[10, 50], colors=["green
 julia> XLSX.setColoredDataBars(sheet, "B2:B101"; bands=8, min_val="0", max_val="100")
 ```
 
-See also [`setConditionalFormat`](@ref), [`clearConditionalFormats`](@ref).
+See also [`setConditionalFormat`](@ref), [`deleteConditionalFormats`](@ref).
 """
 function setColoredDataBars end
 
@@ -307,7 +307,7 @@ function setColoredDataBars(ws::Worksheet, rng::CellRange;
         _str_or_nothing.((showVal, direction, min_type, min_val, max_type, max_val))
     _check_cf_areas(ws, rng)
     
-    clear && clearConditionalFormats(ws, rng)
+    clear && deleteConditionalFormats(ws, rng)
 
     vals = filter(v -> v isa Real && !isnan(v), vec(getdata(ws, rng)))
     isempty(vals) && throw(XLSXError("No numeric values in `$rng` to band."))

@@ -29,7 +29,7 @@ same range again keeps them, unless new ones are given.
 julia> XLSX.getAutoFilter(sheet)
 A1:F200
 
-julia> XLSX.removeAutoFilter(sheet)
+julia> XLSX.deleteAutoFilter(sheet)
 true
 ```
 

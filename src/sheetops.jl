@@ -76,8 +76,8 @@ See also [`renamesheet!`](@ref), [`copysheet!`](@ref), [`deletesheet!`](@ref), [
 
 """
 addsheet!(xl::XLSXFile, name::AbstractString="")::Worksheet = addsheet!(get_workbook(xl), name)::Worksheet
-function addsheet!(wb::Workbook, name::AbstractString=""; sheet_template_data::Vector{UInt8}=SHEET_TEMPLATE_XML_DATA)::Worksheet
-    xml_str = String(copy(sheet_template_data))
+function addsheet!(wb::Workbook, name::AbstractString="")::Worksheet
+    xml_str = String(copy(SHEET_TEMPLATE_XML_DATA))
     stripped_xml = splitNode(xml_str, "sheetData")
     xdoc = parse(stripped_xml, XML.Node)   # always parse immediately — write path
 

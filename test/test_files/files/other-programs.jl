@@ -168,7 +168,7 @@
                 @test XLSX.deleteImage(o, "E9") == 1
                 @test [i.from for i in XLSX.getImages(o)] == ["E20"]
                 p == "exceljs" || XLSX.deleteComment(o, "E5")
-                XLSX.removeMergedCells(o, "E1:G2")
+                XLSX.deleteMergedCells(o, "E1:G2")
                 xf = reread(xf)
                 @test [c.ref for c in XLSX.getComments(xf["Objects"])] == ["E12"]
                 @test [i.from for i in XLSX.getImages(xf["Objects"])] == ["E20"]
@@ -246,8 +246,8 @@
         @test XLSX.getMergedCells(o) == [XLSX.CellRange("E1:G2")]
         XLSX.mergeCells(o, "A6:B7")
         @test length(XLSX.getMergedCells(o)) == 2
-        XLSX.removeMergedCells(o, "E1:G2")
+        XLSX.deleteMergedCells(o, "E1:G2")
         @test XLSX.getMergedCells(o) == [XLSX.CellRange("A6:B7")]
-        @test_throws XLSX.XLSXError XLSX.removeMergedCells(o, "X50:Y51")
+        @test_throws XLSX.XLSXError XLSX.deleteMergedCells(o, "X50:Y51")
     end
 end

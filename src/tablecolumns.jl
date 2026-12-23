@@ -453,7 +453,7 @@ function _resizetable!(t::Table, ref::CellRange; name::Union{Nothing,String}=not
             cell = CellRef(r, c)
             _is_blank_cell(ws, cell) || throw(XLSXError(
                 "Cannot resize table `$(t.name)` to `$ref`: its totals row would take the place of cell $cell, which isn't empty. " *
-                "Clear it, or remove the totals row with `removetotals!` first."))
+                "Clear it, or remove the totals row with `deletetotals!` first."))
         end
     end
     totals = moved ? parse_totals_settings(ws, t) : Pair[]

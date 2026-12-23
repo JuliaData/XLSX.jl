@@ -143,7 +143,7 @@ clearFormulaValues(ws::Worksheet, ::Colon) = _clear_formula_values!(ws, (_sheet_
 clearFormulaValues(xf::XLSXFile, ref::AbstractString) = process_sheetcell(clearFormulaValues, xf, String(ref))
 function clearFormulaValues(ws::Worksheet, ref::AbstractString)
     occursin(',', ref) && !occursin('!', ref) || return process_ranges(clearFormulaValues, ws, ref)
-    areas = _clear_range(ws, ref)   # these may mix cells, columns and rows
+    areas = _cf_area(ws, ref)   # these may mix cells, columns and rows
     return clearFormulaValues(ws, areas)
 end
 clearFormulaValues(ws::Worksheet, ref::CellRef) = _clear_formula_values!(ws, (CellRange(ref, ref),))

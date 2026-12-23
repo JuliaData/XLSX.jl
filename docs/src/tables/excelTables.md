@@ -494,7 +494,7 @@ julia> XLSX.settotals!(s, "Sales", "margin" => :none)   # margin's totals cell c
 ```
 
 The totals row itself remains, even if every column's totals is cleared — an empty
-totals row is valid, and Excel displays it. Use [`XLSX.removetotals!`](@ref) to remove the row entirely.
+totals row is valid, and Excel displays it. Use [`XLSX.deletetotals!`](@ref) to remove the row entirely.
 
 As with every formula written by XLSX.jl, no cached value is stored alongside a totals
 formula. [`XLSX.setFormula`](@ref) replaces the cell with a value-less formula cell, so the cell

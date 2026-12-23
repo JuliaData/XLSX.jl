@@ -1,5 +1,5 @@
 #=
-panes.jl — freezePanes / splitFreeze / splitPanes / removePanes for XLSX.jl
+panes.jl — freezePanes / splitFreeze / splitPanes / deletePanes for XLSX.jl
 =#
 
 @enum PaneKind FROZEN FROZEN_SPLIT SPLIT
@@ -108,7 +108,7 @@ function _apply_pane!(ws::Worksheet, kind::PaneKind, nrows::Int, ncols::Int)
 
     pfx_c = _sheet_view_prefix(ws)
 
-    # Build the new pane/selection children (empty for removePanes).
+    # Build the new pane/selection children (empty for deletePanes).
     new_children = XML.Node[]
     if !(nrows == 0 && ncols == 0)
         topLeftCell = CellRef(nrows + 1, ncols + 1)
@@ -286,7 +286,7 @@ splitPanes(ws::Worksheet; ncols::Int=0, nrows::Int=1) = _apply_pane!(ws, SPLIT, 
 splitPanes(ws::Worksheet, anchor_cell::AbstractString) = _apply_pane!(ws, SPLIT, _anchor_to_counts(anchor_cell)...)
 
 """
-    removePanes(ws::Worksheet)
+    deletePanes(ws::Worksheet)
 
 Remove any frozen or split panes from `ws`, restoring a plain single-pane
 view. Equivalent to `freezePanes(ws; nrows=0, ncols=0)`.
@@ -294,7 +294,7 @@ view. Equivalent to `freezePanes(ws; nrows=0, ncols=0)`.
 The Excel file must be opened in write mode to work with panes.
 
 """
-removePanes(ws::Worksheet) = _apply_pane!(ws, SPLIT, 0, 0)
+deletePanes(ws::Worksheet) = _apply_pane!(ws, SPLIT, 0, 0)
 
 #-----------------------------------------------------------------------------
 # Sheet view: zoom, gridlines, headings, zeros, direction, scroll and selection

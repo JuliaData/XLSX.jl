@@ -1481,3 +1481,17 @@ end
         end
     end
 end
+
+@testset "readtransposedtable from an IO and by sheet number" begin
+    path = joinpath(data_directory, "HTable.xlsx")
+    names = XLSX.sheetnames(XLSX.readxlsx(path))
+    k = findfirst(==("Example"), names)
+    want = XLSX.readtransposedtable(path, "Example")
+    for src in (path, IOBuffer(read(path)))
+        got = XLSX.readtransposedtable(src, k)
+        @test got.column_labels == want.column_labels
+        @test isequal(got.data, want.data)
+    end
+    @test XLSX.readtransposedtable(IOBuffer(read(path))).column_labels == XLSX.readtransposedtable(path).column_labels
+    @test_throws XLSX.XLSXError XLSX.readtransposedtable(path, "No such sheet")
+end

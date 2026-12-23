@@ -25,7 +25,7 @@ XLSX.setUniformAlignment
 XLSX.getCellProtection
 XLSX.setCellProtection
 XLSX.setCheckbox
-XLSX.removeCheckbox
+XLSX.deleteCheckbox
 XLSX.hasCheckbox
 XLSX.getCheckboxes
 XLSX.setUniformStyle

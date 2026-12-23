@@ -181,23 +181,23 @@ julia> [c.cell for c in XLSX.getCheckboxes(sheet) if c.checked]
  "B3"
 ```
 
-See also [`removeCheckbox`](@ref), [`hasCheckbox`](@ref) and [`getCheckboxes`](@ref).
+See also [`deleteCheckbox`](@ref), [`hasCheckbox`](@ref) and [`getCheckboxes`](@ref).
 """
 function setCheckbox end
 
 """
-    removeCheckbox(ws::Worksheet, ref)
-    removeCheckbox(xf::XLSXFile, "Sheet1!B2:B10")
-    removeCheckbox(ws::Worksheet, row, col)
+    deleteCheckbox(ws::Worksheet, ref)
+    deleteCheckbox(xf::XLSXFile, "Sheet1!B2:B10")
+    deleteCheckbox(ws::Worksheet, row, col)
 
 Take the checkboxes out of the cells of `ref`, leaving their values, `TRUE` or `FALSE`,
 and their other formatting. `ref` is given as for [`setCheckbox`](@ref).
 
 The file must be open for writing (`mode="rw"`).
 """
-function removeCheckbox end
+function deleteCheckbox end
 
-for (f, on) in ((:setCheckbox, true), (:removeCheckbox, false))
+for (f, on) in ((:setCheckbox, true), (:deleteCheckbox, false))
     @eval begin
         $f(xf::XLSXFile, ref::AbstractString) = $f(_rowcol_sheet(xf, ref)...)
         $f(ws::Worksheet, row::Integer, col::Integer) = $f(ws, CellRef(row, col))

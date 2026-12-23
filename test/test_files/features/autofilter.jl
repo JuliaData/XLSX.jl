@@ -34,10 +34,10 @@
         @test XLSX.getAutoFilter(r["Data"]) == XLSX.CellRange("A1:C4")
         @test isempty(XLSX.getDefinedNames(r["Data"]))                  # hidden from the user's names
 
-        @test XLSX.removeAutoFilter(s)
+        @test XLSX.deleteAutoFilter(s)
         @test isnothing(XLSX.getAutoFilter(s))
         @test isnothing(filter_name(xf, s))
-        @test !XLSX.removeAutoFilter(s)
+        @test !XLSX.deleteAutoFilter(s)
         @test !occursin("_FilterDatabase", workbook_xml(roundtrip_bytes(xf)))
         SAVE_FILES && (XLSX.setAutoFilter(s, :); save_outfile(xf))
     end
@@ -103,7 +103,7 @@
         @test_throws XLSX.XLSXError XLSX.settotals!(s, "Below", "H2" => :sum)
         @test XLSX.table(s, "Below").ref == XLSX.CellRange("A10:B11")      # unchanged
         @test ismissing(s["A12"])
-        XLSX.removeAutoFilter(s)
+        XLSX.deleteAutoFilter(s)
         XLSX.appendtable!(s, "Below", [[3, 4]])
         @test XLSX.table(s, "Below").ref == XLSX.CellRange("A10:B12")
     end
@@ -114,12 +114,12 @@
         bytes = roundtrip_bytes(xf)
         r = XLSX.readxlsx(IOBuffer(bytes))["Data"]
         @test_throws XLSX.XLSXError XLSX.setAutoFilter(r, "A1:B2")
-        @test_throws XLSX.XLSXError XLSX.removeAutoFilter(r)
+        @test_throws XLSX.XLSXError XLSX.deleteAutoFilter(r)
         XLSX.openxlsx(IOBuffer(bytes); enable_cache=false) do f
             @test XLSX.getAutoFilter(f["Data"]) == XLSX.CellRange("A1:C4")
         end
         f = XLSX.openxlsx(IOBuffer(bytes); mode="rw")
-        @test XLSX.removeAutoFilter(f["Data"])
+        @test XLSX.deleteAutoFilter(f["Data"])
         @test !occursin("_FilterDatabase", workbook_xml(roundtrip_bytes(f)))
         SAVE_FILES && save_outfile(f)
     end
@@ -149,7 +149,7 @@
         XLSX.Charts.addSeries(c, "data!A1:A2")
         @test isnothing(XLSX.getAutoFilter(xf["Trend"]))
         @test_throws XLSX.XLSXError XLSX.setAutoFilter(xf["Trend"], "A1:A2")
-        @test_throws XLSX.XLSXError XLSX.removeAutoFilter(xf["Trend"])
+        @test_throws XLSX.XLSXError XLSX.deleteAutoFilter(xf["Trend"])
     end
 end
 

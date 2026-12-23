@@ -572,6 +572,6 @@ end
 function _refreeze!(ws::Worksheet, (kind, nrows, ncols), e::RowColEdit)
     kept(n) = n == 0 ? 0 : (s = _shift_span(1, n, e); isnothing(s) ? 0 : s[2])
     e.axis === :row ? (nrows = kept(nrows)) : (ncols = kept(ncols))
-    nrows == 0 && ncols == 0 ? removePanes(ws) : _apply_pane!(ws, kind, nrows, ncols)
+    nrows == 0 && ncols == 0 ? deletePanes(ws) : _apply_pane!(ws, kind, nrows, ncols)
     return nothing
 end

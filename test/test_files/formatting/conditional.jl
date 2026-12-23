@@ -2594,14 +2594,14 @@
         end
     end
 
-    @testset "clearConditionalFormats" begin
+    @testset "deleteConditionalFormats" begin
         @testset "with a string range" begin
             xf = XLSX.newxlsx()
             ws = xf[1]
             ws["A1:A5"] = reshape(collect(1:5), 5, 1)
             XLSX.setConditionalFormat(ws, "A1:A5", :colorScale)
             @test !isempty(XLSX.getConditionalFormats(ws))
-            XLSX.clearConditionalFormats(ws, "A1:A5")
+            XLSX.deleteConditionalFormats(ws, "A1:A5")
             @test isempty(XLSX.getConditionalFormats(ws))
             SAVE_FILES && save_outfile(xf)
         end
@@ -2612,9 +2612,9 @@
             xf[1]["A1:B3"] = 1
             XLSX.setConditionalFormat(xf[1], "A1:A3", :dataBar)
             XLSX.setConditionalFormat(xf[1], "B1:B3", :dataBar)
-            XLSX.clearConditionalFormats(xf[1], "A1:A3")
+            XLSX.deleteConditionalFormats(xf[1], "A1:A3")
             @test !isnothing(XLSX._x14_cf_block(XLSX.xmlroot(XLSX.get_workbook(xf), xf[1].relationship_id)))   # B1:B3 remains
-            XLSX.clearConditionalFormats(xf[1], "B1:B3")
+            XLSX.deleteConditionalFormats(xf[1], "B1:B3")
             XLSX.writexlsx("cleared.xlsx", xf; overwrite=true)
             SAVE_FILES && save_outfile("cleared.xlsx")
             sheet = String(XLSX.ZipArchives.zip_readentry(XLSX.ZipArchives.ZipReader(read("cleared.xlsx")), "xl/worksheets/sheet1.xml"))
@@ -2631,18 +2631,18 @@
                        XLSX.setConditionalFormat(ws, "B2:B4", :containsBlanks);
                        XLSX.setConditionalFormat(ws, "C1:C2", :colorScale))
             setup()
-            @test XLSX.clearConditionalFormats(ws, "A:A") == 1                  # the data bar
-            @test XLSX.clearConditionalFormats(ws, "2:3") == 0                  # B2:B4 reaches row 4
-            @test XLSX.clearConditionalFormats(ws, "2:4") == 1
+            @test XLSX.deleteConditionalFormats(ws, "A:A") == 1                  # the data bar
+            @test XLSX.deleteConditionalFormats(ws, "2:3") == 0                  # B2:B4 reaches row 4
+            @test XLSX.deleteConditionalFormats(ws, "2:4") == 1
             @test length(XLSX.getConditionalFormats(ws)) == 1                   # C1:C2 left
-            @test XLSX.clearConditionalFormats(ws, :) == 1
+            @test XLSX.deleteConditionalFormats(ws, :) == 1
             @test isempty(XLSX.getConditionalFormats(ws))
 
             setup()
-            @test XLSX.clearConditionalFormats(ws, "A:B, C1") == 2              # several parts; C1:C2 isn't inside C1
-            @test XLSX.clearConditionalFormats(ws, "B1:D9,C2,C1") == 1
+            @test XLSX.deleteConditionalFormats(ws, "A:B, C1") == 2              # several parts; C1:C2 isn't inside C1
+            @test XLSX.deleteConditionalFormats(ws, "B1:D9,C2,C1") == 1
             @test isempty(XLSX.getConditionalFormats(ws))
-            @test_throws XLSX.XLSXError XLSX.clearConditionalFormats(ws, "not a range")
+            @test_throws XLSX.XLSXError XLSX.deleteConditionalFormats(ws, "not a range")
             SAVE_FILES && save_outfile(xf)
         end
     end
@@ -2822,7 +2822,7 @@
             ids = [r["id"] for b in XLSX._extcfs_in(XLSX.xmlroot(XLSX.get_workbook(xf), xf[1].relationship_id)) for r in XLSX.xml_elements(b) if XLSX.localname(r) == "cfRule"]
             @test length(ids) == 3 && allunique(ids)
             @test XLSX._x14_cf_ids(xf[1]) == Set(ids)
-            XLSX.clearConditionalFormats(xf[1], "A1:B3")
+            XLSX.deleteConditionalFormats(xf[1], "A1:B3")
             @test isempty(XLSX.getConditionalFormats(xf[1]))
             @test isnothing(XLSX._x14_cf_block(XLSX.xmlroot(XLSX.get_workbook(xf), xf[1].relationship_id)))   # no empty block left
             # the sparkline ext is untouched; the emptied one goes, as an <ext> must hold an element
@@ -3089,7 +3089,22 @@ end
     xf = XLSX.newxlsx(); s = xf[1]
     s["A1:A3"] = [1, 2, 3]
     XLSX.setConditionalFormat(s, "A1:A3", :dataBar)
-    @test XLSX.clearConditionalFormats(s, "A1:A3") == 1
+    @test XLSX.deleteConditionalFormats(s, "A1:A3") == 1
     x = XML.write(XLSX.get_worksheet_xml_document(s))
     @test !occursin("conditionalFormattings", x) && !occursin("<extLst", x)
+end
+
+@testset "getConditionalFormats for some cells" begin
+    xf = XLSX.newxlsx("s")
+    ws = xf[1]
+    ws["A1:C10"] = [i * j for i in 1:10, j in 1:3]
+    XLSX.setConditionalFormat(ws, "A1:A10", :cellIs; operator="greaterThan", value="5")
+    XLSX.setConditionalFormat(ws, "C1:C5", :colorScale)
+    @test length(XLSX.getConditionalFormats(ws)) == 2
+    @test only(XLSX.getConditionalFormats(ws, "A2")).first == XLSX.CellRange("A1:A10")
+    @test only(XLSX.getConditionalFormats(ws, "B5:C9")).first == XLSX.CellRange("C1:C5")
+    @test only(XLSX.getConditionalFormats(xf, "s!C:C")).first == XLSX.CellRange("C1:C5")
+    @test only(XLSX.getConditionalFormats(ws, XLSX.CellRef("A1"))).first == XLSX.CellRange("A1:A10")
+    @test length(XLSX.getConditionalFormats(ws, "A1,C1")) == 2
+    @test isempty(XLSX.getConditionalFormats(ws, "B1:B10"))
 end

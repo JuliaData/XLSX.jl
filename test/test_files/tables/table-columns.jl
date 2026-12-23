@@ -336,7 +336,7 @@
             # Without a totals row, what is there is taken in, and what isn't in a calculated column filled
             xf = excel()
             s = xf["Data"]
-            XLSX.removetotals!(s, "Sales")
+            XLSX.deletetotals!(s, "Sales")
             s["E7"], s["F8"], s["B8"] = 7, "txt", "X"
             t = XLSX.resizetable!(XLSX.table(s, "Sales"), XLSX.CellRange("B3:J9"))
             @test s["E7"] == 7 && s["F8"] == "txt" && s["B8"] == "X"

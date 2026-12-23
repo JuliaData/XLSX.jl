@@ -8,6 +8,6 @@ Guide: [Conditional formats](../formatting/conditionalFormatting.md). For a work
 XLSX.getConditionalFormats
 XLSX.setConditionalFormat
 XLSX.setColoredDataBars
-XLSX.clearConditionalFormats
+XLSX.deleteConditionalFormats
 ```
 

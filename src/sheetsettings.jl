@@ -129,7 +129,7 @@ julia> XLSX.setTabColor(sheet, "FF0000")
 julia> XLSX.setTabColor(sheet, :accent2)
 ```
 
-See also [`getTabColor`](@ref) and [`removeTabColor`](@ref).
+See also [`getTabColor`](@ref) and [`deleteTabColor`](@ref).
 """
 function setTabColor(ws::Worksheet, color)
     _require_writable(ws, "set a tab colour")
@@ -153,13 +153,13 @@ function getTabColor(ws::Worksheet)::Union{Nothing,String}
 end
 
 """
-    removeTabColor(ws::Worksheet) -> Bool
+    deleteTabColor(ws::Worksheet) -> Bool
 
 Remove a sheet's tab colour. Returns `false` if it had none.
 
 The file must be open for writing (`mode="rw"`).
 """
-function removeTabColor(ws::Worksheet)::Bool
+function deleteTabColor(ws::Worksheet)::Bool
     _require_writable(ws, "remove a tab colour")
     isnothing(_sheet_pr_child_atts(ws, "tabColor")) && return false
     _set_sheet_pr_child!(ws, "tabColor", nothing)
@@ -640,7 +640,7 @@ which is kept up to date as sheets are renamed, copied and deleted.
 
 The file must be open for writing (`mode="rw"`).
 
-See also [`getPrintArea`](@ref) and [`removePrintArea`](@ref).
+See also [`getPrintArea`](@ref) and [`deletePrintArea`](@ref).
 """
 function setPrintArea(ws::Worksheet, rng::Union{AbstractString,CellRange})
     _require_writable(ws, "set a print area")
@@ -676,14 +676,14 @@ function getPrintArea(ws::Worksheet)
 end
 
 """
-    removePrintArea(ws::Worksheet) -> Bool
+    deletePrintArea(ws::Worksheet) -> Bool
 
 Remove a worksheet's print area, so that the whole sheet is printed. Returns
 `false` if it had none.
 
 The file must be open for writing (`mode="rw"`).
 """
-function removePrintArea(ws::Worksheet)::Bool
+function deletePrintArea(ws::Worksheet)::Bool
     _require_writable(ws, "remove a print area")
     return !isnothing(pop!(get_workbook(ws).worksheet_names, (ws.sheetId, PRINT_AREA), nothing))
 end
@@ -708,13 +708,13 @@ julia> XLSX.setPrintTitles(sheet; rows=1)              # repeat the header row
 julia> XLSX.setPrintTitles(sheet; rows=1:2, cols="A")
 ```
 
-See also [`getPrintTitles`](@ref) and [`removePrintTitles`](@ref).
+See also [`getPrintTitles`](@ref) and [`deletePrintTitles`](@ref).
 """
 function setPrintTitles(ws::Worksheet; rows=nothing, cols=nothing)
     _require_writable(ws, "set print titles")
     _require_worksheet(ws, "set print titles")
     isnothing(rows) && isnothing(cols) &&
-        throw(XLSXError("Give the rows or columns to repeat as `rows`, `cols` or both. To remove the titles, use `removePrintTitles`."))
+        throw(XLSXError("Give the rows or columns to repeat as `rows`, `cols` or both. To remove the titles, use `deletePrintTitles`."))
     sheet = quoteit(ws.name)
     parts = String[]
     if !isnothing(cols)   # Excel writes the columns first
@@ -757,14 +757,14 @@ function getPrintTitles(ws::Worksheet)
 end
 
 """
-    removePrintTitles(ws::Worksheet) -> Bool
+    deletePrintTitles(ws::Worksheet) -> Bool
 
 Stop repeating rows and columns on every printed page. Returns `false` if the
 sheet had no print titles.
 
 The file must be open for writing (`mode="rw"`).
 """
-function removePrintTitles(ws::Worksheet)::Bool
+function deletePrintTitles(ws::Worksheet)::Bool
     _require_writable(ws, "remove print titles")
     return !isnothing(pop!(get_workbook(ws).worksheet_names, (ws.sheetId, PRINT_TITLES), nothing))
 end
@@ -833,13 +833,13 @@ julia> XLSX.setHeaderFooter(sheet; header=(center = XLSX.headerFooterFont(bold=t
 julia> XLSX.setHeaderFooter(sheet; firstHeader="")   # no header on the first page
 ```
 
-See also [`getHeaderFooter`](@ref), [`removeHeaderFooter`](@ref) and
+See also [`getHeaderFooter`](@ref), [`deleteHeaderFooter`](@ref) and
 [`setPageMargins`](@ref), which sets the distance of headers and footers from the edge of the page.
 """
 function setHeaderFooter(ws::Worksheet; kw...)
     _require_writable(ws, "set headers and footers")
     _require_worksheet(ws, "set headers and footers")
-    isempty(kw) && throw(XLSXError("Give the headers, footers or options to set as keywords, such as `header=\"Report\"`. To remove them all, use `removeHeaderFooter`."))
+    isempty(kw) && throw(XLSXError("Give the headers, footers or options to set as keywords, such as `header=\"Report\"`. To remove them all, use `deleteHeaderFooter`."))
     texts = Dict{String,String}()
     flags = Dict{String,Bool}()
     for (k, v) in kw
@@ -959,14 +959,14 @@ function getHeaderFooter(ws::Worksheet)
 end
 
 """
-    removeHeaderFooter(ws::Worksheet) -> Bool
+    deleteHeaderFooter(ws::Worksheet) -> Bool
 
 Remove all of a worksheet's headers and footers and their options. Returns `false` if it
 had none.
 
 The file must be open for writing (`mode="rw"`).
 """
-function removeHeaderFooter(ws::Worksheet)::Bool
+function deleteHeaderFooter(ws::Worksheet)::Bool
     _require_writable(ws, "remove headers and footers")
     isempty(_sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("headerFooter",))) && return false
     _set_sheet_element!(ws, "headerFooter", Pair{String,String}[]; replace=true, kids=XML.Node[])

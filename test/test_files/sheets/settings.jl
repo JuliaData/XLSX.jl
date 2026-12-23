@@ -104,10 +104,10 @@
             @test XLSX.getTabColor(f["A"]) == "FF4682B4"
         end
 
-        @test XLSX.removeTabColor(s)
+        @test XLSX.deleteTabColor(s)
         @test isnothing(XLSX.getTabColor(s))
         @test isnothing(XLSX.first_element_with_tag(sheet_root(xf, "xl/worksheets/sheet1.xml"), "sheetPr"))   # emptied, so removed
-        @test !XLSX.removeTabColor(s)
+        @test !XLSX.deleteTabColor(s)
         SAVE_FILES && save_outfile(xf)
     end
 
@@ -121,7 +121,7 @@
         XLSX.setTabColor(s, "00FF00")
         pr = XLSX.first_element_with_tag(sheet_root(xf, "xl/worksheets/sheet1.xml"), "sheetPr")
         @test [XLSX.localname(c) for c in XLSX.xml_elements(pr)] == ["tabColor", "outlinePr"]
-        XLSX.removeTabColor(s)
+        XLSX.deleteTabColor(s)
         pr = XLSX.first_element_with_tag(sheet_root(xf, "xl/worksheets/sheet1.xml"), "sheetPr")
         @test [XLSX.localname(c) for c in XLSX.xml_elements(pr)] == ["outlinePr"]
     end
@@ -146,7 +146,7 @@
         r = XLSX.readxlsx(IOBuffer(bytes))
         @test XLSX.getTabColor(r["Trend"]) == "FF0000FF"
         @test XLSX.getSheetVisibility(r["Trend"]) == :hidden
-        @test XLSX.removeTabColor(chs)
+        @test XLSX.deleteTabColor(chs)
         @test isnothing(XLSX.getTabColor(chs))
         SAVE_FILES && save_outfile(xf)
     end
@@ -369,9 +369,9 @@
         @test XLSX.getPrintTitles(c) == (rows=1:2, cols=1:1)
         @test occursin(">Copy!\$A:\$A,Copy!\$1:\$2<", entry(roundtrip_bytes(xf), "xl/workbook.xml"))
 
-        @test XLSX.removePrintArea(s) && XLSX.removePrintTitles(s)
+        @test XLSX.deletePrintArea(s) && XLSX.deletePrintTitles(s)
         @test isnothing(XLSX.getPrintArea(s)) && isnothing(XLSX.getPrintTitles(s))
-        @test !XLSX.removePrintArea(s) && !XLSX.removePrintTitles(s)
+        @test !XLSX.deletePrintArea(s) && !XLSX.deletePrintTitles(s)
         @test !isnothing(XLSX.getPrintArea(c))                                # the copy keeps its own
         SAVE_FILES && save_outfile(xf)
     end
@@ -433,9 +433,9 @@
         @test XLSX.getHeaderFooter(XLSX.copysheet!(s, "Copy")) == XLSX.getHeaderFooter(s)
         SAVE_FILES && save_outfile(xf)
 
-        @test XLSX.removeHeaderFooter(s)
+        @test XLSX.deleteHeaderFooter(s)
         @test isnothing(XLSX.getHeaderFooter(s)) && !("headerFooter" in sheet_tags(xf))
-        @test !XLSX.removeHeaderFooter(s)
+        @test !XLSX.deleteHeaderFooter(s)
         XLSX.setHeaderFooter(c; header="", footer="", differentFirst=false)             # emptied, so removed
         @test isnothing(XLSX.getHeaderFooter(c))
     end
@@ -494,7 +494,7 @@
 
         r = XLSX.readxlsx(IOBuffer(roundtrip_bytes(xf)))
         @test_throws XLSX.XLSXError XLSX.setHeaderFooter(r["A"]; header="x")
-        @test_throws XLSX.XLSXError XLSX.removeHeaderFooter(r["A"])
+        @test_throws XLSX.XLSXError XLSX.deleteHeaderFooter(r["A"])
     end
 
     @testset "chartsheets have no page setup or protection" begin

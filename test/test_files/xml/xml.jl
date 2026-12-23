@@ -301,11 +301,11 @@ end
         SAVE_FILES && save_outfile("trailing_out.xlsx")
         xf = XLSX.openxlsx("trailing_out.xlsx"; mode="rw")
         @test length(XLSX.getConditionalFormats(xf[1])) == 1
-        XLSX.clearConditionalFormats(xf[1], "A1:B3")
+        XLSX.deleteConditionalFormats(xf[1], "A1:B3")
         @test isempty(XLSX.getConditionalFormats(xf[1]))
         xf = XLSX.openxlsx(f; mode="rw")   # cleared on a sheet whose XML still has the tail
         XLSX.setConditionalFormat(xf[1], "A1:B3", :cellIs)
-        XLSX.clearConditionalFormats(xf[1], "A1:B3")
+        XLSX.deleteConditionalFormats(xf[1], "A1:B3")
         @test isempty(XLSX.getConditionalFormats(xf[1]))
         rm(f)
 

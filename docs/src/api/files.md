@@ -73,7 +73,7 @@ XLSX.setSheetVisibility
 XLSX.getSheetVisibility
 XLSX.setTabColor
 XLSX.getTabColor
-XLSX.removeTabColor
+XLSX.deleteTabColor
 ```
 
 ## Sheet protection
@@ -104,13 +104,13 @@ XLSX.setPrintOptions
 XLSX.getPrintOptions
 XLSX.setPrintArea
 XLSX.getPrintArea
-XLSX.removePrintArea
+XLSX.deletePrintArea
 XLSX.setPrintTitles
 XLSX.getPrintTitles
-XLSX.removePrintTitles
+XLSX.deletePrintTitles
 XLSX.setHeaderFooter
 XLSX.getHeaderFooter
-XLSX.removeHeaderFooter
+XLSX.deleteHeaderFooter
 XLSX.headerFooterField
 XLSX.headerFooterFont
 ```

@@ -176,3 +176,25 @@
         @test XLSX.addComment(s, "B1", "a different cell is fine").ref == "B1"
     end
 end
+
+@testset "functions that take the file and a cell with its sheet" begin
+    xf = XLSX.newxlsx("my sheet")
+    ws = xf[1]
+    ws["A1:A5"] = collect(1:5)
+    XLSX.addComment(xf, "'my sheet'!A1", "note")
+    @test XLSX.getComment(xf, "'my sheet'!A1").text == XLSX.getComment(ws, "A1").text == "note"
+    @test XLSX.deleteComment(xf, "'my sheet'!A1")
+    @test isnothing(XLSX.getComment(ws, "A1"))
+    XLSX.addThreadedComment(xf, "my sheet!A2", "first"; author="A")
+    XLSX.addThreadedReply(xf, "my sheet!A2", "second"; author="B")
+    XLSX.setThreadedCommentResolved(xf, "my sheet!A2", true)
+    @test XLSX.getThreadedComment(xf, "my sheet!A2") == XLSX.getThreadedComment(ws, "A2")
+    @test XLSX.deleteThreadedComment(xf, "my sheet!A2")
+    XLSX.addHyperlink(xf, "my sheet!A3"; url="https://example.com")
+    @test XLSX.getHyperlink(xf, "my sheet!A3") == XLSX.getHyperlink(ws, "A3") !== nothing
+    @test XLSX.deleteHyperlink(xf, "my sheet!A3")
+    XLSX.addDataValidation(ws, "A4"; type=:whole, operator=:between, formula1=1, formula2=9)
+    @test XLSX.getDataValidation(xf, "my sheet!A4") !== nothing
+    @test_throws XLSX.XLSXError XLSX.getComment(xf, "A1")          # no sheet
+    @test_throws XLSX.XLSXError XLSX.getComment(xf, "other!A1")
+end

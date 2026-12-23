@@ -67,11 +67,11 @@
         XLSX.setIgnoredErrors(s, "ids"; numberStoredAsText=true)
         @test XLSX.getIgnoredErrors(s, "H9") == [:calculatedColumn] && XLSX.getIgnoredErrors(s, "J2") == [:numberStoredAsText]
 
-        @test XLSX.removeIgnoredErrors(s, "H8:H9")
-        @test !XLSX.removeIgnoredErrors(s, "H8:H9")
+        @test XLSX.deleteIgnoredErrors(s, "H8:H9")
+        @test !XLSX.deleteIgnoredErrors(s, "H8:H9")
         @test isempty(XLSX.getIgnoredErrors(s, "H8"))
-        @test XLSX.removeIgnoredErrors(s)
-        @test isempty(XLSX.getIgnoredErrors(s)) && !XLSX.removeIgnoredErrors(s)
+        @test XLSX.deleteIgnoredErrors(s)
+        @test isempty(XLSX.getIgnoredErrors(s)) && !XLSX.deleteIgnoredErrors(s)
         @test !("ignoredErrors" in [XLSX.localname(c) for c in XLSX.xml_elements(XLSX._sheet_root(s))])
         XLSX.setIgnoredErrors(s, "A1"; formula=true)
         XLSX.setIgnoredErrors(s, "A1"; formula=false)                                 # emptied, so removed
@@ -123,7 +123,7 @@
         r = roundtrip(xf)
         @test isempty(XLSX.getIgnoredErrors(r[1]))
         @test_throws XLSX.XLSXError XLSX.setIgnoredErrors(r[1], "A1"; formula=true)
-        @test_throws XLSX.XLSXError XLSX.removeIgnoredErrors(r[1])
+        @test_throws XLSX.XLSXError XLSX.deleteIgnoredErrors(r[1])
         c = XLSX.Charts.addChart(xf, :line; sheetname="Chart")
         @test_throws XLSX.XLSXError XLSX.setIgnoredErrors(xf["Chart"], "A1"; formula=true)
     end
