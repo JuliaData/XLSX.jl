@@ -35,8 +35,10 @@ julia> getFormat(sh, 1, 1)
 ```
 """
 function getFormat end
-getFormat(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,CellFormat} = process_get_sheetcell(getFormat, xl, sheetcell)
-getFormat(ws::Worksheet, cellref::CellRef)::Union{Nothing,CellFormat} = process_get_cellref(getFormat, ws, cellref)
+getFormat(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,CellFormat} =
+    process_get_sheetcell(getFormat, xl, sheetcell)
+getFormat(ws::Worksheet, cellref::CellRef)::Union{Nothing,CellFormat} =
+    process_get_cellref(getFormat, ws, cellref)
 getFormat(ws::Worksheet, cr::AbstractString) = process_get_cellname(getFormat, ws, cr)
 getFormat(ws::Worksheet, row::Integer, col::Integer) = getFormat(ws, CellRef(row, col))
 
@@ -45,18 +47,19 @@ function getFormat(wb::Workbook, cell_style::XML.Node)::Union{Nothing,CellFormat
 
     haskey(cell_style, "numFmtId") || return nothing
 
-    numfmtid_int      = parse(Int, cell_style["numFmtId"])
-    applynumberformat = haskey(cell_style, "applyNumberFormat") ? cell_style["applyNumberFormat"] : "0"
-    format_atts       = Dict{String,Union{Dict{String,String},Nothing}}()
+    numfmtid_int = parse(Int, cell_style["numFmtId"])
+    applynumberformat =
+        haskey(cell_style, "applyNumberFormat") ? cell_style["applyNumberFormat"] : "0"
+    format_atts = Dict{String,Union{Dict{String,String},Nothing}}()
 
     if numfmtid_int >= PREDEFINED_NUMFMT_COUNT
         # Custom format — look up in the cached numFmtId => formatCode map
         cache = get_numFmt_cache(wb)
-        haskey(cache, numfmtid_int) || throw(XLSXError("No format definition found for numFmtId $numfmtid_int."))
+        haskey(cache, numfmtid_int) ||
+            throw(XLSXError("No format definition found for numFmtId $numfmtid_int."))
 
         format_atts["numFmt"] = Dict(
-            "numFmtId"   => string(numfmtid_int),
-            "formatCode" => cache[numfmtid_int]
+            "numFmtId" => string(numfmtid_int), "formatCode" => cache[numfmtid_int]
         )
 
     else
@@ -66,11 +69,14 @@ function getFormat(wb::Workbook, cell_style::XML.Node)::Union{Nothing,CellFormat
         # doesn't define (23-36, 41-44, 50-81) has no code XLSX.jl can know, so
         # `format` has no "numFmt" entry for it.
         cache = get_numFmt_cache(wb)
-        code = haskey(cache, numfmtid_int) ? cache[numfmtid_int] : get(builtinFormats, string(numfmtid_int), nothing)
+        code = if haskey(cache, numfmtid_int)
+            cache[numfmtid_int]
+        else
+            get(builtinFormats, string(numfmtid_int), nothing)
+        end
         if !isnothing(code)
             format_atts["numFmt"] = Dict(
-                "numFmtId"   => string(numfmtid_int),
-                "formatCode" => code
+                "numFmtId" => string(numfmtid_int), "formatCode" => code
             )
         end
     end
@@ -170,7 +176,11 @@ define_percell_spec_methods(:setFormat, :_setFormat, :FormatSpec)
 # The `numFmtId` of `format`, as `setFormat` takes it: a built-in format's id, or the id
 # of a custom format, added to the workbook if new.
 _format_id(wb::Workbook, format::AbstractString)::Int =
-    haskey(BUILTIN_FORMAT_CODES, format) ? BUILTIN_FORMAT_CODES[format] : get_new_formatId(wb, String(format))
+    if haskey(BUILTIN_FORMAT_CODES, format)
+        BUILTIN_FORMAT_CODES[format]
+    else
+        get_new_formatId(wb, String(format))
+    end
 
 function _setFormat(sh::Worksheet, cellref::CellRef; spec::FormatSpec)::Int
     (; format) = spec
@@ -186,7 +196,7 @@ function _setFormat(sh::Worksheet, cellref::CellRef; spec::FormatSpec)::Int
 
     # Worked out once for each starting style in the call (see `StyleMemo`).
     new_formatid, newstyle = get!(spec.memo, cell.style) do
-        _restyle_format(sh, allXfNodes, cell.style, format)
+        return _restyle_format(sh, allXfNodes, cell.style, format)
     end
     _updatecell!(sh, cell; style=newstyle)
 
@@ -194,17 +204,22 @@ function _setFormat(sh::Worksheet, cellref::CellRef; spec::FormatSpec)::Int
 end
 
 # The numFmtId, and the style, that `setFormat` gives a cell of style `style`.
-function _restyle_format(sh::Worksheet, allXfNodes::Vector{XML.Node}, style::UInt32, format::String)::Tuple{Int,UInt32}
+function _restyle_format(
+    sh::Worksheet, allXfNodes::Vector{XML.Node}, style::UInt32, format::String
+)::Tuple{Int,UInt32}
     wb = get_workbook(sh)
     getFormat(wb, styles_cell_xf(allXfNodes, style))   # throws, as before, for a format it can't read
     new_formatid = _format_id(wb, format)
 
     # numFmtId == 0 is the "General" default format — applyNumberFormat is redundant for it
-    atts = new_formatid == 0 ?
-        (["numFmtId"],                    [string(new_formatid)]) :
+    atts = if new_formatid == 0
+        (["numFmtId"], [string(new_formatid)])
+    else
         (["numFmtId", "applyNumberFormat"], [string(new_formatid), "1"])
+    end
 
-    newstyle   = update_template_xf(sh, allXfNodes, CellDataFormat(style), atts[1], atts[2]).id
+    newstyle =
+        update_template_xf(sh, allXfNodes, CellDataFormat(style), atts[1], atts[2]).id
     return new_formatid, newstyle
 end
 
@@ -247,4 +262,10 @@ julia> setUniformFormat(sh, "B2,A5:D22")                   # Copy `Format` from 
 ```
 """
 function setUniformFormat end
-define_uniform_spec_methods(:setUniformFormat, :_setUniformFormat, :_setFormat, :FormatSpec, ["numFmtId", "applyNumberFormat"])
+define_uniform_spec_methods(
+    :setUniformFormat,
+    :_setUniformFormat,
+    :_setFormat,
+    :FormatSpec,
+    ["numFmtId", "applyNumberFormat"],
+)

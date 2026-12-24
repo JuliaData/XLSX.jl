@@ -45,7 +45,7 @@ exists unless you pass `overwrite=true`:
 
 ```julia
 julia> XLSX.writexlsx("report.xlsx", xf)
-ERROR: XLSXError: Output file report.xlsx already exists.
+ERROR: SpreadsheetError: Output file report.xlsx already exists.
 
 julia> XLSX.writexlsx("report.xlsx", xf; overwrite=true)
 "C:\\Users\\...\\report.xlsx"

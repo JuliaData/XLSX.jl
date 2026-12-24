@@ -456,7 +456,7 @@ and Excel shows that value instead of a box until the cell holds `TRUE` or `FALS
 it does for a checkbox added in Excel.
 
 The cells' other formatting is kept, and a font, fill or border set later keeps the
-checkbox. [`XLSX.removeCheckbox`](@ref) takes checkboxes away, leaving the values.
+checkbox. [`XLSX.deleteCheckbox`](@ref) takes checkboxes away, leaving the values.
 Checkboxes need Excel 365; older versions of Excel show `TRUE` and `FALSE`.
 
 ## Rich text formats

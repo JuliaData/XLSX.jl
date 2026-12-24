@@ -54,6 +54,66 @@ Deprecated, and still working:
 | `getLabelPosition` | `getDataLabelPosition` |
 | `getChartLegend` | `getLegendPos`, `getLegendOverlay`, `getLegendShapeProps`, `getLegendTextProps` |
 
+## Other changes since v0.13.5
+
+### A sheet name already in use is an error
+
+`addsheet!`, `copysheet!` and `streamxlsx` used to add a number to a name the workbook
+already had, so a second `addsheet!(xf, "Data")` made `Data 1`. They now throw an
+`XLSXError`. Leave the name out to have one made, or check `sheetnames(xf)` first.
+
+Names Excel refuses are errors too: one that starts or ends with an apostrophe, one that
+holds a control character, and `History`.
+
+### Cells off the sheet are errors
+
+A row outside 1 to 1,048,576 or a column outside 1 to 16,384 (`XFD`) is an `XLSXError`,
+in `CellRef` as in `ws[row, column]`.
+
+### Removal functions are named `delete…`
+
+`removePanes` is now `deletePanes`, and so on for each `remove…` function, and
+`clearConditionalFormats` is `deleteConditionalFormats`. The older names still work.
+
+### `getRowHeight` of an empty row is `nothing`
+
+It was `-1`, while a row in use with no height set gave `nothing`.
+
+### `setdata!` and `getSparklines` are exported
+
+If another package you use exports either name, write `XLSX.setdata!`.
+
+### Dates before March 1900
+
+Excel numbers the days from 1900-01-01 to 1900-02-28 differently from later ones, because
+it counts a 29 February 1900. XLSX.jl now does the same. A file it saved earlier with such
+dates reads a day later than the date written, as it already did in Excel.
+
+A date before 1900-01-01 (or 1904-01-01, in a workbook using the 1904 date system) is an
+`XLSXError`. Write it as text, with `string(date)`.
+
+### Errors are shown as `SpreadsheetError`
+
+An error from this package now prints as `SpreadsheetError: …`, where it was
+`XLSXError: …`. [`XLSX.XLSXError`](@ref) is still its name in code: `e isa XLSX.XLSXError`,
+`@test_throws XLSX.XLSXError …` and `e.msg` work as before.
+
+Code that looks for `"XLSXError"` in the printed error no longer finds it. Test the type
+instead:
+
+```julia
+occursin("XLSXError", sprint(showerror, e))   # now false
+e isa XLSX.XLSXError                          # works in every version
+```
+
+The wording of some messages has changed too, such as those for a table that doesn't fit
+on a sheet or a column name that isn't valid.
+
+### Cell references sort row by row
+
+`CellRef`s and `CellRange`s sort by row, then by column: `A1`, `B1`, `A2`, `A10`. They sorted
+as text, with `A10` before `A2`.
+
 ## Behaviour changes in v0.13 patch releases
 
 The v0.13.x patch releases fixed many edge cases. A few of the fixes change

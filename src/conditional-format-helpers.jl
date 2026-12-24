@@ -1,7 +1,7 @@
 #
 # ---- Some random helper functions
 #
-function isValidKw(kw::String, val::Union{String, Nothing}, valid::Vector{String})
+function isValidKw(kw::String, val::Union{String,Nothing}, valid::Vector{String})
     if isnothing(val) || val ∈ valid
         return true
     else
@@ -58,25 +58,62 @@ end
 # setters accept the same forms.
 function define_cf_address_methods(F::Symbol)
     @eval begin
-        $F(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon; kw...) = process_colon($F, ws, row, nothing; kw...)
-        $F(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}; kw...) = process_colon($F, ws, nothing, col; kw...)
-        $F(ws::Worksheet, ::Colon, ::Colon; kw...) = process_colon($F, ws, nothing, nothing; kw...)
+        $F(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon; kw...) =
+            process_colon($F, ws, row, nothing; kw...)
+        $F(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}; kw...) =
+            process_colon($F, ws, nothing, col; kw...)
+        $F(ws::Worksheet, ::Colon, ::Colon; kw...) =
+            process_colon($F, ws, nothing, nothing; kw...)
         $F(ws::Worksheet, ::Colon; kw...) = process_colon($F, ws, nothing, nothing; kw...)
-        $F(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, col::Union{Integer,UnitRange{<:Integer}}; kw...) = $F(ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))); kw...)
+        $F(
+            ws::Worksheet,
+            row::Union{Integer,UnitRange{<:Integer}},
+            col::Union{Integer,UnitRange{<:Integer}};
+            kw...,
+        ) = $F(
+            ws,
+            CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col)));
+            kw...,
+        )
         $F(ws::Worksheet, cell::CellRef; kw...) = $F(ws, CellRange(cell, cell); kw...)
-        $F(ws::Worksheet, cell::SheetCellRef; kw...) = do_sheet_names_match(ws, cell) && $F(ws, CellRange(cell.cellref, cell.cellref); kw...)
-        $F(ws::Worksheet, rng::SheetCellRange; kw...) = do_sheet_names_match(ws, rng) && $F(ws, rng.rng; kw...)
-        $F(ws::Worksheet, rng::SheetColumnRange; kw...) = do_sheet_names_match(ws, rng) && $F(ws, rng.colrng; kw...)
-        $F(ws::Worksheet, rng::SheetRowRange; kw...) = do_sheet_names_match(ws, rng) && $F(ws, rng.rowrng; kw...)
+        $F(ws::Worksheet, cell::SheetCellRef; kw...) =
+            do_sheet_names_match(ws, cell) &&
+            $F(ws, CellRange(cell.cellref, cell.cellref); kw...)
+        $F(ws::Worksheet, rng::SheetCellRange; kw...) =
+            do_sheet_names_match(ws, rng) && $F(ws, rng.rng; kw...)
+        $F(ws::Worksheet, rng::SheetColumnRange; kw...) =
+            do_sheet_names_match(ws, rng) && $F(ws, rng.colrng; kw...)
+        $F(ws::Worksheet, rng::SheetRowRange; kw...) =
+            do_sheet_names_match(ws, rng) && $F(ws, rng.rowrng; kw...)
         $F(ws::Worksheet, rng::RowRange; kw...) = process_rowranges($F, ws, rng; kw...)
-        $F(ws::Worksheet, rng::ColumnRange; kw...) = process_columnranges($F, ws, rng; kw...)
-        $F(xl::XLSXFile, sheetcell::AbstractString; kw...)::Int = process_sheetcell($F, xl, sheetcell; kw...)
-        $F(ws::Worksheet, ref_or_rng::AbstractString; kw...)::Int = process_ranges($F, ws, ref_or_rng; kw...)
-        $F(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, ::Colon; kw...) = process_cf_veccolon($F, ws, row, nothing; kw...)
-        $F(ws::Worksheet, ::Colon, col::Union{Vector{Int},StepRange{<:Integer}}; kw...) = process_cf_veccolon($F, ws, nothing, col; kw...)
-        $F(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, col::Union{Vector{Int},StepRange{<:Integer}}; kw...) = process_cf_vecint($F, ws, row, col; kw...)
-        $F(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, col::Union{Integer,UnitRange{<:Integer}}; kw...) = process_cf_vecint($F, ws, row, col; kw...)
-        $F(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, col::Union{Vector{Int},StepRange{<:Integer}}; kw...) = process_cf_vecint($F, ws, row, col; kw...)
+        $F(ws::Worksheet, rng::ColumnRange; kw...) =
+            process_columnranges($F, ws, rng; kw...)
+        $F(xl::XLSXFile, sheetcell::AbstractString; kw...)::Int =
+            process_sheetcell($F, xl, sheetcell; kw...)
+        $F(ws::Worksheet, ref_or_rng::AbstractString; kw...)::Int =
+            process_ranges($F, ws, ref_or_rng; kw...)
+        $F(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, ::Colon; kw...) =
+            process_cf_veccolon($F, ws, row, nothing; kw...)
+        $F(ws::Worksheet, ::Colon, col::Union{Vector{Int},StepRange{<:Integer}}; kw...) =
+            process_cf_veccolon($F, ws, nothing, col; kw...)
+        $F(
+            ws::Worksheet,
+            row::Union{Integer,UnitRange{<:Integer}},
+            col::Union{Vector{Int},StepRange{<:Integer}};
+            kw...,
+        ) = process_cf_vecint($F, ws, row, col; kw...)
+        $F(
+            ws::Worksheet,
+            row::Union{Vector{Int},StepRange{<:Integer}},
+            col::Union{Integer,UnitRange{<:Integer}};
+            kw...,
+        ) = process_cf_vecint($F, ws, row, col; kw...)
+        $F(
+            ws::Worksheet,
+            row::Union{Vector{Int},StepRange{<:Integer}},
+            col::Union{Vector{Int},StepRange{<:Integer}};
+            kw...,
+        ) = process_cf_vecint($F, ws, row, col; kw...)
     end
     return nothing
 end
@@ -101,7 +138,7 @@ function add_cf_to_XML(ws, new_cf)
     l = insert_index(root, "conditionalFormatting", WORKSHEET_ORDER)
     len = length(root)
     if l != len
-        _insert_child!(root, l+1, new_cf)
+        _insert_child!(root, l + 1, new_cf)
     else
         push!(root, new_cf)
     end
@@ -111,10 +148,9 @@ function next_cf_priority!(ws::Worksheet)::Int
         # One-time O(n) scan over whatever rules already exist (e.g. in a
         # file opened with existing conditional formatting). Every
         # subsequent call is O(1).
-        allcfs    = allCfs(ws)
-        allextcfs = allExtCfs(ws)
-        old_cf    = append!(getConditionalFormats(ws, allcfs), getConditionalExtFormats(ws, allextcfs))
-        ws.next_cf_priority = isempty(old_cf) ? 1 : maximum(last(x).priority for x in old_cf) + 1
+        old_cf = getConditionalFormats(ws)
+        ws.next_cf_priority =
+            isempty(old_cf) ? 1 : maximum(last(x).priority for x in old_cf) + 1
     end
     pr = ws.next_cf_priority
     ws.next_cf_priority += 1
@@ -138,9 +174,13 @@ function update_worksheet_cfx!(cfx, ws, rng)
     elseif l == 1
         push!(matchcfs[1], cfx)
     else
-        throw(XLSXError("Too many conditional formatting blocks for range `$rng`. Must be one or none, found `$l`."))
+        throw(
+            XLSXError(
+                "Too many conditional formatting blocks for range `$rng`. Must be one or none, found `$l`.",
+            ),
+        )
     end
-    update_worksheets_xml!(get_xlsxfile(ws))
+    return update_worksheets_xml!(get_xlsxfile(ws))
 end
 #
 # --- Conditional formats relying on Excel 2010 extensions
@@ -163,7 +203,12 @@ end
 const X14_CF_EXT_URI = "{78C0D931-6437-407d-A8EE-F0AAD7539E65}"
 
 function _x14_cf_ext(extlst::XML.Node)
-    i = findfirst(e -> localname(e) == "ext" && uppercase(get(e, "uri", "")) == uppercase(X14_CF_EXT_URI), xml_elements(extlst))
+    i = findfirst(
+        e ->
+            localname(e) == "ext" &&
+            uppercase(get(e, "uri", "")) == uppercase(X14_CF_EXT_URI),
+        xml_elements(extlst),
+    )
     return isnothing(i) ? nothing : xml_elements(extlst)[i]
 end
 
@@ -211,7 +256,7 @@ function update_worksheet_ext_cfx!(cfx, ws, rng)
     matchcfs = filter(allcfs) do x
         els = xml_elements(x)
         s = findlast(e -> localname(e) == "sqref", els)
-        !isnothing(s) && XML.simple_value(els[s]) == sq
+        return !isnothing(s) && XML.simple_value(els[s]) == sq
     end
     l = length(matchcfs)
     if l == 0                                                   # No existing conditional formatting blocks for this range so create a new one.
@@ -222,26 +267,30 @@ function update_worksheet_ext_cfx!(cfx, ws, rng)
     elseif l == 1                                               # Existing conditional formatting block found for this range so add new rule to that block.
         pushfirst!(matchcfs[1], cfx)
     else
-        throw(XLSXError("Too many conditional formatting blocks for range `$rng`. Must be one or none, found `$l`."))
+        throw(
+            XLSXError(
+                "Too many conditional formatting blocks for range `$rng`. Must be one or none, found `$l`.",
+            ),
+        )
     end
-    update_worksheets_xml!(get_xlsxfile(ws))
+    return update_worksheets_xml!(get_xlsxfile(ws))
 end
 function get_x14_icon(x14set)
-    rule = XML.Element("x14:cfRule", type="iconSet", priority="1", id="XXXX-xxxx-XXXX") # replace id with UUID generated at time of use.
+    rule = XML.Element("x14:cfRule"; type="iconSet", priority="1", id="XXXX-xxxx-XXXX") # replace id with UUID generated at time of use.
     if x14set == "Custom"
-        icon = XML.Element("x14:iconSet", iconSet="3Arrows", custom="1")
+        icon = XML.Element("x14:iconSet"; iconSet="3Arrows", custom="1")
     else
-        icon = XML.Element("x14:iconSet", iconSet=x14set)
+        icon = XML.Element("x14:iconSet"; iconSet=x14set)
     end
-    if x14set=="5Boxes"
-        vals=[0, 20, 40, 60, 80]
-    elseif x14set=="Custom"
-        vals=[0]
+    if x14set == "5Boxes"
+        vals = [0, 20, 40, 60, 80]
+    elseif x14set == "Custom"
+        vals = [0]
     else
-        vals=[0, 33, 67]
+        vals = [0, 33, 67]
     end
     for v in vals
-        cfvo = XML.Element("x14:cfvo", type="percent")
+        cfvo = XML.Element("x14:cfvo"; type="percent")
         push!(cfvo, XML.Element("xm:f", XML.Text(v)))
         push!(icon, cfvo)
     end
@@ -263,13 +312,26 @@ end
 # `formula`, a fixed cell reference or a number. `name` is the keywords' prefix
 # (`min`, `mid`, ...), so errors name the keyword at fault.
 function _check_cfvo(name::AbstractString, type, val, types; optional::Bool=true)
-    (optional && isnothing(type)) || type in types ||
-        throw(XLSXError("Invalid $(name)_type: $type. Valid options are: $(join(types, ", "))."))
-    type in ("percentile", "percent", "num", "formula") && isnothing(val) &&
+    (optional && isnothing(type)) ||
+        type in types ||
+        throw(
+            XLSXError(
+                "Invalid $(name)_type: $type. Valid options are: $(join(types, ", "))."
+            ),
+        )
+    type in ("percentile", "percent", "num", "formula") &&
+        isnothing(val) &&
         throw(XLSXError("A $(name)_type of `$type` needs a $(name)_val."))
-    (!isnothing(type) && type == "formula") || isnothing(val) || is_valid_fixed_cellname(val) ||
-        is_valid_fixed_sheet_cellname(val) || !isnothing(tryparse(Float64, val)) ||
-        throw(XLSXError("Invalid $(name)_val: `$val`. Valid options (unless $(name)_type is `formula`) are a CellRef (e.g. `\$A\$1`) or a number."))
+    (!isnothing(type) && type == "formula") ||
+        isnothing(val) ||
+        is_valid_fixed_cellname(val) ||
+        is_valid_fixed_sheet_cellname(val) ||
+        !isnothing(tryparse(Float64, val)) ||
+        throw(
+            XLSXError(
+                "Invalid $(name)_val: `$val`. Valid options (unless $(name)_type is `formula`) are a CellRef (e.g. `\$A\$1`) or a number.",
+            ),
+        )
     return nothing
 end
 #
@@ -280,7 +342,7 @@ function Add_Cf_Dx(wb::Workbook, new_dx::XML.Node)::DxFormat
     xroot = styles_xmlroot(wb)
     pfx = get_prefix("xl/styles.xml", get_xlsxfile(wb))
     pfx = pfx == "" ? pfx : pfx * ":"
-    
+
     i, j = get_idces(xroot, "styleSheet", "dxfs")
 
     if isnothing(j)
@@ -288,14 +350,23 @@ function Add_Cf_Dx(wb::Workbook, new_dx::XML.Node)::DxFormat
         # in its place in the schema's order, before the parts that follow it.
         root = xroot[i]
         kids = XML.children(root)
-        k = findfirst(c -> XML.nodetype(c) == XML.Element &&
-                           localname(c) in ("tableStyles", "colors", "extLst"), kids)
-        _insert_child!(root, something(k, length(kids) + 1), XML.Element(pfx * "dxfs"; count = "0"))
+        k = findfirst(
+            c ->
+                XML.nodetype(c) == XML.Element &&
+                localname(c) in ("tableStyles", "colors", "extLst"),
+            kids,
+        )
+        _insert_child!(
+            root, something(k, length(kids) + 1), XML.Element(pfx * "dxfs"; count="0")
+        )
         i, j = get_idces(xroot, "styleSheet", "dxfs")
     end
     existing_dxf_elements_count = length(xml_elements(xroot[i][j]))
-    _count_matches(xroot[i][j], existing_dxf_elements_count) ||
-        throw(XLSXError("Wrong number of dxf elements found: $existing_dxf_elements_count. Expected $(xroot[i][j]["count"])."))
+    _count_matches(xroot[i][j], existing_dxf_elements_count) || throw(
+        XLSXError(
+            "Wrong number of dxf elements found: $existing_dxf_elements_count. Expected $(xroot[i][j]["count"]).",
+        ),
+    )
 
     #   Don't reuse duplicates here. Always create new!
     existingdx = xml_elements(xroot[i][j])
@@ -312,15 +383,21 @@ function Add_Cf_Dx(wb::Workbook, new_dx::XML.Node)::DxFormat
     _set_count!(xroot[i][j], existing_dxf_elements_count + 1)
 
     return DxFormat(existing_dxf_elements_count) # turns out this is the new index (because it's zero-based)
-
 end
-function get_dx(dxStyle::Union{Nothing,String}, format::Union{Nothing,Vector{<:Pair{String}}}, font::Union{Nothing,Vector{<:Pair{String}}}, border::Union{Nothing,Vector{<:Pair{String}}}, fill::Union{Nothing,Vector{<:Pair{String}}})::AbstractDict{String,<:AbstractDict{String}}
+function get_dx(
+    dxStyle::Union{Nothing,String},
+    format::Union{Nothing,Vector{<:Pair{String}}},
+    font::Union{Nothing,Vector{<:Pair{String}}},
+    border::Union{Nothing,Vector{<:Pair{String}}},
+    fill::Union{Nothing,Vector{<:Pair{String}}},
+)::AbstractDict{String,<:AbstractDict{String}}
     if isnothing(dxStyle)
         if all(isnothing.([border, fill, font, format]))
             dx = highlights["redfilltext"]
         else
             dx = Dict{String,Dict{String,Any}}()
-            for att in ["font" => font, "fill" => fill, "border" => border, "format" => format]
+            for att in
+                ["font" => font, "fill" => fill, "border" => border, "format" => format]
                 if !isnothing(last(att))
                     dxx = Dict{String,Any}()
                     for i in last(att)
@@ -333,7 +410,9 @@ function get_dx(dxStyle::Union{Nothing,String}, format::Union{Nothing,Vector{<:P
     elseif haskey(highlights, dxStyle)
         dx = highlights[dxStyle]
     else
-        throw(XLSXError("Invalid dxStyle: $dxStyle. Valid options are: $(keys(highlights))."))
+        throw(
+            XLSXError("Invalid dxStyle: $dxStyle. Valid options are: $(keys(highlights)).")
+        )
     end
     return dx
 end
@@ -348,7 +427,11 @@ function get_new_dx(wb::Workbook, dx::AbstractDict{String,<:AbstractDict{String}
             filldx = XML.Element("fill")
             patterndx = XML.Element("patternFill")
             for (y, z) in v
-                y in ["pattern", "bgColor", "fgColor"] || throw(XLSXError("Invalid fill attribute: $y. Valid options are: `pattern`, `bgColor`, `fgColor`."))
+                y in ["pattern", "bgColor", "fgColor"] || throw(
+                    XLSXError(
+                        "Invalid fill attribute: $y. Valid options are: `pattern`, `bgColor`, `fgColor`.",
+                    ),
+                )
                 if y in ["fgColor", "bgColor"]
                     push!(patterndx, _color_element(y, z))
                 elseif y == "pattern" && z != "none"
@@ -361,21 +444,35 @@ function get_new_dx(wb::Workbook, dx::AbstractDict{String,<:AbstractDict{String}
         elseif k == "font"
             fontdx = XML.Element("font")
             for (y, z) in v
-                y in ["color", "bold", "italic", "under", "strike"] || throw(XLSXError("Invalid font attribute: $y. Valid options are: `color`, `bold`, `italic`, `under`, `strike`."))
-                if     y == "color"                  ; push!(fontdx, _color_element(y, z))
-                elseif y == "bold"   && z == "true"  ; push!(fontdx, XML.Element("b"))   # `val="0"` would mean not bold
-                elseif y == "italic" && z == "true"  ; push!(fontdx, XML.Element("i"))
+                y in ["color", "bold", "italic", "under", "strike"] || throw(
+                    XLSXError(
+                        "Invalid font attribute: $y. Valid options are: `color`, `bold`, `italic`, `under`, `strike`.",
+                    ),
+                )
+                if y == "color"
+                    push!(fontdx, _color_element(y, z))
+                elseif y == "bold" && z == "true"
+                    push!(fontdx, XML.Element("b"))   # `val="0"` would mean not bold
+                elseif y == "italic" && z == "true"
+                    push!(fontdx, XML.Element("i"))
                 elseif y == "under"
-                    z ∈ ("none", "single", "double") || throw(XLSXError("Invalid font attribute value: under=$z. Valid options are: `none`, `single`, `double`."))
+                    z ∈ ("none", "single", "double") || throw(
+                        XLSXError(
+                            "Invalid font attribute value: under=$z. Valid options are: `none`, `single`, `double`.",
+                        ),
+                    )
                     z == "single" && push!(fontdx, XML.Element("u"))
                     z == "double" && push!(fontdx, XML.Element("u"; val="double"))
-                elseif y == "strike" && z == "true"  ; push!(fontdx, XML.Element(y))
+                elseif y == "strike" && z == "true"
+                    push!(fontdx, XML.Element(y))
                 end
             end
             push!(new_dx, fontdx)
 
         elseif k == "border"
-            all(y in ["color", "style"] for y in keys(v)) || throw(XLSXError("Invalid border attribute. Valid options are: `color`, `style`."))
+            all(y in ["color", "style"] for y in keys(v)) || throw(
+                XLSXError("Invalid border attribute. Valid options are: `color`, `style`."),
+            )
             borderdx = XML.Element("border")
             cdx = haskey(v, "color") ? _color_element("color", v["color"]) : nothing
             sdx = get(v, "style", nothing)
@@ -390,7 +487,14 @@ function get_new_dx(wb::Workbook, dx::AbstractDict{String,<:AbstractDict{String}
         elseif k == "format"
             if haskey(v, "format")
                 new_formatId = get_new_formatId(wb, String(v["format"]))   # any AbstractString (#498)
-                push!(new_dx, XML.Element("numFmt"; numFmtId=string(new_formatId), formatCode=styles_numFmt_formatCode(wb, new_formatId)))
+                push!(
+                    new_dx,
+                    XML.Element(
+                        "numFmt";
+                        numFmtId=string(new_formatId),
+                        formatCode=styles_numFmt_formatCode(wb, new_formatId),
+                    ),
+                )
             end
         end
     end
@@ -412,18 +516,20 @@ _cf_sqref(rng::CellRange) = string(rng)
 _cf_sqref(ncr::NonContiguousRange) = join((string(a) for a in ncr.rng), " ")
 
 _cf_anchor(rng::CellRange) = rng.start
-_cf_anchor(ncr::NonContiguousRange) =
-    (a = first(ncr.rng); a isa CellRef ? a : a.start)
+_cf_anchor(ncr::NonContiguousRange) = (a=first(ncr.rng); a isa CellRef ? a : a.start)
 
 # The range of a conditional format's `sqref` as read, which may name whole
 # columns or rows (`A:A`, `1:3`).
-_cf_range(ws::Worksheet, sqref::AbstractString) = _sqref_range(ws, sqref, "a conditional format")
+function _cf_range(ws::Worksheet, sqref::AbstractString)
+    return _sqref_range(ws, sqref, "a conditional format")
+end
 
 function _check_cf_areas(ws::Worksheet, rng::CfRange)
     dim = get_dimension(ws)
     for a in _cf_areas(rng)
         r = a isa CellRef ? CellRange(a, a) : a
-        issubset(r, dim) || throw(XLSXError("Range `$a` goes outside worksheet dimension ($dim)."))
+        issubset(r, dim) ||
+            throw(XLSXError("Range `$a` goes outside worksheet dimension ($dim)."))
     end
     return nothing
 end
@@ -431,11 +537,15 @@ end
 _check_cf_range(ws::Worksheet, rng::CellRange) = _check_cf_areas(ws, rng)
 function _check_cf_range(ws::Worksheet, ncr::NonContiguousRange)
     do_sheet_names_match(ws, ncr)
-    isempty(ncr.rng) && throw(XLSXError("Cannot apply a conditional format to an empty range."))
+    isempty(ncr.rng) &&
+        throw(XLSXError("Cannot apply a conditional format to an empty range."))
     _check_cf_areas(ws, ncr)
     sq = _cf_sqref(ncr)
-    length(sq) > 2000 && throw(XLSXError(
-        "Range has too many separate areas for a conditional format (sqref is $(length(sq)) characters)."))
+    length(sq) > 2000 && throw(
+        XLSXError(
+            "Range has too many separate areas for a conditional format (sqref is $(length(sq)) characters).",
+        ),
+    )
     return nothing
 end
 
@@ -450,9 +560,9 @@ _to_colorant(s::AbstractString) = parse(Colors.Colorant, "#" * s[3:end])
 # Colorant -> "FFRRGGBB". LCHab interpolation can leave the sRGB gamut, so clamp.
 function _from_colorant(c)
     r = convert(Colors.RGB{Float64}, c)
-    return "FF" * Colors.hex(Colors.RGB{Float64}(clamp(r.r, 0, 1),
-                                                 clamp(r.g, 0, 1),
-                                                 clamp(r.b, 0, 1)), :RRGGBB)
+    return "FF" * Colors.hex(
+        Colors.RGB{Float64}(clamp(r.r, 0, 1), clamp(r.g, 0, 1), clamp(r.b, 0, 1)), :RRGGBB
+    )
 end
 
 # Interpolation is done in LCHab rather than RGB: an RGB path from green to red
@@ -460,24 +570,36 @@ end
 # RGB colors come back as "AARRGGBB"; theme colors are kept as given, so they stay
 # theme colors, but cannot be interpolated between.
 function _band_colors(spec, n::Int)::Vector
-    cols = [_is_theme_color(c) ? (_check_color(c); c) : get_color(c)
-            for c in (spec isa CellColor ? [spec] : spec)]
+    cols = [
+        _is_theme_color(c) ? (_check_color(c); c) : get_color(c) for
+        c in (spec isa CellColor ? [spec] : spec)
+    ]
 
     if length(cols) == n
         return cols
     elseif length(cols) == 2
         n == 1 && return [cols[1]]
-        any(_is_theme_color, cols) && throw(XLSXError(
-            "Theme colors cannot be interpolated between. Give RGB colors, or one color per band."))
+        any(_is_theme_color, cols) && throw(
+            XLSXError(
+                "Theme colors cannot be interpolated between. Give RGB colors, or one color per band.",
+            ),
+        )
         c1, c2 = convert.(Colors.LCHab, _to_colorant.(cols))
         return _from_colorant.(range(c1, c2; length=n))
     end
-    throw(XLSXError("`colors` must give either $n colors (one per band) or " *
-                    "2 colors to interpolate between, got $(length(cols))."))
+    return throw(
+        XLSXError(
+            "`colors` must give either $n colors (one per band) or " *
+            "2 colors to interpolate between, got $(length(cols)).",
+        ),
+    )
 end
 
 # Every value in a range as one flat vector. getdata gives a matrix for a
 # contiguous range and a vector of matrices, one per part, for a non-contiguous one.
-_cf_values(ws::Worksheet, rng) =
-    (d = getdata(ws, rng);
-     d isa AbstractMatrix ? vec(d) : reduce(vcat, vec.(d); init = Any[]))
+function _cf_values(ws::Worksheet, rng)
+    return (
+        d=getdata(ws, rng);
+        d isa AbstractMatrix ? vec(d) : reduce(vcat, vec.(d); init=Any[])
+    )
+end

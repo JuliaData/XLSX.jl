@@ -83,7 +83,7 @@ julia> XLSX.splitFreeze(sheet; nrows=3, ncols=2)
 
 ```julia
 
-julia> XLSX.removePanes(sheet)
+julia> XLSX.deletePanes(sheet)
 ```
 
 Removes any frozen or split panes, restoring a plain single-pane view.

@@ -84,15 +84,23 @@ function _setFont(sh::Worksheet, cellref::CellRef; spec::FontSpec)::Int
     _require_writable(sh, "set font")
 
     # Validate before any work
-    !isnothing(under) && under ∉ ("none", "single", "double") &&
-        throw(XLSXError("Invalid value for under: $under. Must be one of: `none`, `single`, `double`."))
-    !isnothing(size) && (size < 1 || size > 409) &&
+    !isnothing(under) &&
+        under ∉ ("none", "single", "double") &&
+        throw(
+            XLSXError(
+                "Invalid value for under: $under. Must be one of: `none`, `single`, `double`.",
+            ),
+        )
+    !isnothing(size) &&
+        (size < 1 || size > 409) &&
         throw(XLSXError("Invalid size value: $size. Must be between 1 and 409."))
 
     cell, allXfNodes = _format_target(sh, cellref, "font")
     # Worked out once for each starting style in the call (see `StyleMemo`). A string's
     # rich-text runs are still changed cell by cell.
-    new_fontid, newstyle = get!(() -> _restyle_font(sh, allXfNodes, cell.style, spec), spec.memo, cell.style)
+    new_fontid, newstyle = get!(
+        () -> _restyle_font(sh, allXfNodes, cell.style, spec), spec.memo, cell.style
+    )
     cell = _updatecell!(sh, cell; style=newstyle)
 
     if cell.datatype == CT_STRING
@@ -104,13 +112,15 @@ function _setFont(sh::Worksheet, cellref::CellRef; spec::FontSpec)::Int
 end
 
 # The font id, and the style, that `setFont` gives a cell of style `style`.
-function _restyle_font(sh::Worksheet, allXfNodes::Vector{XML.Node}, style::UInt32, spec::FontSpec)::Tuple{Int,UInt32}
+function _restyle_font(
+    sh::Worksheet, allXfNodes::Vector{XML.Node}, style::UInt32, spec::FontSpec
+)::Tuple{Int,UInt32}
     (; bold, italic, under, strike, size, color, name, vertAlign) = spec
     pfx = _styles_prefix(sh)
-    wb  = get_workbook(sh)
+    wb = get_workbook(sh)
 
-    cell_style    = styles_cell_xf(allXfNodes, style)
-    cell_font     = getFont(wb, cell_style)
+    cell_style = styles_cell_xf(allXfNodes, style)
+    cell_font = getFont(wb, cell_style)
     old_font_atts = cell_font.font
 
     new_font_atts = Dict{String,Union{Dict{String,String},Nothing}}()
@@ -154,10 +164,16 @@ function _restyle_font(sh::Worksheet, allXfNodes::Vector{XML.Node}, style::UInt3
     end
 
     # Drop "scheme" tag — Excel adds it but we don't want to propagate it
-    font_node  = buildNode("font", new_font_atts, pfx)
+    font_node = buildNode("font", new_font_atts, pfx)
     new_fontid = styles_add_cell_attribute(wb, font_node, "fonts")
 
-    newstyle   = update_template_xf(sh, allXfNodes, CellDataFormat(style), ["fontId", "applyFont"], [string(new_fontid), "1"]).id
+    newstyle = update_template_xf(
+        sh,
+        allXfNodes,
+        CellDataFormat(style),
+        ["fontId", "applyFont"],
+        [string(new_fontid), "1"],
+    ).id
     return new_fontid, newstyle
 end
 
@@ -219,8 +235,9 @@ julia> setUniformFont(sh, "B2,A5:D22")                                          
 ```
 """
 function setUniformFont end
-define_uniform_spec_methods(:setUniformFont, :_setUniformFont, :_setFont, :FontSpec, ["fontId", "applyFont"])
-
+define_uniform_spec_methods(
+    :setUniformFont, :_setUniformFont, :_setFont, :FontSpec, ["fontId", "applyFont"]
+)
 
 """
     getFont(sh::Worksheet, cr::String) -> ::Union{Nothing, CellFont}
@@ -274,12 +291,15 @@ julia> getFont(sh, 1, 1)
 """
 function getFont end
 getFont(ws::Worksheet, cr::AbstractString) = process_get_cellname(getFont, ws, cr)
-getFont(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,CellFont} = process_get_sheetcell(getFont, xl, sheetcell)
-getFont(ws::Worksheet, cellref::CellRef)::Union{Nothing,CellFont} = process_get_cellref(getFont, ws, cellref)
+getFont(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,CellFont} =
+    process_get_sheetcell(getFont, xl, sheetcell)
+getFont(ws::Worksheet, cellref::CellRef)::Union{Nothing,CellFont} =
+    process_get_cellref(getFont, ws, cellref)
 getFont(ws::Worksheet, row::Integer, col::Integer) = getFont(ws, CellRef(row, col))
-getDefaultFont(ws::Worksheet) = getFont(get_workbook(ws), styles_cell_xf(get_workbook(ws), 0))
+function getDefaultFont(ws::Worksheet)
+    return getFont(get_workbook(ws), styles_cell_xf(get_workbook(ws), 0))
+end
 function getFont(wb::Workbook, cell_style::XML.Node)::Union{Nothing,CellFont}
-
     _require_cache(wb, "get font")
 
     if haskey(cell_style, "fontId")

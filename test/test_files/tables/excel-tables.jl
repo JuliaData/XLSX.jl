@@ -60,7 +60,9 @@ end
 # attributes for a given column directly from the table's own XML part, since
 # `XLSX.Table` (by design) only exposes `has_totals_row::Bool`, not per-column
 # totals settings. Reuses the same internal accessors `settotals!` itself uses.
-function _totals_col_attrs(sheet::XLSX.Worksheet, table_name::AbstractString, col_name::AbstractString)
+function _totals_col_attrs(
+    sheet::XLSX.Worksheet, table_name::AbstractString, col_name::AbstractString
+)
     xf = XLSX.get_xlsxfile(sheet)
     t = XLSX.table(sheet, table_name)
 
@@ -76,12 +78,14 @@ function _totals_col_attrs(sheet::XLSX.Worksheet, table_name::AbstractString, co
     table_path = nothing
     for r_id in XLSX.get_worksheet_table_rids(xf, sheet)
         path = XLSX.get_worksheet_relationship_target(xf, sheet, r_id)
-        if XLSX.get_attr(XLSX.xml_root_element(XLSX.get_xml_data(xf, path)), "name") == table_name
+        if XLSX.get_attr(XLSX.xml_root_element(XLSX.get_xml_data(xf, path)), "name") ==
+            table_name
             table_path = path
             break
         end
     end
-    isnothing(table_path) && error("Internal test helper error: table part not found for `$table_name`.")
+    isnothing(table_path) &&
+        error("Internal test helper error: table part not found for `$table_name`.")
 
     # The table part itself is always fully parsed regardless of cache mode
     # (tables aren't touched by the streaming/eachrow lazy-fill machinery),
@@ -91,25 +95,30 @@ function _totals_col_attrs(sheet::XLSX.Worksheet, table_name::AbstractString, co
     col_idx = findfirst(==(col_name), t.columns)
     col_node = collect(XLSX.xml_elements(table_doc[i][j]))[col_idx]
 
-    func  = XLSX.get_attr(col_node, "totalsRowFunction", "")
+    func = XLSX.get_attr(col_node, "totalsRowFunction", "")
     label = XLSX.get_attr(col_node, "totalsRowLabel", "")
     return (func == "" ? nothing : func), (label == "" ? nothing : label)
-
 end
 
 function fresh_abc()
     f = XLSX.newxlsx()
     sh = f[1]
-    sh["A1"] = "a"; sh["B1"] = "b"; sh["C1"] = "c"
-    sh["A2"] = 1;   sh["B2"] = 2;   sh["C2"] = 3
+    sh["A1"] = "a"
+    sh["B1"] = "b"
+    sh["C1"] = "c"
+    sh["A2"] = 1
+    sh["B2"] = 2
+    sh["C2"] = 3
     XLSX.addtable!(sh, "A1:C2"; name="T")
     return sh
 end
 function fresh()
     f = XLSX.newxlsx()
     sh = f[1]
-    sh["A1"] = "x"; sh["B1"] = "y"
-    sh["A2"] = 1;   sh["B2"] = 10
+    sh["A1"] = "x"
+    sh["B1"] = "y"
+    sh["A2"] = 1
+    sh["B2"] = 10
     XLSX.addtable!(sh, "A1:B2"; name="T")
     return sh
 end
@@ -119,21 +128,33 @@ function make_readto_file(outfile)
     f = XLSX.newxlsx("First")
 
     sh1 = f["First"]
-    sh1["A1"] = "a"; sh1["B1"] = "b"
-    sh1["A2"] = 1;   sh1["B2"] = 10
-    sh1["A3"] = 2;   sh1["B3"] = 20
+    sh1["A1"] = "a"
+    sh1["B1"] = "b"
+    sh1["A2"] = 1
+    sh1["B2"] = 10
+    sh1["A3"] = 2
+    sh1["B3"] = 20
     XLSX.addtable!(sh1, "A1:B3"; name="TableOne")
 
     sh2 = XLSX.addsheet!(f, "Second")
-    sh2["A1"] = "id"; sh2["B1"] = "name"; sh2["C1"] = "score"
-    sh2["A2"] = 1;    sh2["B2"] = "alice"; sh2["C2"] = 10.5
-    sh2["A3"] = 2;    sh2["B3"] = "bob";   sh2["C3"] = 20.0
-    sh2["A4"] = 3;    sh2["B4"] = "carol"; sh2["C4"] = 15.25
+    sh2["A1"] = "id"
+    sh2["B1"] = "name"
+    sh2["C1"] = "score"
+    sh2["A2"] = 1
+    sh2["B2"] = "alice"
+    sh2["C2"] = 10.5
+    sh2["A3"] = 2
+    sh2["B3"] = "bob"
+    sh2["C3"] = 20.0
+    sh2["A4"] = 3
+    sh2["B4"] = "carol"
+    sh2["C4"] = 15.25
     XLSX.addtable!(sh2, "A1:C4"; name="TableTwo")
     # data outside the table, to confirm it isn't picked up
-    sh2["E1"] = "outside"; sh2["E2"] = "not in table"
+    sh2["E1"] = "outside"
+    sh2["E2"] = "not in table"
 
-    XLSX.writexlsx(outfile, f, overwrite=true)
+    XLSX.writexlsx(outfile, f; overwrite=true)
     SAVE_FILES && save_outfile(f)
     return outfile
 end
@@ -145,27 +166,42 @@ function make_multitable_file(outfile)
     f = XLSX.newxlsx("First")
 
     sh1 = f["First"]
-    sh1["A1"] = "a"; sh1["B1"] = "b"
-    sh1["A2"] = 1;   sh1["B2"] = 10
-    sh1["A3"] = 2;   sh1["B3"] = 20
+    sh1["A1"] = "a"
+    sh1["B1"] = "b"
+    sh1["A2"] = 1
+    sh1["B2"] = 10
+    sh1["A3"] = 2
+    sh1["B3"] = 20
     XLSX.addtable!(sh1, "A1:B3"; name="TableOne")
 
     sh2 = XLSX.addsheet!(f, "Second")
-    sh2["A1"] = "id"; sh2["B1"] = "name"; sh2["C1"] = "score"
-    sh2["A2"] = 1;    sh2["B2"] = "alice"; sh2["C2"] = 10.5
-    sh2["A3"] = 2;    sh2["B3"] = "bob";   sh2["C3"] = 20.0
-    sh2["A4"] = 3;    sh2["B4"] = "carol"; sh2["C4"] = 15.25
+    sh2["A1"] = "id"
+    sh2["B1"] = "name"
+    sh2["C1"] = "score"
+    sh2["A2"] = 1
+    sh2["B2"] = "alice"
+    sh2["C2"] = 10.5
+    sh2["A3"] = 2
+    sh2["B3"] = "bob"
+    sh2["C3"] = 20.0
+    sh2["A4"] = 3
+    sh2["B4"] = "carol"
+    sh2["C4"] = 15.25
     XLSX.addtable!(sh2, "A1:C4"; name="TableTwo")
     # data outside the table, to confirm it's never picked up
-    sh2["E1"] = "outside"; sh2["E2"] = "not in table"
-    sh2["A6"] = "below";   sh2["B6"] = "also not in table"
+    sh2["E1"] = "outside"
+    sh2["E2"] = "not in table"
+    sh2["A6"] = "below"
+    sh2["B6"] = "also not in table"
 
     sh3 = XLSX.addsheet!(f, "Third")
-    sh3["A1"] = "e"; sh3["B1"] = "f"
-    sh3["A2"] = 5;   sh3["B2"] = 6
+    sh3["A1"] = "e"
+    sh3["B1"] = "f"
+    sh3["A2"] = 5
+    sh3["B2"] = 6
     XLSX.addtable!(sh3, "A1:B2"; name="TableThree")
 
-    XLSX.writexlsx(outfile, f, overwrite=true)
+    XLSX.writexlsx(outfile, f; overwrite=true)
     SAVE_FILES && save_outfile(f)
     return outfile
 end
@@ -179,8 +215,8 @@ function _two_sheet_file()
         s[2, :] = ["north", 10]
         s[3, :] = ["south", 20]
     end
-    t1 = XLSX.addtable!(s1, "A1:B3"; name = "TblA")
-    t2 = XLSX.addtable!(s2, "A1:B3"; name = "TblB")
+    t1 = XLSX.addtable!(s1, "A1:B3"; name="TblA")
+    t2 = XLSX.addtable!(s2, "A1:B3"; name="TblB")
     return f, s1, s2, t1, t2
 end
 
@@ -281,7 +317,9 @@ end
         end
 
         @testset "consistent under enable_cache=false" begin
-            XLSX.openxlsx(joinpath(data_directory, "two_tables.xlsx"), enable_cache=false) do xf
+            XLSX.openxlsx(
+                joinpath(data_directory, "two_tables.xlsx"), enable_cache=false
+            ) do xf
                 sh = xf["Sheet1"]
                 tbls = XLSX.tables(sh)
 
@@ -302,8 +340,10 @@ end
         @testset "t.sheet identity is preserved" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
 
             XLSX.addtable!(sh, "A1:B2"; name="T")
             t = XLSX.table(sh, "T")
@@ -357,8 +397,9 @@ end
 
         @testset "workbook-wide lookup agrees with sheet-scoped" begin
             XLSX.openxlsx(joinpath(data_directory, "two_tables.xlsx")) do xf
-                @test tables_equal(XLSX.table(xf, "with_total"),
-                                XLSX.table(xf["Sheet2"], "with_total"))
+                @test tables_equal(
+                    XLSX.table(xf, "with_total"), XLSX.table(xf["Sheet2"], "with_total")
+                )
             end
         end
     end
@@ -388,7 +429,7 @@ end
             XLSX.openxlsx(outfile) do xf2
                 for sh_name in ("Sheet1", "Sheet2")
                     before = original_tables[sh_name]
-                    after  = XLSX.tables(xf2[sh_name])
+                    after = XLSX.tables(xf2[sh_name])
 
                     @test length(after) == length(before)
                     for t_before in before
@@ -458,9 +499,15 @@ end
             f = XLSX.newxlsx()
             sh = f[1]
 
-            sh["A1"] = "id"; sh["B1"] = "name"; sh["C1"] = "score"
-            sh["A2"] = 1; sh["B2"] = "alice"; sh["C2"] = 10.5
-            sh["A3"] = 2; sh["B3"] = "bob";   sh["C3"] = 20.0
+            sh["A1"] = "id"
+            sh["B1"] = "name"
+            sh["C1"] = "score"
+            sh["A2"] = 1
+            sh["B2"] = "alice"
+            sh["C2"] = 10.5
+            sh["A3"] = 2
+            sh["B3"] = "bob"
+            sh["C3"] = 20.0
 
             t = XLSX.addtable!(sh, "A1:C3"; name="MyTable")
 
@@ -482,14 +529,18 @@ end
         @testset "addtable! - auto-generated name" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "x"; sh["B1"] = "y"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "x"
+            sh["B1"] = "y"
+            sh["A2"] = 1
+            sh["B2"] = 2
 
             t = XLSX.addtable!(sh, "A1:B2")
             @test t.name == "Table1"
 
-            sh["D1"] = "p"; sh["E1"] = "q"
-            sh["D2"] = 1;   sh["E2"] = 2
+            sh["D1"] = "p"
+            sh["E1"] = "q"
+            sh["D2"] = 1
+            sh["E2"] = 2
             t2 = XLSX.addtable!(sh, "D1:E2")
             @test t2.name == "Table2"
             SAVE_FILES && save_outfile(f)
@@ -498,12 +549,18 @@ end
         @testset "addtable! - with style and totals row (empty row, no warning)" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "qty"; sh["B1"] = "price"
-            sh["A2"] = 3;     sh["B2"] = 9.99
-            sh["A3"] = 5;     sh["B3"] = 4.50
-            sh["A4"] = missing; sh["B4"] = missing  # totals row placeholder, genuinely empty
+            sh["A1"] = "qty"
+            sh["B1"] = "price"
+            sh["A2"] = 3
+            sh["B2"] = 9.99
+            sh["A3"] = 5
+            sh["B3"] = 4.50
+            sh["A4"] = missing
+            sh["B4"] = missing  # totals row placeholder, genuinely empty
 
-            t = @test_logs XLSX.addtable!(sh, "A1:B4"; name="Sales", style="TableStyleMedium9", has_totals_row=true)
+            t = @test_logs XLSX.addtable!(
+                sh, "A1:B4"; name="Sales", style="TableStyleMedium9", has_totals_row=true
+            )
 
             @test t.has_totals_row == true
             @test !isnothing(t.style)
@@ -514,14 +571,19 @@ end
         @testset "addtable! - has_totals_row with nonempty last row errors" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "qty";   sh["B1"] = "price"
-            sh["A2"] = 3;       sh["B2"] = 9.99
-            sh["A3"] = 5;       sh["B3"] = 4.50
+            sh["A1"] = "qty"
+            sh["B1"] = "price"
+            sh["A2"] = 3
+            sh["B2"] = 9.99
+            sh["A3"] = 5
+            sh["B3"] = 4.50
             # Excel refuses a file whose totals row holds a plain value such as 14.49.
-            sh["A4"] = "Total"; sh["B4"] = 14.49
+            sh["A4"] = "Total"
+            sh["B4"] = 14.49
 
             err = try
-                XLSX.addtable!(sh, "A1:B4"; name="Sales", has_totals_row=true); nothing
+                XLSX.addtable!(sh, "A1:B4"; name="Sales", has_totals_row=true)
+                nothing
             catch e
                 e
             end
@@ -542,11 +604,16 @@ end
         @testset "addtable! - has_totals_row=false always treats last row as data, even if blank" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "qty"; sh["B1"] = "price"
-            sh["A2"] = 3;     sh["B2"] = 9.99
-            sh["A3"] = missing; sh["B3"] = missing  # blank last row, but has_totals_row=false
+            sh["A1"] = "qty"
+            sh["B1"] = "price"
+            sh["A2"] = 3
+            sh["B2"] = 9.99
+            sh["A3"] = missing
+            sh["B3"] = missing  # blank last row, but has_totals_row=false
 
-            t = @test_logs XLSX.addtable!(sh, "A1:B3"; name="NoTotals", has_totals_row=false)
+            t = @test_logs XLSX.addtable!(
+                sh, "A1:B3"; name="NoTotals", has_totals_row=false
+            )
 
             @test t.has_totals_row == false
             @test t.ref == XLSX.CellRange("A1:B3")
@@ -556,12 +623,16 @@ end
         @testset "addtable! - name collisions" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="Dup")
 
-            sh["D1"] = "c"; sh["E1"] = "d"
-            sh["D2"] = 1;   sh["E2"] = 2
+            sh["D1"] = "c"
+            sh["E1"] = "d"
+            sh["D2"] = 1
+            sh["E2"] = 2
             @test_throws XLSX.XLSXError XLSX.addtable!(sh, "D1:E2"; name="Dup")
             SAVE_FILES && save_outfile(f)
         end
@@ -569,8 +640,10 @@ end
         @testset "addtable! - invalid header (empty cell)" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = missing
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = missing
+            sh["A2"] = 1
+            sh["B2"] = 2
             @test_throws XLSX.XLSXError XLSX.addtable!(sh, "A1:B2")
             SAVE_FILES && save_outfile(f)
         end
@@ -578,8 +651,10 @@ end
         @testset "addtable! - invalid header (duplicate names)" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "same"; sh["B1"] = "same"
-            sh["A2"] = 1;       sh["B2"] = 2
+            sh["A1"] = "same"
+            sh["B1"] = "same"
+            sh["A2"] = 1
+            sh["B2"] = 2
             @test_throws XLSX.XLSXError XLSX.addtable!(sh, "A1:B2")
             SAVE_FILES && save_outfile(f)
         end
@@ -587,8 +662,10 @@ end
         @testset "addtable! - displayName validation" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             @test_throws XLSX.XLSXError XLSX.addtable!(sh, "A1:B2"; name="has space")
             SAVE_FILES && save_outfile(f)
         end
@@ -603,10 +680,17 @@ end
             end
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             for n in ("T1", "t1", "R1C1", "R")
-                err = try XLSX.addtable!(sh, "A1:B2"; name=n); nothing catch e; e end
+                err = try
+                    XLSX.addtable!(sh, "A1:B2"; name=n)
+                    nothing
+                catch e
+                    e
+                end
                 @test err isa XLSX.XLSXError && occursin("cell address", err.msg)
             end
             @test isempty(XLSX.tables(sh))
@@ -633,8 +717,14 @@ end
             sh["A1:E8"] = "x"
             sh["B3:E3"] = ["Region" "N1" "N2" "N3"]
             XLSX.mergeCells(sh, "A3:C3") # leaves B3 and C3 missing
-            sh["B3"] = "Region"; sh["C3"] = "N1"
-            err = try XLSX.addtable!(sh, "B3:E7"; name="Overlaps"); nothing catch e; e end
+            sh["B3"] = "Region"
+            sh["C3"] = "N1"
+            err = try
+                XLSX.addtable!(sh, "B3:E7"; name="Overlaps")
+                nothing
+            catch e
+                e
+            end
             @test err isa XLSX.XLSXError && occursin("merged range `A3:C3`", err.msg)
             @test isempty(XLSX.tables(sh))
 
@@ -643,7 +733,12 @@ end
             @test t.ref == XLSX.CellRange("D4:G8")
 
             sh["H4:I4"] = ["h5" "h6"]
-            err = try XLSX.addtable!(sh, "G4:I8"; name="Clash"); nothing catch e; e end
+            err = try
+                XLSX.addtable!(sh, "G4:I8"; name="Clash")
+                nothing
+            catch e
+                e
+            end
             @test err isa XLSX.XLSXError && occursin("table `Clear`", err.msg)
             @test XLSX.addtable!(sh, "H4:I8"; name="Beside").ref == XLSX.CellRange("H4:I8")
             @test length(XLSX.tables(sh)) == 2
@@ -656,7 +751,12 @@ end
             sh["A1:D6"] = "x"
             sh["B2:C2"] = ["a" "b"]
             XLSX.addtable!(sh, "B2:C4"; name="T_merge")
-            err = try XLSX.mergeCells(sh, "A1:B2"); nothing catch e; e end
+            err = try
+                XLSX.mergeCells(sh, "A1:B2")
+                nothing
+            catch e
+                e
+            end
             @test err isa XLSX.XLSXError && occursin("table `T_merge`", err.msg)
             @test isnothing(XLSX.getMergedCells(sh))
             @test XLSX.mergeCells(sh, "A5:D6") == 0 # below the table
@@ -667,9 +767,12 @@ end
         @testset "addtable! - round trip (create -> save -> reopen)" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "id"; sh["B1"] = "value"
-            sh["A2"] = 1;    sh["B2"] = 100
-            sh["A3"] = 2;    sh["B3"] = 200
+            sh["A1"] = "id"
+            sh["B1"] = "value"
+            sh["A2"] = 1
+            sh["B2"] = 100
+            sh["A3"] = 2
+            sh["B3"] = 200
             XLSX.addtable!(sh, "A1:B3"; name="RoundTripTable", style="TableStyleLight1")
 
             SAVE_FILES && save_outfile(f)
@@ -700,8 +803,10 @@ end
         @testset "deletetable! - by name, single table" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="ToDelete")
 
             @test length(XLSX.tables(sh)) == 1
@@ -714,8 +819,10 @@ end
         @testset "deletetable! - by id" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             t = XLSX.addtable!(sh, "A1:B2"; name="ById")
 
             XLSX.deletetable!(sh, t.id)
@@ -727,12 +834,16 @@ end
             f = XLSX.newxlsx()
             sh = f[1]
 
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             t1 = XLSX.addtable!(sh, "A1:B2"; name="Keep")
 
-            sh["D1"] = "c"; sh["E1"] = "d"
-            sh["D2"] = 3;   sh["E2"] = 4
+            sh["D1"] = "c"
+            sh["E1"] = "d"
+            sh["D2"] = 3
+            sh["E2"] = 4
             t2 = XLSX.addtable!(sh, "D1:E2"; name="Remove")
 
             @test length(XLSX.tables(sh)) == 2
@@ -751,12 +862,16 @@ end
             f = XLSX.newxlsx()
             sh = f[1]
 
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="Keep")
 
-            sh["D1"] = "c"; sh["E1"] = "d"
-            sh["D2"] = 3;   sh["E2"] = 4
+            sh["D1"] = "c"
+            sh["E1"] = "d"
+            sh["D2"] = 3
+            sh["E2"] = 4
             XLSX.addtable!(sh, "D1:E2"; name="Remove")
 
             XLSX.deletetable!(sh, "Remove")
@@ -803,11 +918,13 @@ end
 
             XLSX.openxlsx(outfile) do xf2
                 @test length(XLSX.tables(xf2["Sheet1"])) == 1
-                @test XLSX.table(xf2["Sheet1"], "Age_height").columns == ["name", "age", "height"]
+                @test XLSX.table(xf2["Sheet1"], "Age_height").columns ==
+                    ["name", "age", "height"]
                 @test_throws KeyError XLSX.table(xf2["Sheet1"], "IO_Table")
 
                 @test length(XLSX.tables(xf2["Sheet2"])) == 1
-                @test XLSX.table(xf2["Sheet2"], "with_total").ref == XLSX.CellRange("A3:C11")
+                @test XLSX.table(xf2["Sheet2"], "with_total").ref ==
+                    XLSX.CellRange("A3:C11")
             end
 
             isfile(outfile) && rm(outfile)
@@ -816,15 +933,23 @@ end
         @testset "deletetable! - totals formulas rewritten to static ranges" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "revenue"; sh["B1"] = "cost"; sh["C1"] = "margin"
-            sh["A2"] = 100;       sh["B2"] = 60;     sh["C2"] = 40
-            sh["A3"] = 200;       sh["B3"] = 90;     sh["C3"] = 110
+            sh["A1"] = "revenue"
+            sh["B1"] = "cost"
+            sh["C1"] = "margin"
+            sh["A2"] = 100
+            sh["B2"] = 60
+            sh["C2"] = 40
+            sh["A3"] = 200
+            sh["B3"] = 90
+            sh["C3"] = 110
 
             XLSX.addtable!(sh, "A1:C3"; name="PnL")
-            XLSX.settotals!(sh, "PnL",
+            XLSX.settotals!(
+                sh,
+                "PnL",
                 "revenue" => :sum,
-                "cost"    => "Total",   # label only: no formula -> exercises the skip path
-                "margin"  => (:custom, "SUBTOTAL(109,PnL[revenue])-SUBTOTAL(109,PnL[cost])"),
+                "cost" => "Total",   # label only: no formula -> exercises the skip path
+                "margin" => (:custom, "SUBTOTAL(109,PnL[revenue])-SUBTOTAL(109,PnL[cost])"),
             )
 
             @test XLSX.table(sh, "PnL").ref == XLSX.CellRange("A1:C4")
@@ -861,8 +986,10 @@ end
             # has a genuinely empty totals cell.
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
 
             XLSX.addtable!(sh, "A1:B2"; name="T")
             XLSX.settotals!(sh, "T", "a" => :sum)   # b left with no totals content
@@ -924,9 +1051,12 @@ end
         @testset "settotals! - adds a totals row where none existed" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "qty";   sh["B1"] = "price"
-            sh["A2"] = 3;       sh["B2"] = 9.99
-            sh["A3"] = 5;       sh["B3"] = 4.50
+            sh["A1"] = "qty"
+            sh["B1"] = "price"
+            sh["A2"] = 3
+            sh["B2"] = 9.99
+            sh["A3"] = 5
+            sh["B3"] = 4.50
 
             XLSX.addtable!(sh, "A1:B3"; name="Sales")
             @test XLSX.table(sh, "Sales").has_totals_row == false
@@ -949,9 +1079,12 @@ end
         @testset "settotals! - errors if extension row already has content" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "qty"; sh["B1"] = "price"
-            sh["A2"] = 3;     sh["B2"] = 9.99
-            sh["A3"] = "oops"; sh["B3"] = 1  # occupies what would become the totals row
+            sh["A1"] = "qty"
+            sh["B1"] = "price"
+            sh["A2"] = 3
+            sh["B2"] = 9.99
+            sh["A3"] = "oops"
+            sh["B3"] = 1  # occupies what would become the totals row
 
             XLSX.addtable!(sh, "A1:B2"; name="Sales")  # table itself only spans A1:B2
             @test_throws XLSX.XLSXError XLSX.settotals!(sh, "Sales", "price" => :sum)
@@ -961,9 +1094,12 @@ end
         @testset "settotals! - label column" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "name"; sh["B1"] = "score"
-            sh["A2"] = "alice"; sh["B2"] = 10
-            sh["A3"] = "bob";   sh["B3"] = 20
+            sh["A1"] = "name"
+            sh["B1"] = "score"
+            sh["A2"] = "alice"
+            sh["B2"] = 10
+            sh["A3"] = "bob"
+            sh["B3"] = 20
 
             XLSX.addtable!(sh, "A1:B3"; name="Scores")
             t = XLSX.settotals!(sh, "Scores", "name" => "Grand Total", "score" => :sum)
@@ -984,15 +1120,23 @@ end
         @testset "settotals! - custom formula (:custom tuple)" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "revenue"; sh["B1"] = "cost"; sh["C1"] = "margin"
-            sh["A2"] = 100;       sh["B2"] = 60;     sh["C2"] = 40
-            sh["A3"] = 200;       sh["B3"] = 90;     sh["C3"] = 110
+            sh["A1"] = "revenue"
+            sh["B1"] = "cost"
+            sh["C1"] = "margin"
+            sh["A2"] = 100
+            sh["B2"] = 60
+            sh["C2"] = 40
+            sh["A3"] = 200
+            sh["B3"] = 90
+            sh["C3"] = 110
 
             XLSX.addtable!(sh, "A1:C3"; name="PnL")
-            t = XLSX.settotals!(sh, "PnL",
+            t = XLSX.settotals!(
+                sh,
+                "PnL",
                 "revenue" => :sum,
-                "cost"    => :sum,
-                "margin"  => (:custom, "PnL[revenue]-PnL[cost]"),
+                "cost" => :sum,
+                "margin" => (:custom, "PnL[revenue]-PnL[cost]"),
             )
 
             @test t.has_totals_row == true
@@ -1007,19 +1151,25 @@ end
         @testset "settotals! - rejects malformed custom tuple" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
 
-            @test_throws XLSX.XLSXError XLSX.settotals!(sh, "T", "b" => (:notcustom, "SUM(1,2)"))
+            @test_throws XLSX.XLSXError XLSX.settotals!(
+                sh, "T", "b" => (:notcustom, "SUM(1,2)")
+            )
             SAVE_FILES && save_outfile(f)
         end
 
         @testset "settotals! - unknown column name errors" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
 
             @test_throws XLSX.XLSXError XLSX.settotals!(sh, "T", "nope" => :sum)
@@ -1029,8 +1179,10 @@ end
         @testset "settotals! - unknown built-in function symbol errors" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
 
             @test_throws XLSX.XLSXError XLSX.settotals!(sh, "T", "b" => :median)
@@ -1040,8 +1192,10 @@ end
         @testset "settotals! - invalid value type errors" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
 
             @test_throws XLSX.XLSXError XLSX.settotals!(sh, "T", "b" => 3.14)
@@ -1051,8 +1205,12 @@ end
         @testset "settotals! - only mentioned columns change; others untouched" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"; sh["C1"] = "c"
-            sh["A2"] = 1;   sh["B2"] = 2;   sh["C2"] = 3
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["C1"] = "c"
+            sh["A2"] = 1
+            sh["B2"] = 2
+            sh["C2"] = 3
 
             XLSX.addtable!(sh, "A1:C2"; name="T")
             XLSX.settotals!(sh, "T", "a" => :sum, "b" => :average)
@@ -1078,8 +1236,10 @@ end
         @testset "settotals! - overwriting a column's totals replaces stale content" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
 
             XLSX.addtable!(sh, "A1:B2"; name="T")
             XLSX.settotals!(sh, "T", "b" => "Label first")
@@ -1101,8 +1261,10 @@ end
         @testset "settotals! - kwarg form" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "revenue"; sh["B1"] = "margin"
-            sh["A2"] = 100;       sh["B2"] = 40
+            sh["A1"] = "revenue"
+            sh["B1"] = "margin"
+            sh["A2"] = 100
+            sh["B2"] = 40
 
             XLSX.addtable!(sh, "A1:B2"; name="Rpt")
             t = XLSX.settotals!(sh, "Rpt"; revenue=:sum, margin=:average)
@@ -1118,8 +1280,10 @@ end
         @testset "settotals! - by id" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             tbl = XLSX.addtable!(sh, "A1:B2"; name="ById")
 
             t = XLSX.settotals!(sh, tbl.id, "b" => :sum)
@@ -1152,9 +1316,15 @@ end
         @testset "settotals! - round trip (create -> save -> reopen)" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "id"; sh["B1"] = "amount"; sh["C1"] = "note"
-            sh["A2"] = 1;    sh["B2"] = 50;       sh["C2"] = "x"
-            sh["A3"] = 2;    sh["B3"] = 75;       sh["C3"] = "y"
+            sh["A1"] = "id"
+            sh["B1"] = "amount"
+            sh["C1"] = "note"
+            sh["A2"] = 1
+            sh["B2"] = 50
+            sh["C2"] = "x"
+            sh["A3"] = 2
+            sh["B3"] = 75
+            sh["C3"] = "y"
 
             XLSX.addtable!(sh, "A1:C3"; name="RT")
             XLSX.settotals!(sh, "RT", "amount" => :sum, "note" => "Total")
@@ -1190,8 +1360,10 @@ end
         @testset "settotals! - :none clears a column's totals, row survives" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
 
             XLSX.addtable!(sh, "A1:B2"; name="T")
             XLSX.settotals!(sh, "T", "a" => :sum, "b" => "Label")
@@ -1201,8 +1373,10 @@ end
 
             func_a, label_a = _totals_col_attrs(sh, "T", "a")
             func_b, label_b = _totals_col_attrs(sh, "T", "b")
-            @test isnothing(func_a); @test isnothing(label_a)
-            @test isnothing(func_b); @test isnothing(label_b)
+            @test isnothing(func_a)
+            @test isnothing(label_a)
+            @test isnothing(func_b)
+            @test isnothing(label_b)
             @test ismissing(sh["A3"])
             @test ismissing(sh["B3"])
 
@@ -1215,8 +1389,10 @@ end
         @testset "settotals! - :none on a table with no totals row still adds one" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
 
             t = XLSX.settotals!(sh, "T", "a" => :none)
@@ -1227,20 +1403,23 @@ end
         end
     end
 
-    @testset "removetotals!" begin
+    @testset "deletetotals!" begin
         @testset "removes the totals row and shrinks ref" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "item";   sh["B1"] = "amount"
-            sh["A2"] = "Apples"; sh["B2"] = 12
-            sh["A3"] = "Pears";  sh["B3"] = 8
+            sh["A1"] = "item"
+            sh["B1"] = "amount"
+            sh["A2"] = "Apples"
+            sh["B2"] = 12
+            sh["A3"] = "Pears"
+            sh["B3"] = 8
             XLSX.addtable!(sh, "A1:B3"; name="Bulk")
             XLSX.settotals!(sh, "Bulk", "item" => "Total", "amount" => :sum)
 
             @test XLSX.table(sh, "Bulk").ref == XLSX.CellRange("A1:B4")
             @test XLSX.table(sh, "Bulk").has_totals_row == true
 
-            t = XLSX.removetotals!(sh, "Bulk")
+            t = XLSX.deletetotals!(sh, "Bulk")
 
             @test t.ref == XLSX.CellRange("A1:B3")
             @test t.has_totals_row == false
@@ -1259,17 +1438,21 @@ end
         @testset "drops totalsRowShown / totalsRowCount from the table part" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
             XLSX.settotals!(sh, "T", "b" => :sum)
 
-            table_doc = XLSX.get_xml_data(XLSX.get_xlsxfile(sh), XLSX._table_part_path(sh, "T"))
+            table_doc = XLSX.get_xml_data(
+                XLSX.get_xlsxfile(sh), XLSX._table_part_path(sh, "T")
+            )
             root = XLSX.xml_root_element(table_doc)
             @test XLSX.get_attr(root, "totalsRowShown", "") != ""
             @test XLSX.get_attr(root, "totalsRowCount", "") != ""
 
-            XLSX.removetotals!(sh, "T")
+            XLSX.deletetotals!(sh, "T")
 
             @test XLSX.get_attr(root, "totalsRowShown", "") == ""
             @test XLSX.get_attr(root, "totalsRowCount", "") == ""
@@ -1280,14 +1463,20 @@ end
         @testset "drops per-column totalsRowFunction / totalsRowLabel" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "label"; sh["B1"] = "num"; sh["C1"] = "other"
-            sh["A2"] = "x";     sh["B2"] = 10;    sh["C2"] = 20
+            sh["A1"] = "label"
+            sh["B1"] = "num"
+            sh["C1"] = "other"
+            sh["A2"] = "x"
+            sh["B2"] = 10
+            sh["C2"] = 20
             XLSX.addtable!(sh, "A1:C2"; name="T")
             XLSX.settotals!(sh, "T", "label" => "Total", "num" => :sum)
 
-            XLSX.removetotals!(sh, "T")
+            XLSX.deletetotals!(sh, "T")
 
-            table_doc = XLSX.get_xml_data(XLSX.get_xlsxfile(sh), XLSX._table_part_path(sh, "T"))
+            table_doc = XLSX.get_xml_data(
+                XLSX.get_xlsxfile(sh), XLSX._table_part_path(sh, "T")
+            )
             i, j = XLSX.get_idces(table_doc, "table", "tableColumns")
             for node in XLSX.xml_elements(table_doc[i][j])
                 XLSX.localname(node) == "tableColumn" || continue
@@ -1300,17 +1489,23 @@ end
         @testset "clears a custom totals formula" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "revenue"; sh["B1"] = "cost"; sh["C1"] = "margin"
-            sh["A2"] = 100;       sh["B2"] = 60;    sh["C2"] = 40
+            sh["A1"] = "revenue"
+            sh["B1"] = "cost"
+            sh["C1"] = "margin"
+            sh["A2"] = 100
+            sh["B2"] = 60
+            sh["C2"] = 40
             XLSX.addtable!(sh, "A1:C2"; name="PnL")
-            XLSX.settotals!(sh, "PnL",
+            XLSX.settotals!(
+                sh,
+                "PnL",
                 "revenue" => :sum,
-                "margin"  => (:custom, "SUBTOTAL(109,PnL[revenue])-SUBTOTAL(109,PnL[cost])"),
+                "margin" => (:custom, "SUBTOTAL(109,PnL[revenue])-SUBTOTAL(109,PnL[cost])"),
             )
 
             @test !isnothing(XLSX.getFormula(sh, "C3"))
 
-            XLSX.removetotals!(sh, "PnL")
+            XLSX.deletetotals!(sh, "PnL")
 
             @test XLSX.table(sh, "PnL").ref == XLSX.CellRange("A1:C2")
             @test ismissing(sh["A3"])
@@ -1321,11 +1516,13 @@ end
         @testset "no-op when the table has no totals row" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             t_before = XLSX.addtable!(sh, "A1:B2"; name="T")
 
-            t_after = XLSX.removetotals!(sh, "T")
+            t_after = XLSX.deletetotals!(sh, "T")
 
             @test t_after.ref == t_before.ref
             @test t_after.has_totals_row == false
@@ -1337,12 +1534,14 @@ end
         @testset "by id" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             tbl = XLSX.addtable!(sh, "A1:B2"; name="ById")
             XLSX.settotals!(sh, "ById", "b" => :sum)
 
-            t = XLSX.removetotals!(sh, tbl.id)
+            t = XLSX.deletetotals!(sh, tbl.id)
             @test t.has_totals_row == false
             @test t.ref == XLSX.CellRange("A1:B2")
             SAVE_FILES && save_outfile(f)
@@ -1351,33 +1550,38 @@ end
         @testset "table not found errors" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
 
-            @test_throws KeyError XLSX.removetotals!(sh, "NoSuchTable")
+            @test_throws KeyError XLSX.deletetotals!(sh, "NoSuchTable")
             SAVE_FILES && save_outfile(f)
         end
 
         @testset "not writable errors" begin
             XLSX.openxlsx(joinpath(data_directory, "two_tables.xlsx")) do xf   # read-only
                 sh2 = xf["Sheet2"]
-                @test_throws XLSX.XLSXError XLSX.removetotals!(sh2, "with_total")
+                @test_throws XLSX.XLSXError XLSX.deletetotals!(sh2, "with_total")
             end
         end
 
         @testset "settotals! can add a totals row back afterwards" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "item";   sh["B1"] = "amount"
-            sh["A2"] = "Apples"; sh["B2"] = 12
-            sh["A3"] = "Pears";  sh["B3"] = 8
+            sh["A1"] = "item"
+            sh["B1"] = "amount"
+            sh["A2"] = "Apples"
+            sh["B2"] = 12
+            sh["A3"] = "Pears"
+            sh["B3"] = 8
             XLSX.addtable!(sh, "A1:B3"; name="Bulk")
 
             XLSX.settotals!(sh, "Bulk", "amount" => :sum)
             @test XLSX.table(sh, "Bulk").ref == XLSX.CellRange("A1:B4")
 
-            XLSX.removetotals!(sh, "Bulk")
+            XLSX.deletetotals!(sh, "Bulk")
             @test XLSX.table(sh, "Bulk").ref == XLSX.CellRange("A1:B3")
 
             # row 4 must be empty again, so settotals! can re-extend into it
@@ -1391,11 +1595,13 @@ end
         @testset "appendtable! works after removing totals" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 10
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 10
             XLSX.addtable!(sh, "A1:B2"; name="T")
             XLSX.settotals!(sh, "T", "b" => :sum)
-            XLSX.removetotals!(sh, "T")
+            XLSX.deletetotals!(sh, "T")
 
             t = XLSX.appendtable!(sh, "T", [(2, 20), (3, 30)])
             @test t.ref == XLSX.CellRange("A1:B4")
@@ -1407,12 +1613,15 @@ end
         @testset "round trip: remove totals, save and reopen" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "item";   sh["B1"] = "amount"
-            sh["A2"] = "Apples"; sh["B2"] = 12
-            sh["A3"] = "Pears";  sh["B3"] = 8
+            sh["A1"] = "item"
+            sh["B1"] = "amount"
+            sh["A2"] = "Apples"
+            sh["B2"] = 12
+            sh["A3"] = "Pears"
+            sh["B3"] = 8
             XLSX.addtable!(sh, "A1:B3"; name="Bulk", style="TableStyleMedium2")
             XLSX.settotals!(sh, "Bulk", "item" => "Total", "amount" => :sum)
-            XLSX.removetotals!(sh, "Bulk")
+            XLSX.deletetotals!(sh, "Bulk")
             SAVE_FILES && save_outfile(f)
 
             outfile = "removetotals_roundtrip.xlsx"
@@ -1446,7 +1655,7 @@ end
             @test t_before.has_totals_row == true
             old_stop = t_before.ref.stop.row_number
 
-            t = XLSX.removetotals!(sh2, "with_total")
+            t = XLSX.deletetotals!(sh2, "with_total")
 
             @test t.has_totals_row == false
             @test t.ref.stop.row_number == old_stop - 1
@@ -1462,8 +1671,10 @@ end
         @testset "empty NamedTuple when there is no totals row" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             t = XLSX.addtable!(sh, "A1:B2"; name="T")
 
             tot = XLSX.gettotals(t)
@@ -1476,8 +1687,12 @@ end
         @testset "keys match the table's columns, in order" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "region"; sh["B1"] = "revenue"; sh["C1"] = "margin"
-            sh["A2"] = "North";  sh["B2"] = 1000;      sh["C2"] = 200
+            sh["A1"] = "region"
+            sh["B1"] = "revenue"
+            sh["C1"] = "margin"
+            sh["A2"] = "North"
+            sh["B2"] = 1000
+            sh["C2"] = 200
             XLSX.addtable!(sh, "A1:C2"; name="Sales")
             t = XLSX.settotals!(sh, "Sales", "region" => "Total", "revenue" => :sum)
 
@@ -1490,8 +1705,10 @@ end
         @testset "built-in function columns" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "s"; sh["B1"] = "av"
-            sh["A2"] = 10;  sh["B2"] = 20
+            sh["A1"] = "s"
+            sh["B1"] = "av"
+            sh["A2"] = 10
+            sh["B2"] = 20
             XLSX.addtable!(sh, "A1:B2"; name="T")
             t = XLSX.settotals!(sh, "T", "s" => :sum, "av" => :average)
 
@@ -1513,8 +1730,10 @@ end
         @testset "label column" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "name"; sh["B1"] = "score"
-            sh["A2"] = "x";    sh["B2"] = 10
+            sh["A1"] = "name"
+            sh["B1"] = "score"
+            sh["A2"] = "x"
+            sh["B2"] = 10
             XLSX.addtable!(sh, "A1:B2"; name="T")
             t = XLSX.settotals!(sh, "T", "name" => "Grand Total", "score" => :sum)
 
@@ -1529,12 +1748,18 @@ end
         @testset "custom formula column" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "revenue"; sh["B1"] = "cost"; sh["C1"] = "margin"
-            sh["A2"] = 100;       sh["B2"] = 60;    sh["C2"] = 40
+            sh["A1"] = "revenue"
+            sh["B1"] = "cost"
+            sh["C1"] = "margin"
+            sh["A2"] = 100
+            sh["B2"] = 60
+            sh["C2"] = 40
             XLSX.addtable!(sh, "A1:C2"; name="PnL")
-            t = XLSX.settotals!(sh, "PnL",
+            t = XLSX.settotals!(
+                sh,
+                "PnL",
                 "revenue" => :sum,
-                "margin"  => (:custom, "SUBTOTAL(109,PnL[revenue])-SUBTOTAL(109,PnL[cost])"),
+                "margin" => (:custom, "SUBTOTAL(109,PnL[revenue])-SUBTOTAL(109,PnL[cost])"),
             )
 
             tot = XLSX.gettotals(t)
@@ -1550,8 +1775,12 @@ end
         @testset "columns with no totals setting" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"; sh["C1"] = "c"
-            sh["A2"] = 1;   sh["B2"] = 2;   sh["C2"] = 3
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["C1"] = "c"
+            sh["A2"] = 1
+            sh["B2"] = 2
+            sh["C2"] = 3
             XLSX.addtable!(sh, "A1:C2"; name="T")
             t = XLSX.settotals!(sh, "T", "b" => :sum)   # only b
 
@@ -1580,28 +1809,39 @@ end
                 sh[2, i] = 10 * i
             end
             XLSX.addtable!(sh, "A1:H2"; name="Funcs")
-            t = XLSX.settotals!(sh, "Funcs";
-                s=:sum, av=:average, cnt=:count, cntnum=:countnums,
-                mx=:max, mn=:min, sd=:stddev, vr=:var)
+            t = XLSX.settotals!(
+                sh,
+                "Funcs";
+                s=:sum,
+                av=:average,
+                cnt=:count,
+                cntnum=:countnums,
+                mx=:max,
+                mn=:min,
+                sd=:stddev,
+                vr=:var,
+            )
 
             tot = XLSX.gettotals(t)
 
-            @test tot.s.setting      == :sum
-            @test tot.av.setting     == :average
-            @test tot.cnt.setting    == :count
+            @test tot.s.setting == :sum
+            @test tot.av.setting == :average
+            @test tot.cnt.setting == :count
             @test tot.cntnum.setting == :countnums
-            @test tot.mx.setting     == :max
-            @test tot.mn.setting     == :min
-            @test tot.sd.setting     == :stddev
-            @test tot.vr.setting     == :var
+            @test tot.mx.setting == :max
+            @test tot.mn.setting == :min
+            @test tot.sd.setting == :stddev
+            @test tot.vr.setting == :var
             SAVE_FILES && save_outfile(f)
         end
 
         @testset "reflects a changed setting" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
 
             t = XLSX.settotals!(sh, "T", "b" => :sum)
@@ -1620,8 +1860,10 @@ end
         @testset ":none clears a column back to no setting" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
 
             t = XLSX.settotals!(sh, "T", "a" => "Total", "b" => :sum)
@@ -1636,16 +1878,18 @@ end
             SAVE_FILES && save_outfile(f)
         end
 
-        @testset "empty again after removetotals!" begin
+        @testset "empty again after deletetotals!" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
             t = XLSX.settotals!(sh, "T", "b" => :sum)
             @test !isempty(XLSX.gettotals(t))
 
-            t = XLSX.removetotals!(sh, "T")
+            t = XLSX.deletetotals!(sh, "T")
             @test isempty(XLSX.gettotals(t))
             SAVE_FILES && save_outfile(f)
         end
@@ -1653,8 +1897,10 @@ end
         @testset "survives appendtable! (totals row moved)" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "item";   sh["B1"] = "amount"
-            sh["A2"] = "Apples"; sh["B2"] = 12
+            sh["A1"] = "item"
+            sh["B1"] = "amount"
+            sh["A2"] = "Apples"
+            sh["B2"] = 12
             XLSX.addtable!(sh, "A1:B2"; name="Bulk")
             XLSX.settotals!(sh, "Bulk", "item" => "Total", "amount" => :sum)
 
@@ -1671,9 +1917,12 @@ end
         @testset "round trip: save and reopen" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "item";   sh["B1"] = "amount"
-            sh["A2"] = "Apples"; sh["B2"] = 12
-            sh["A3"] = "Pears";  sh["B3"] = 8
+            sh["A1"] = "item"
+            sh["B1"] = "amount"
+            sh["A2"] = "Apples"
+            sh["B2"] = 12
+            sh["A3"] = "Pears"
+            sh["B3"] = 8
             XLSX.addtable!(sh, "A1:B3"; name="Bulk")
             XLSX.settotals!(sh, "Bulk", "item" => "Total", "amount" => :sum)
             SAVE_FILES && save_outfile(f)
@@ -1722,7 +1971,9 @@ end
         @testset "enable_cache=false throws" begin
             # gettotals reads each totals cell's formula, and getFormula requires
             # the cache, so the whole function is unavailable without it.
-            XLSX.openxlsx(joinpath(data_directory, "two_tables.xlsx"), enable_cache=false) do xf
+            XLSX.openxlsx(
+                joinpath(data_directory, "two_tables.xlsx"), enable_cache=false
+            ) do xf
                 t = XLSX.table(xf["Sheet2"], "with_total")
                 @test_throws XLSX.XLSXError XLSX.gettotals(t)
             end
@@ -1731,7 +1982,9 @@ end
         @testset "enable_cache=false, no totals row: returns empty without throwing" begin
             # The early return happens before any cell is touched, so a table
             # with no totals row is safe even without the cache.
-            XLSX.openxlsx(joinpath(data_directory, "two_tables.xlsx"), enable_cache=false) do xf
+            XLSX.openxlsx(
+                joinpath(data_directory, "two_tables.xlsx"), enable_cache=false
+            ) do xf
                 t = XLSX.table(xf["Sheet1"], "IO_Table")
                 @test isempty(XLSX.gettotals(t))
             end
@@ -1742,17 +1995,22 @@ end
         @testset "appends rows to a table with no totals row" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "id"; sh["B1"] = "name"
-            sh["A2"] = 1;    sh["B2"] = "alice"
-            sh["A3"] = 2;    sh["B3"] = "bob"
+            sh["A1"] = "id"
+            sh["B1"] = "name"
+            sh["A2"] = 1
+            sh["B2"] = "alice"
+            sh["A3"] = 2
+            sh["B3"] = "bob"
             XLSX.addtable!(sh, "A1:B3"; name="People")
 
             t = XLSX.appendtable!(sh, "People", [(3, "carol"), (4, "dave")])
 
             @test t.ref == XLSX.CellRange("A1:B5")
             @test t.has_totals_row == false
-            @test sh["A4"] == 3; @test sh["B4"] == "carol"
-            @test sh["A5"] == 4; @test sh["B5"] == "dave"
+            @test sh["A4"] == 3
+            @test sh["B4"] == "carol"
+            @test sh["A5"] == 4
+            @test sh["B5"] == "dave"
 
             cols = Tables.columns(t)
             @test cols.id == [1, 2, 3, 4]
@@ -1763,8 +2021,10 @@ end
         @testset "appending zero rows is a no-op" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
 
             t = XLSX.appendtable!(sh, "T", Tuple{Int,Int}[])
@@ -1775,12 +2035,16 @@ end
         @testset "autoFilter extends with ref (no totals row)" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
             XLSX.appendtable!(sh, "T", [(3, 4)])
 
-            table_doc = XLSX.get_xml_data(XLSX.get_xlsxfile(sh), XLSX._table_part_path(sh, "T"))
+            table_doc = XLSX.get_xml_data(
+                XLSX.get_xlsxfile(sh), XLSX._table_part_path(sh, "T")
+            )
             root = XLSX.xml_root_element(table_doc)
             af = XLSX.elements_with_tag(root, "autoFilter")
             @test !isempty(af)
@@ -1791,9 +2055,12 @@ end
         @testset "totals row moves down and is regenerated (sum + label)" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "item";   sh["B1"] = "amount"
-            sh["A2"] = "Apples"; sh["B2"] = 12
-            sh["A3"] = "Pears";  sh["B3"] = 8
+            sh["A1"] = "item"
+            sh["B1"] = "amount"
+            sh["A2"] = "Apples"
+            sh["B2"] = 12
+            sh["A3"] = "Pears"
+            sh["B3"] = 8
             XLSX.addtable!(sh, "A1:B3"; name="Bulk")
             XLSX.settotals!(sh, "Bulk", "item" => "Total", "amount" => :sum)
 
@@ -1808,8 +2075,10 @@ end
             @test t.has_totals_row == true
 
             # old totals position (row 4) now holds appended data
-            @test sh["A4"] == "Cherries"; @test sh["B4"] == 25
-            @test sh["A5"] == "Damsons";  @test sh["B5"] == 5
+            @test sh["A4"] == "Cherries"
+            @test sh["B4"] == 25
+            @test sh["A5"] == "Damsons"
+            @test sh["B5"] == 5
 
             # new totals row regenerated at row 6
             @test sh["A6"] == "Total"
@@ -1826,14 +2095,18 @@ end
         @testset "totals row: autoFilter excludes the totals row after append" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 10
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 10
             XLSX.addtable!(sh, "A1:B2"; name="T")
             XLSX.settotals!(sh, "T", "b" => :sum)   # ref becomes A1:B3
 
             XLSX.appendtable!(sh, "T", [(2, 20), (3, 30)])  # ref becomes A1:B5
 
-            table_doc = XLSX.get_xml_data(XLSX.get_xlsxfile(sh), XLSX._table_part_path(sh, "T"))
+            table_doc = XLSX.get_xml_data(
+                XLSX.get_xlsxfile(sh), XLSX._table_part_path(sh, "T")
+            )
             root = XLSX.xml_root_element(table_doc)
             @test XLSX.get_attr(root, "ref") == "A1:B5"
             af = XLSX.elements_with_tag(root, "autoFilter")
@@ -1844,12 +2117,18 @@ end
         @testset "totals row: preserves a custom formula" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "revenue"; sh["B1"] = "cost"; sh["C1"] = "margin"
-            sh["A2"] = 100;       sh["B2"] = 60;    sh["C2"] = 40
+            sh["A1"] = "revenue"
+            sh["B1"] = "cost"
+            sh["C1"] = "margin"
+            sh["A2"] = 100
+            sh["B2"] = 60
+            sh["C2"] = 40
             XLSX.addtable!(sh, "A1:C2"; name="PnL")
-            XLSX.settotals!(sh, "PnL",
+            XLSX.settotals!(
+                sh,
+                "PnL",
                 "revenue" => :sum,
-                "margin"  => (:custom, "SUBTOTAL(109,PnL[revenue])-SUBTOTAL(109,PnL[cost])"),
+                "margin" => (:custom, "SUBTOTAL(109,PnL[revenue])-SUBTOTAL(109,PnL[cost])"),
             )
 
             f_before = XLSX.getFormula(sh, "C3")
@@ -1866,7 +2145,9 @@ end
             @test occursin("PnL[cost]", f_after)
 
             # and the table part still records it as custom
-            table_doc = XLSX.get_xml_data(XLSX.get_xlsxfile(sh), XLSX._table_part_path(sh, "PnL"))
+            table_doc = XLSX.get_xml_data(
+                XLSX.get_xlsxfile(sh), XLSX._table_part_path(sh, "PnL")
+            )
             i, j = XLSX.get_idces(table_doc, "table", "tableColumns")
             margin_node = collect(XLSX.xml_elements(table_doc[i][j]))[3]
             @test XLSX.get_attr(margin_node, "totalsRowFunction") == "custom"
@@ -1884,14 +2165,25 @@ end
                 sh[r, i] = r * 10 + i
             end
             XLSX.addtable!(sh, "A1:F4"; name="Funcs")
-            XLSX.settotals!(sh, "Funcs"; s=:sum, av=:average, cnt=:countnums, cnta=:count, mx=:max, mn=:min)
+            XLSX.settotals!(
+                sh,
+                "Funcs";
+                s=:sum,
+                av=:average,
+                cnt=:countnums,
+                cnta=:count,
+                mx=:max,
+                mn=:min,
+            )
 
             XLSX.appendtable!(sh, "Funcs", [(99, 99, 99, 99, 99, 99)])
 
             t = XLSX.table(sh, "Funcs")
             @test t.ref == XLSX.CellRange("A1:F6")
 
-            table_doc = XLSX.get_xml_data(XLSX.get_xlsxfile(sh), XLSX._table_part_path(sh, "Funcs"))
+            table_doc = XLSX.get_xml_data(
+                XLSX.get_xlsxfile(sh), XLSX._table_part_path(sh, "Funcs")
+            )
             i, j = XLSX.get_idces(table_doc, "table", "tableColumns")
             nodes = collect(XLSX.xml_elements(table_doc[i][j]))
 
@@ -1911,8 +2203,12 @@ end
         @testset "totals row: columns with no totals setting stay empty" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"; sh["C1"] = "c"
-            sh["A2"] = 1;   sh["B2"] = 2;   sh["C2"] = 3
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["C1"] = "c"
+            sh["A2"] = 1
+            sh["B2"] = 2
+            sh["C2"] = 3
             XLSX.addtable!(sh, "A1:C2"; name="T")
             XLSX.settotals!(sh, "T", "b" => :sum)   # only column b has totals
 
@@ -1929,8 +2225,10 @@ end
         @testset "appendtable! - :none columns stay clear after the totals row moves" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
             XLSX.settotals!(sh, "T", "a" => :sum, "b" => :none)
 
@@ -1944,7 +2242,6 @@ end
         end
 
         @testset "input shapes: vector of tuples, vector of vectors, matrix, Tables.jl source" begin
-
             sh = fresh()
             t = XLSX.appendtable!(sh, "T", [(2, 20), (3, 30)])
             @test Tables.columns(t).x == [1, 2, 3]
@@ -1969,8 +2266,10 @@ end
         @testset "column count mismatch errors" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
 
             @test_throws XLSX.XLSXError XLSX.appendtable!(sh, "T", [(1, 2, 3)])
@@ -1981,8 +2280,10 @@ end
         @testset "refuses non-empty rows below the table; check_empty=false overrides" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
             sh["A3"] = "in the way"
 
@@ -2000,8 +2301,10 @@ end
         @testset "table not found errors" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
 
             @test_throws KeyError XLSX.appendtable!(sh, "NoSuchTable", [(1, 2)])
@@ -2011,8 +2314,10 @@ end
         @testset "appending missing values" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
 
             t = XLSX.appendtable!(sh, "T", [(3, missing), (missing, 6)])
@@ -2025,12 +2330,16 @@ end
         @testset "two tables on one sheet: appending to one leaves the other alone" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="Left")
 
-            sh["D1"] = "c"; sh["E1"] = "d"
-            sh["D2"] = 3;   sh["E2"] = 4
+            sh["D1"] = "c"
+            sh["E1"] = "d"
+            sh["D2"] = 3
+            sh["E2"] = 4
             XLSX.addtable!(sh, "D1:E2"; name="Right")
 
             XLSX.appendtable!(sh, "Left", [(5, 6)])
@@ -2044,8 +2353,10 @@ end
         @testset "round trip: append then save and reopen" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "item";   sh["B1"] = "amount"
-            sh["A2"] = "Apples"; sh["B2"] = 12
+            sh["A1"] = "item"
+            sh["B1"] = "amount"
+            sh["A2"] = "Apples"
+            sh["B2"] = 12
             XLSX.addtable!(sh, "A1:B2"; name="Bulk")
             XLSX.settotals!(sh, "Bulk", "item" => "Total", "amount" => :sum)
             XLSX.appendtable!(sh, "Bulk", [("Pears", 8), ("Cherries", 25)])
@@ -2134,13 +2445,18 @@ end
             # columns in a different order
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "x"; sh["B1"] = "y"
-            sh["A2"] = 1;   sh["B2"] = 10
-            sh["A3"] = 2;   sh["B3"] = 20
+            sh["A1"] = "x"
+            sh["B1"] = "y"
+            sh["A2"] = 1
+            sh["B2"] = 10
+            sh["A3"] = 2
+            sh["B3"] = 20
             src = XLSX.addtable!(sh, "A1:B3"; name="Source")
 
-            sh["E1"] = "y"; sh["F1"] = "x"      # reversed relative to Source
-            sh["E2"] = 99;  sh["F2"] = 9
+            sh["E1"] = "y"
+            sh["F1"] = "x"      # reversed relative to Source
+            sh["E2"] = 99
+            sh["F2"] = 9
             XLSX.addtable!(sh, "E1:F2"; name="Dest")
 
             dt = XLSX.gettable(src)
@@ -2204,8 +2520,10 @@ end
         @testset "name matching still works when a totals row is present" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "item";   sh["B1"] = "amount"
-            sh["A2"] = "Apples"; sh["B2"] = 12
+            sh["A1"] = "item"
+            sh["B1"] = "amount"
+            sh["A2"] = "Apples"
+            sh["B2"] = 12
             XLSX.addtable!(sh, "A1:B2"; name="Bulk")
             XLSX.settotals!(sh, "Bulk", "item" => "Total", "amount" => :sum)
 
@@ -2239,9 +2557,12 @@ end
 
         @testset "appendtable! - schemaless source with wrong columns still errors" begin
             sh = fresh_abc()
-            @test_throws XLSX.XLSXError XLSX.appendtable!(sh, "T", NoSchemaCols((a=[1], b=[2])))
-            @test_throws XLSX.XLSXError XLSX.appendtable!(sh, "T",
-                NoSchemaCols((a=[1], b=[2], c=[3], d=[4])))
+            @test_throws XLSX.XLSXError XLSX.appendtable!(
+                sh, "T", NoSchemaCols((a=[1], b=[2]))
+            )
+            @test_throws XLSX.XLSXError XLSX.appendtable!(
+                sh, "T", NoSchemaCols((a=[1], b=[2], c=[3], d=[4]))
+            )
             SAVE_FILES && save_outfile(XLSX.get_xlsxfile(sh))
         end
 
@@ -2281,8 +2602,12 @@ end
         @testset "show(Table) - compact form, no style, no totals" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "id"; sh["B1"] = "name"; sh["C1"] = "score"
-            sh["A2"] = 1; sh["B2"] = "alice"; sh["C2"] = 10.5
+            sh["A1"] = "id"
+            sh["B1"] = "name"
+            sh["C1"] = "score"
+            sh["A2"] = 1
+            sh["B2"] = "alice"
+            sh["C2"] = 10.5
 
             t = XLSX.addtable!(sh, "A1:C2"; name="Plain")
             s = sprint(show, t)
@@ -2298,8 +2623,10 @@ end
         @testset "show(Table) - compact form, with totals" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "qty"; sh["B1"] = "price"
-            sh["A2"] = 3;     sh["B2"] = 9.99
+            sh["A1"] = "qty"
+            sh["B1"] = "price"
+            sh["A2"] = 3
+            sh["B2"] = 9.99
 
             XLSX.addtable!(sh, "A1:B2"; name="Sales")
             t = XLSX.settotals!(sh, "Sales", "price" => :sum)
@@ -2315,12 +2642,16 @@ end
         @testset "show(Table) - compact form used in Vector display" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="TblA")
 
-            sh["D1"] = "c"; sh["E1"] = "d"
-            sh["D2"] = 3;   sh["E2"] = 4
+            sh["D1"] = "c"
+            sh["E1"] = "d"
+            sh["D2"] = 3
+            sh["E2"] = 4
             XLSX.addtable!(sh, "D1:E2"; name="TblB")
 
             tbls = XLSX.tables(sh)
@@ -2341,8 +2672,10 @@ end
         @testset "show(text/plain, Table) - no style, no totals" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "id"; sh["B1"] = "name"
-            sh["A2"] = 1;    sh["B2"] = "alice"
+            sh["A1"] = "id"
+            sh["B1"] = "name"
+            sh["A2"] = 1
+            sh["B2"] = "alice"
 
             t = XLSX.addtable!(sh, "A1:B2"; name="Basic")
             s = sprint(show, MIME("text/plain"), t)
@@ -2360,8 +2693,10 @@ end
         @testset "show(text/plain, Table) - with style and totals row" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "region"; sh["B1"] = "revenue"
-            sh["A2"] = "North";  sh["B2"] = 1000
+            sh["A1"] = "region"
+            sh["B1"] = "revenue"
+            sh["A2"] = "North"
+            sh["B2"] = 1000
 
             XLSX.addtable!(sh, "A1:B2"; name="Sales", style="TableStyleMedium9")
             t = XLSX.settotals!(sh, "Sales", "region" => "Total", "revenue" => :sum)
@@ -2453,8 +2788,9 @@ end
             data = [[1, 2], [3, 4]]
             cols = ["a", "b"]
 
-            @test_throws XLSX.XLSXError XLSX.writetable!(sh, data, cols;
-                as_table=true, write_columnnames=false)
+            @test_throws XLSX.XLSXError XLSX.writetable!(
+                sh, data, cols; as_table=true, write_columnnames=false
+            )
             SAVE_FILES && save_outfile(f)
         end
 
@@ -2474,9 +2810,15 @@ end
             data = [[10, 20], [1.5, 2.5]]
             cols = ["qty", "price"]
 
-            XLSX.writetable!(sh, data, cols;
-                anchor_cell=XLSX.CellRef("C3"), as_table=true,
-                table_name="Prices", table_style="TableStyleMedium9")
+            XLSX.writetable!(
+                sh,
+                data,
+                cols;
+                anchor_cell=XLSX.CellRef("C3"),
+                as_table=true,
+                table_name="Prices",
+                table_style="TableStyleMedium9",
+            )
 
             t = XLSX.table(sh, "Prices")
             @test t.ref == XLSX.CellRange("C3:D5")
@@ -2489,15 +2831,36 @@ end
             f = XLSX.newxlsx()
             sh = f[1]
             sh["A1:C3"] = "legend"
-            XLSX.mergeCells(sh, "A1:C1"); XLSX.mergeCells(sh, "A2:C2"); XLSX.mergeCells(sh, "A3:C3")
+            XLSX.mergeCells(sh, "A1:C1")
+            XLSX.mergeCells(sh, "A2:C2")
+            XLSX.mergeCells(sh, "A3:C3")
             data = Any[["Wales", "Scotland"], [1, 2], [3, 4], [5, 6]]
             cols = ["Region", "No. Offers", "No. Submitted", "No. Enabled"]
-            err = try XLSX.writetable!(sh, data, cols; anchor_cell=XLSX.CellRef("B3"), as_table=true, table_name="Unk_Regions"); nothing catch e; e end
+            err = try
+                XLSX.writetable!(
+                    sh,
+                    data,
+                    cols;
+                    anchor_cell=XLSX.CellRef("B3"),
+                    as_table=true,
+                    table_name="Unk_Regions",
+                )
+                nothing
+            catch e
+                e
+            end
             @test err isa XLSX.XLSXError && occursin("merged range `A3:C3`", err.msg)
             @test isempty(XLSX.tables(sh))
             @test XLSX.get_dimension(sh) == XLSX.CellRange("A1:C3") # nothing was written
 
-            XLSX.writetable!(sh, data, cols; anchor_cell=XLSX.CellRef("B4"), as_table=true, table_name="Unk_Regions")
+            XLSX.writetable!(
+                sh,
+                data,
+                cols;
+                anchor_cell=XLSX.CellRef("B4"),
+                as_table=true,
+                table_name="Unk_Regions",
+            )
             @test only(XLSX.tables(sh)).ref == XLSX.CellRange("B4:E6")
             SAVE_FILES && save_outfile(f)
         end
@@ -2507,7 +2870,9 @@ end
 
             columns = [[1, 2, 3], ["x", "y", "z"]]
             colnames = ["num", "letter"]
-            XLSX.writetable(outfile, columns, colnames; as_table=true, table_name="Data", overwrite=true)
+            XLSX.writetable(
+                outfile, columns, colnames; as_table=true, table_name="Data", overwrite=true
+            )
             SAVE_FILES && save_outfile(outfile)
 
             XLSX.openxlsx(outfile) do xf
@@ -2527,8 +2892,14 @@ end
             colsB = [[5, 6], [7, 8]]
             namesB = ["c", "d"]
 
-            XLSX.writetable(outfile, as_table=true, table_style="TableStyleLight1",
-                REPORT_A=(colsA, namesA), REPORT_B=(colsB, namesB), overwrite=true)
+            XLSX.writetable(
+                outfile,
+                as_table=true,
+                table_style="TableStyleLight1",
+                REPORT_A=(colsA, namesA),
+                REPORT_B=(colsB, namesB),
+                overwrite=true,
+            )
             SAVE_FILES && save_outfile(outfile)
 
             XLSX.openxlsx(outfile) do xf
@@ -2552,10 +2923,12 @@ end
             colsB = [[5, 6], [7, 8]]
             namesB = ["c", "d"]
 
-            XLSX.writetable(outfile, [
-                ("First", colsA, namesA),
-                ("Second", colsB, namesB),
-            ]; as_table=true, overwrite=true)
+            XLSX.writetable(
+                outfile,
+                [("First", colsA, namesA), ("Second", colsB, namesB)];
+                as_table=true,
+                overwrite=true,
+            )
             SAVE_FILES && save_outfile(outfile)
 
             XLSX.openxlsx(outfile) do xf
@@ -2574,8 +2947,10 @@ end
 
             # sheet names may contain spaces; table names may not — expect a
             # warning and a normalized fallback name ("Report A" -> "Report_A")
-            @test_logs (:warn, r"valid Excel Table name"i) match_mode=:any begin
-                XLSX.writetable(outfile, [("Report A", cols, names)]; as_table=true, overwrite=true)
+            @test_logs (:warn, r"valid Excel Table name"i) match_mode = :any begin
+                XLSX.writetable(
+                    outfile, [("Report A", cols, names)]; as_table=true, overwrite=true
+                )
             end
             SAVE_FILES && save_outfile(outfile)
 
@@ -2602,10 +2977,12 @@ end
             # aren't the focus of this test, so they're suppressed rather than
             # left to print to the console.
             with_logger(NullLogger()) do
-                XLSX.writetable(outfile, [
-                    ("Report A", cols, names),
-                    ("Report_A", cols, names),
-                ]; as_table=true, overwrite=true)
+                XLSX.writetable(
+                    outfile,
+                    [("Report A", cols, names), ("Report_A", cols, names)];
+                    as_table=true,
+                    overwrite=true,
+                )
             end
             SAVE_FILES && save_outfile(outfile)
 
@@ -2632,7 +3009,9 @@ end
             # reserved Julia keyword; normalizename prepends "_" for these. The
             # resulting warning isn't the focus of this test, so it's suppressed.
             with_logger(NullLogger()) do
-                XLSX.writetable(outfile, [("for", cols, names)]; as_table=true, overwrite=true)
+                XLSX.writetable(
+                    outfile, [("for", cols, names)]; as_table=true, overwrite=true
+                )
             end
             SAVE_FILES && save_outfile(outfile)
 
@@ -2646,8 +3025,13 @@ end
 
         @testset "writetable - a sheet name that is a cell address falls back to an auto-generated table name" begin
             outfile = "writetable_astable_celladdress.xlsx"
-            @test_logs (:warn, r"is a cell address") match_mode=:any begin
-                XLSX.writetable(outfile, [("Q1", [[1, 2], [3, 4]], ["x", "y"])]; as_table=true, overwrite=true)
+            @test_logs (:warn, r"is a cell address") match_mode = :any begin
+                XLSX.writetable(
+                    outfile,
+                    [("Q1", [[1, 2], [3, 4]], ["x", "y"])];
+                    as_table=true,
+                    overwrite=true,
+                )
             end
             SAVE_FILES && save_outfile(outfile)
             XLSX.openxlsx(outfile) do xf
@@ -2661,7 +3045,9 @@ end
 
             cols = [[1, 2], [3, 4]]
             names = ["x", "y"]
-            XLSX.writetable(outfile, [("Sheet1", cols, names), ("Sheet2", cols, names)]; overwrite=true)
+            XLSX.writetable(
+                outfile, [("Sheet1", cols, names), ("Sheet2", cols, names)]; overwrite=true
+            )
             SAVE_FILES && save_outfile(outfile)
 
             XLSX.openxlsx(outfile) do xf
@@ -2685,8 +3071,12 @@ end
         @testset "Tables.schema - column names, types unknown (nothing)" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "id"; sh["B1"] = "name"; sh["C1"] = "score"
-            sh["A2"] = 1; sh["B2"] = "alice"; sh["C2"] = 10.5
+            sh["A1"] = "id"
+            sh["B1"] = "name"
+            sh["C1"] = "score"
+            sh["A2"] = 1
+            sh["B2"] = "alice"
+            sh["C2"] = 10.5
 
             t = XLSX.addtable!(sh, "A1:C2"; name="T")
             sch = Tables.schema(t)
@@ -2704,10 +3094,14 @@ end
         @testset "Tables.columns / DataFrame infer concrete column types (issue #225 regression)" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "score"; sh["B1"] = "label"
-            sh["A2"] = 10.5;    sh["B2"] = "alice"
-            sh["A3"] = 20.0;    sh["B3"] = "bob"
-            sh["A4"] = 15.25;   sh["B4"] = "carol"
+            sh["A1"] = "score"
+            sh["B1"] = "label"
+            sh["A2"] = 10.5
+            sh["B2"] = "alice"
+            sh["A3"] = 20.0
+            sh["B3"] = "bob"
+            sh["A4"] = 15.25
+            sh["B4"] = "carol"
 
             t = XLSX.addtable!(sh, "A1:B4"; name="T")
 
@@ -2735,8 +3129,10 @@ end
         @testset "Tables.schema - matches between Table and its row iterator" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
 
             t = XLSX.addtable!(sh, "A1:B2"; name="T")
             it = Tables.rows(t)
@@ -2754,9 +3150,12 @@ end
             # XLSXTableRowIterator — not on `t` directly.
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "id"; sh["B1"] = "name"
-            sh["A2"] = 1;    sh["B2"] = "alice"
-            sh["A3"] = 2;    sh["B3"] = "bob"
+            sh["A1"] = "id"
+            sh["B1"] = "name"
+            sh["A2"] = 1
+            sh["B2"] = "alice"
+            sh["A3"] = 2
+            sh["B3"] = "bob"
 
             t = XLSX.addtable!(sh, "A1:B3"; name="T")
             it = Tables.rows(t)
@@ -2771,8 +3170,10 @@ end
         @testset "Tables.columnnames matches table columns" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "x"; sh["B1"] = "y"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "x"
+            sh["B1"] = "y"
+            sh["A2"] = 1
+            sh["B2"] = 2
 
             t = XLSX.addtable!(sh, "A1:B2"; name="T")
             row = first(XLSX.eachtablerow(t))
@@ -2784,10 +3185,18 @@ end
         @testset "Tables.columns - values match what was written" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "id"; sh["B1"] = "name"; sh["C1"] = "score"
-            sh["A2"] = 1; sh["B2"] = "alice"; sh["C2"] = 10.5
-            sh["A3"] = 2; sh["B3"] = "bob";   sh["C3"] = 20.0
-            sh["A4"] = 3; sh["B4"] = "carol"; sh["C4"] = 15.0
+            sh["A1"] = "id"
+            sh["B1"] = "name"
+            sh["C1"] = "score"
+            sh["A2"] = 1
+            sh["B2"] = "alice"
+            sh["C2"] = 10.5
+            sh["A3"] = 2
+            sh["B3"] = "bob"
+            sh["C3"] = 20.0
+            sh["A4"] = 3
+            sh["B4"] = "carol"
+            sh["C4"] = 15.0
 
             t = XLSX.addtable!(sh, "A1:C4"; name="People")
             cols = Tables.columns(t)
@@ -2801,9 +3210,12 @@ end
         @testset "Tables.rowtable - generic Tables.jl round trip" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "id"; sh["B1"] = "score"
-            sh["A2"] = 1;    sh["B2"] = 10.5
-            sh["A3"] = 2;    sh["B3"] = 20.0
+            sh["A1"] = "id"
+            sh["B1"] = "score"
+            sh["A2"] = 1
+            sh["B2"] = 10.5
+            sh["A3"] = 2
+            sh["B3"] = 20.0
 
             t = XLSX.addtable!(sh, "A1:B3"; name="T")
 
@@ -2828,7 +3240,9 @@ end
             XLSX.settotals!(XLSX.table(sh, "T"); b=:sum)
             @test XLSX.table(sh, "T").has_totals_row
 
-            @test Tables.istable(XLSX.Table) && Tables.rowaccess(XLSX.Table) && Tables.columnaccess(XLSX.Table)
+            @test Tables.istable(XLSX.Table) &&
+                Tables.rowaccess(XLSX.Table) &&
+                Tables.columnaccess(XLSX.Table)
             rows = Tables.rows(XLSX.table(sh, "T"))
             @test Tables.istable(typeof(rows)) && Tables.rowaccess(typeof(rows))
             @test Tables.rowtable(rows) == Tables.rowtable(XLSX.table(sh, "T"))
@@ -2839,9 +3253,12 @@ end
             @test Tables.istable(typeof(itr)) && Tables.rowaccess(typeof(itr))
             r = first(itr)
             # by position, with Int and with another integer type (was a MethodError for both)
-            @test Tables.getcolumn(r, 1) == Tables.getcolumn(r, Int32(1)) == Tables.getcolumn(r, :a)
+            @test Tables.getcolumn(r, 1) ==
+                Tables.getcolumn(r, Int32(1)) ==
+                Tables.getcolumn(r, :a)
             @test XLSX._as_vector((1, 2)) == [1, 2]
-            @test XLSX._colname_prefix_string(sh, XLSX.EmptyCell(XLSX.CellRef("A1"))) == "#Empty"
+            @test XLSX._colname_prefix_string(sh, XLSX.EmptyCell(XLSX.CellRef("A1"))) ==
+                "#Empty"
             SAVE_FILES && save_outfile(xf)
         end
     end
@@ -2850,10 +3267,14 @@ end
         @testset "eachtablerow - length excludes header row" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
-            sh["A3"] = 3;   sh["B3"] = 4
-            sh["A4"] = 5;   sh["B4"] = 6
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
+            sh["A3"] = 3
+            sh["B3"] = 4
+            sh["A4"] = 5
+            sh["B4"] = 6
 
             t = XLSX.addtable!(sh, "A1:B4"; name="T")
             rows = collect(XLSX.eachtablerow(t))
@@ -2866,8 +3287,10 @@ end
         @testset "eachtablerow - minimum valid table (one data row)" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
 
             t = XLSX.addtable!(sh, "A1:B2"; name="T")
             rows = collect(XLSX.eachtablerow(t))
@@ -2883,9 +3306,12 @@ end
         @testset "eachtablerow - values match by name and by index" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "id"; sh["B1"] = "name"
-            sh["A2"] = 1;    sh["B2"] = "alice"
-            sh["A3"] = 2;    sh["B3"] = "bob"
+            sh["A1"] = "id"
+            sh["B1"] = "name"
+            sh["A2"] = 1
+            sh["B2"] = "alice"
+            sh["A3"] = 2
+            sh["B3"] = "bob"
 
             t = XLSX.addtable!(sh, "A1:B3"; name="People")
             rows = collect(XLSX.eachtablerow(t))
@@ -2900,9 +3326,12 @@ end
         @testset "eachtablerow - totals row excluded (created via settotals!)" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "item"; sh["B1"] = "amount"
-            sh["A2"] = "Apples"; sh["B2"] = 12
-            sh["A3"] = "Pears";  sh["B3"] = 8
+            sh["A1"] = "item"
+            sh["B1"] = "amount"
+            sh["A2"] = "Apples"
+            sh["B2"] = 12
+            sh["A3"] = "Pears"
+            sh["B3"] = 8
 
             XLSX.addtable!(sh, "A1:B3"; name="Bulk")
             t = XLSX.settotals!(sh, "Bulk", "item" => "Total", "amount" => :sum)
@@ -2921,9 +3350,12 @@ end
         @testset "eachtablerow - missing values pass through" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = missing
-            sh["A3"] = missing; sh["B3"] = 4
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = missing
+            sh["A3"] = missing
+            sh["B3"] = 4
 
             t = XLSX.addtable!(sh, "A1:B3"; name="T")
             rows = collect(XLSX.eachtablerow(t))
@@ -2943,10 +3375,13 @@ end
             # entirely empty.
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 10
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 10
             # row 3 deliberately left entirely blank
-            sh["A4"] = 3;   sh["B4"] = 30
+            sh["A4"] = 3
+            sh["B4"] = 30
 
             t = XLSX.addtable!(sh, "A1:B4"; name="T")
             rows = collect(XLSX.eachtablerow(t))
@@ -2971,7 +3406,8 @@ end
                 @test t.columns == ["start", "stop", "sin"]
 
                 rows = collect(XLSX.eachtablerow(t))
-                expected_data_rows = (t.ref.stop.row_number - 1) - (t.ref.start.row_number + 1) + 1
+                expected_data_rows =
+                    (t.ref.stop.row_number - 1) - (t.ref.start.row_number + 1) + 1
                 @test length(rows) == expected_data_rows
 
                 # the last row iterated must be genuine data — not the totals
@@ -3011,28 +3447,38 @@ end
         @testset "basic matrix shape and values" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "region"; sh["B1"] = "revenue"
-            sh["A2"] = "North";  sh["B2"] = 1000
-            sh["A3"] = "South";  sh["B3"] = 1500
-            sh["A4"] = "East";   sh["B4"] = 900
+            sh["A1"] = "region"
+            sh["B1"] = "revenue"
+            sh["A2"] = "North"
+            sh["B2"] = 1000
+            sh["A3"] = "South"
+            sh["B3"] = 1500
+            sh["A4"] = "East"
+            sh["B4"] = 900
 
             t = XLSX.addtable!(sh, "A1:B4"; name="Sales")
             m = XLSX.getdata(t)
 
             @test m isa Matrix{Any}
             @test size(m) == (3, 2)
-            @test m[1, 1] == "North"; @test m[1, 2] == 1000
-            @test m[2, 1] == "South"; @test m[2, 2] == 1500
-            @test m[3, 1] == "East";  @test m[3, 2] == 900
+            @test m[1, 1] == "North"
+            @test m[1, 2] == 1000
+            @test m[2, 1] == "South"
+            @test m[2, 2] == 1500
+            @test m[3, 1] == "East"
+            @test m[3, 2] == 900
             SAVE_FILES && save_outfile(f)
         end
 
         @testset "excludes totals row" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "item";   sh["B1"] = "amount"
-            sh["A2"] = "Apples"; sh["B2"] = 12
-            sh["A3"] = "Pears";  sh["B3"] = 8
+            sh["A1"] = "item"
+            sh["B1"] = "amount"
+            sh["A2"] = "Apples"
+            sh["B2"] = 12
+            sh["A3"] = "Pears"
+            sh["B3"] = 8
 
             XLSX.addtable!(sh, "A1:B3"; name="Bulk")
             t = XLSX.settotals!(sh, "Bulk", "item" => "Total", "amount" => :sum)
@@ -3047,10 +3493,13 @@ end
         @testset "blank row within ref is preserved, not skipped" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 10
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 10
             # row 3 deliberately left entirely blank
-            sh["A4"] = 3;   sh["B4"] = 30
+            sh["A4"] = 3
+            sh["B4"] = 30
 
             t = XLSX.addtable!(sh, "A1:B4"; name="T")
             m = XLSX.getdata(t)
@@ -3066,8 +3515,10 @@ end
         @testset "minimum valid table (one data row)" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
 
             t = XLSX.addtable!(sh, "A1:B2"; name="T")
             m = XLSX.getdata(t)
@@ -3084,7 +3535,8 @@ end
                 t = XLSX.table(sh, "IO_Table")
                 m = XLSX.getdata(t)
 
-                @test size(m) == (t.ref.stop.row_number - t.ref.start.row_number, length(t.columns))
+                @test size(m) ==
+                    (t.ref.stop.row_number - t.ref.start.row_number, length(t.columns))
             end
         end
     end
@@ -3156,7 +3608,7 @@ end
             outfile = make_multitable_file("readtable_tablename_agree.xlsx")
 
             dt_scoped = XLSX.readtable(outfile, "Second"; table_name="TableTwo")
-            dt_wide   = XLSX.readtable(outfile; table_name="TableTwo")
+            dt_wide = XLSX.readtable(outfile; table_name="TableTwo")
 
             @test dt_scoped.column_labels == dt_wide.column_labels
             @test dt_scoped.data == dt_wide.data
@@ -3167,7 +3619,9 @@ end
         @testset "enable_cache=false: sheet-scoped" begin
             outfile = make_multitable_file("readtable_tablename_nocache_scoped.xlsx")
 
-            dt = XLSX.readtable(outfile, "Second"; table_name="TableTwo", enable_cache=false)
+            dt = XLSX.readtable(
+                outfile, "Second"; table_name="TableTwo", enable_cache=false
+            )
             @test dt.column_labels == [:id, :name, :score]
             @test dt.data[1] == [1, 2, 3]
             @test dt.data[2] == ["alice", "bob", "carol"]
@@ -3199,8 +3653,8 @@ end
         @testset "enable_cache=false agrees with enable_cache=true" begin
             outfile = make_multitable_file("readtable_tablename_cachemodes.xlsx")
 
-            dt_cached   = XLSX.readtable(outfile; table_name="TableTwo", enable_cache=true)
-            dt_nocache  = XLSX.readtable(outfile; table_name="TableTwo", enable_cache=false)
+            dt_cached = XLSX.readtable(outfile; table_name="TableTwo", enable_cache=true)
+            dt_nocache = XLSX.readtable(outfile; table_name="TableTwo", enable_cache=false)
 
             @test dt_cached.column_labels == dt_nocache.column_labels
             @test dt_cached.data == dt_nocache.data
@@ -3213,9 +3667,12 @@ end
 
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "col one"; sh["B1"] = "value"
-            sh["A2"] = "x";       sh["B2"] = 1.5
-            sh["A3"] = "N/A";     sh["B3"] = 2.5
+            sh["A1"] = "col one"
+            sh["B1"] = "value"
+            sh["A2"] = "x"
+            sh["B2"] = 1.5
+            sh["A3"] = "N/A"
+            sh["B3"] = 2.5
             XLSX.addtable!(sh, "A1:B3"; name="T")
             XLSX.writexlsx(outfile, f, overwrite=true)
             SAVE_FILES && save_outfile(outfile)
@@ -3247,7 +3704,9 @@ end
         @testset "DataFrame round trip via readtable(; table_name)" begin
             outfile = make_multitable_file("readtable_tablename_df.xlsx")
 
-            df = DataFrames.DataFrame(XLSX.readtable(outfile, "Second"; table_name="TableTwo"))
+            df = DataFrames.DataFrame(
+                XLSX.readtable(outfile, "Second"; table_name="TableTwo")
+            )
             @test size(df) == (3, 3)
             @test names(df) == ["id", "name", "score"]
             @test df.score == [10.5, 20.0, 15.25]
@@ -3271,8 +3730,12 @@ end
         @testset "errors: table_name cannot combine with a columns range" begin
             outfile = make_multitable_file("readtable_tablename_conflict.xlsx")
 
-            @test_throws XLSX.XLSXError XLSX.readtable(outfile, "Second", "A:C"; table_name="TableTwo")
-            @test_throws XLSX.XLSXError XLSX.readtable(outfile, "Second", XLSX.ColumnRange("A:C"); table_name="TableTwo")
+            @test_throws XLSX.XLSXError XLSX.readtable(
+                outfile, "Second", "A:C"; table_name="TableTwo"
+            )
+            @test_throws XLSX.XLSXError XLSX.readtable(
+                outfile, "Second", XLSX.ColumnRange("A:C"); table_name="TableTwo"
+            )
 
             isfile(outfile) && rm(outfile)
         end
@@ -3282,9 +3745,12 @@ end
 
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "item";   sh["B1"] = "amount"
-            sh["A2"] = "Apples"; sh["B2"] = 12
-            sh["A3"] = "Pears";  sh["B3"] = 8
+            sh["A1"] = "item"
+            sh["B1"] = "amount"
+            sh["A2"] = "Apples"
+            sh["B2"] = 12
+            sh["A3"] = "Pears"
+            sh["B3"] = 8
             XLSX.addtable!(sh, "A1:B3"; name="Bulk")
             XLSX.settotals!(sh, "Bulk", "item" => "Total", "amount" => :sum)
             XLSX.writexlsx(outfile, f, overwrite=true)
@@ -3305,10 +3771,13 @@ end
 
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 10
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 10
             # row 3 blank
-            sh["A4"] = 3;   sh["B4"] = 30
+            sh["A4"] = 3
+            sh["B4"] = 30
             XLSX.addtable!(sh, "A1:B4"; name="T")
             XLSX.writexlsx(outfile, f, overwrite=true)
 
@@ -3341,8 +3810,10 @@ end
 
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "col  one"; sh["B1"] = "col   two"   # 2 and 3 spaces
-            sh["A2"] = 1;          sh["B2"] = 2
+            sh["A1"] = "col  one"
+            sh["B1"] = "col   two"   # 2 and 3 spaces
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
             XLSX.writexlsx(outfile, f, overwrite=true)
             SAVE_FILES && save_outfile(outfile)
@@ -3362,8 +3833,10 @@ end
 
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "2024"; sh["B1"] = "2025 total"
-            sh["A2"] = 10;     sh["B2"] = 20
+            sh["A1"] = "2024"
+            sh["B1"] = "2025 total"
+            sh["A2"] = 10
+            sh["B2"] = 20
             XLSX.addtable!(sh, "A1:B2"; name="T")
             XLSX.writexlsx(outfile, f, overwrite=true)
 
@@ -3379,8 +3852,10 @@ end
 
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "end"; sh["B1"] = "function"
-            sh["A2"] = 1;     sh["B2"] = 2
+            sh["A1"] = "end"
+            sh["B1"] = "function"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
             XLSX.writexlsx(outfile, f, overwrite=true)
 
@@ -3394,8 +3869,10 @@ end
         @testset "gettable(t) directly honours normalizenames" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "col one"; sh["B1"] = "already_ok"
-            sh["A2"] = 1;         sh["B2"] = 2
+            sh["A1"] = "col one"
+            sh["B1"] = "already_ok"
+            sh["A2"] = 1
+            sh["B2"] = 2
             t = XLSX.addtable!(sh, "A1:B2"; name="T")
 
             dt = XLSX.gettable(t; normalizenames=true)
@@ -3465,8 +3942,10 @@ end
         @testset "readto scoped and workbook-wide agree" begin
             outfile = make_readto_file("readto_tablename_agree.xlsx")
 
-            df_scoped = XLSX.readto(outfile, "Second", DataFrames.DataFrame; table_name="TableTwo")
-            df_wide   = XLSX.readto(outfile, DataFrames.DataFrame; table_name="TableTwo")
+            df_scoped = XLSX.readto(
+                outfile, "Second", DataFrames.DataFrame; table_name="TableTwo"
+            )
+            df_wide = XLSX.readto(outfile, DataFrames.DataFrame; table_name="TableTwo")
             @test isequal(df_scoped, df_wide)
 
             isfile(outfile) && rm(outfile)
@@ -3475,13 +3954,19 @@ end
         @testset "readto with enable_cache=false" begin
             outfile = make_readto_file("readto_tablename_nocache.xlsx")
 
-            df_scoped = XLSX.readto(outfile, "Second", DataFrames.DataFrame;
-                                    table_name="TableTwo", enable_cache=false)
+            df_scoped = XLSX.readto(
+                outfile,
+                "Second",
+                DataFrames.DataFrame;
+                table_name="TableTwo",
+                enable_cache=false,
+            )
             @test size(df_scoped) == (3, 3)
             @test df_scoped.name == ["alice", "bob", "carol"]
 
-            df_wide = XLSX.readto(outfile, DataFrames.DataFrame;
-                                  table_name="TableTwo", enable_cache=false)
+            df_wide = XLSX.readto(
+                outfile, DataFrames.DataFrame; table_name="TableTwo", enable_cache=false
+            )
             @test isequal(df_scoped, df_wide)
 
             # and agrees with the cached read
@@ -3496,16 +3981,23 @@ end
 
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "col one"; sh["B1"] = "value"
-            sh["A2"] = "x";       sh["B2"] = 1.5
-            sh["A3"] = "N/A";     sh["B3"] = 2.5
+            sh["A1"] = "col one"
+            sh["B1"] = "value"
+            sh["A2"] = "x"
+            sh["B2"] = 1.5
+            sh["A3"] = "N/A"
+            sh["B3"] = 2.5
             XLSX.addtable!(sh, "A1:B3"; name="T")
             XLSX.writexlsx(outfile, f, overwrite=true)
 
-            df_norm = XLSX.readto(outfile, DataFrames.DataFrame; table_name="T", normalizenames=true)
+            df_norm = XLSX.readto(
+                outfile, DataFrames.DataFrame; table_name="T", normalizenames=true
+            )
             @test DataFrames.names(df_norm)[1] == "col_one"
 
-            df_miss = XLSX.readto(outfile, DataFrames.DataFrame; table_name="T", missing_strings="N/A")
+            df_miss = XLSX.readto(
+                outfile, DataFrames.DataFrame; table_name="T", missing_strings="N/A"
+            )
             @test ismissing(df_miss[2, 1])
 
             isfile(outfile) && rm(outfile)
@@ -3517,9 +4009,12 @@ end
 
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "item";   sh["B1"] = "amount"
-            sh["A2"] = "Apples"; sh["B2"] = 12
-            sh["A3"] = "Pears";  sh["B3"] = 8
+            sh["A1"] = "item"
+            sh["B1"] = "amount"
+            sh["A2"] = "Apples"
+            sh["B2"] = 12
+            sh["A3"] = "Pears"
+            sh["B3"] = 8
             XLSX.addtable!(sh, "A1:B3"; name="Bulk")
             XLSX.settotals!(sh, "Bulk", "item" => "Total", "amount" => :sum)
             XLSX.writexlsx(outfile, f, overwrite=true)
@@ -3536,8 +4031,9 @@ end
         @testset "readto errors: table_name with a columns range" begin
             outfile = make_readto_file("readto_tablename_conflict.xlsx")
 
-            @test_throws XLSX.XLSXError XLSX.readto(outfile, "Second", "A:C",
-                                                    DataFrames.DataFrame; table_name="TableTwo")
+            @test_throws XLSX.XLSXError XLSX.readto(
+                outfile, "Second", "A:C", DataFrames.DataFrame; table_name="TableTwo"
+            )
 
             isfile(outfile) && rm(outfile)
         end
@@ -3545,8 +4041,12 @@ end
         @testset "readto errors: table not found" begin
             outfile = make_readto_file("readto_tablename_notfound.xlsx")
 
-            @test_throws XLSX.XLSXError XLSX.readto(outfile, DataFrames.DataFrame; table_name="NoSuchTable")
-            @test_throws KeyError XLSX.readto(outfile, "First", DataFrames.DataFrame; table_name="TableTwo")
+            @test_throws XLSX.XLSXError XLSX.readto(
+                outfile, DataFrames.DataFrame; table_name="NoSuchTable"
+            )
+            @test_throws KeyError XLSX.readto(
+                outfile, "First", DataFrames.DataFrame; table_name="TableTwo"
+            )
 
             isfile(outfile) && rm(outfile)
         end
@@ -3555,7 +4055,9 @@ end
             outfile = make_readto_file("readto_tablename_nosink.xlsx")
 
             @test_throws XLSX.XLSXError XLSX.readto(outfile; table_name="TableTwo")
-            @test_throws XLSX.XLSXError XLSX.readto(outfile, "Second"; table_name="TableTwo")
+            @test_throws XLSX.XLSXError XLSX.readto(
+                outfile, "Second"; table_name="TableTwo"
+            )
 
             isfile(outfile) && rm(outfile)
         end
@@ -3563,8 +4065,12 @@ end
         @testset "readto agrees with readtable for the same table" begin
             outfile = make_readto_file("readto_tablename_vs_readtable.xlsx")
 
-            df_readto = XLSX.readto(outfile, "Second", DataFrames.DataFrame; table_name="TableTwo")
-            df_readtable = DataFrames.DataFrame(XLSX.readtable(outfile, "Second"; table_name="TableTwo"))
+            df_readto = XLSX.readto(
+                outfile, "Second", DataFrames.DataFrame; table_name="TableTwo"
+            )
+            df_readtable = DataFrames.DataFrame(
+                XLSX.readtable(outfile, "Second"; table_name="TableTwo")
+            )
             @test isequal(df_readto, df_readtable)
 
             isfile(outfile) && rm(outfile)
@@ -3588,9 +4094,15 @@ end
         @testset "index by integer, symbol and string" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "id"; sh["B1"] = "name"; sh["C1"] = "score"
-            sh["A2"] = 1;    sh["B2"] = "alice"; sh["C2"] = 10.5
-            sh["A3"] = 2;    sh["B3"] = "bob";   sh["C3"] = 20.0
+            sh["A1"] = "id"
+            sh["B1"] = "name"
+            sh["C1"] = "score"
+            sh["A2"] = 1
+            sh["B2"] = "alice"
+            sh["C2"] = 10.5
+            sh["A3"] = 2
+            sh["B3"] = "bob"
+            sh["C3"] = 20.0
 
             t = XLSX.addtable!(sh, "A1:C3"; name="People")
             rows = collect(XLSX.eachtablerow(t))
@@ -3617,8 +4129,10 @@ end
         @testset "all three index forms agree" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 10;  sh["B2"] = 20
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 10
+            sh["B2"] = 20
 
             t = XLSX.addtable!(sh, "A1:B2"; name="T")
             r = first(XLSX.eachtablerow(t))
@@ -3631,9 +4145,12 @@ end
         @testset "getindex agrees with Tables.getcolumn" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "x"; sh["B1"] = "y"
-            sh["A2"] = 1;   sh["B2"] = "one"
-            sh["A3"] = 2;   sh["B3"] = "two"
+            sh["A1"] = "x"
+            sh["B1"] = "y"
+            sh["A2"] = 1
+            sh["B2"] = "one"
+            sh["A3"] = 2
+            sh["B3"] = "two"
 
             t = XLSX.addtable!(sh, "A1:B3"; name="T")
 
@@ -3648,8 +4165,10 @@ end
         @testset "column names with spaces are reachable by string" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "col one"; sh["B1"] = "col two"
-            sh["A2"] = 1;         sh["B2"] = 2
+            sh["A1"] = "col one"
+            sh["B1"] = "col two"
+            sh["A2"] = 1
+            sh["B2"] = 2
 
             t = XLSX.addtable!(sh, "A1:B2"; name="T")
             r = first(XLSX.eachtablerow(t))
@@ -3663,9 +4182,12 @@ end
         @testset "missing values via getindex" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = missing
-            sh["A3"] = missing; sh["B3"] = 4
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = missing
+            sh["A3"] = missing
+            sh["B3"] = 4
 
             t = XLSX.addtable!(sh, "A1:B3"; name="T")
             rows = collect(XLSX.eachtablerow(t))
@@ -3679,9 +4201,12 @@ end
         @testset "totals row excluded when indexing rows" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "item";   sh["B1"] = "amount"
-            sh["A2"] = "Apples"; sh["B2"] = 12
-            sh["A3"] = "Pears";  sh["B3"] = 8
+            sh["A1"] = "item"
+            sh["B1"] = "amount"
+            sh["A2"] = "Apples"
+            sh["B2"] = 12
+            sh["A3"] = "Pears"
+            sh["B3"] = 8
             XLSX.addtable!(sh, "A1:B3"; name="Bulk")
             t = XLSX.settotals!(sh, "Bulk", "item" => "Total", "amount" => :sum)
 
@@ -3716,8 +4241,8 @@ end
             t1 = XLSX.table(s1, "TblA")                      # ...then take a fresh handle
 
             by_table = XLSX.gettotals(t1)
-            by_name  = XLSX.gettotals(s1, "TblA")
-            by_id    = XLSX.gettotals(s1, t1.id)
+            by_name = XLSX.gettotals(s1, "TblA")
+            by_id = XLSX.gettotals(s1, t1.id)
 
             @test isequal(by_table, by_name)
             @test isequal(by_name, by_id)
@@ -3730,7 +4255,7 @@ end
             XLSX.settotals!(t1, "revenue" => :sum)         # t1 now predates the totals row
             @test XLSX.gettotals(t1).revenue.setting == :sum
 
-            XLSX.appendtable!(s1, "TblA", (region = ["east"], revenue = [30]))
+            XLSX.appendtable!(s1, "TblA", (region=["east"], revenue=[30]))
             @test XLSX.gettotals(t1).revenue.setting == :sum   # stale ref, still correct
             SAVE_FILES && save_outfile(f)
         end
@@ -3750,11 +4275,11 @@ end
 
         @testset "stale Table re-resolves its ref" begin
             f, s1, _, t1, _ = _two_sheet_file()
-            XLSX.appendtable!(s1, "TblA", (region = ["east"], revenue = [30]))
+            XLSX.appendtable!(s1, "TblA", (region=["east"], revenue=[30]))
 
             # `t1` still holds the pre-append ref (A1:B3). Appending through it
             # must resolve the table afresh and land on row 5, not overwrite row 4.
-            XLSX.appendtable!(t1, (region = ["west"], revenue = [40]))
+            XLSX.appendtable!(t1, (region=["west"], revenue=[40]))
 
             @test string(XLSX.table(s1, "TblA").ref) == "A1:B5"
             @test s1["A4"] == "east"
@@ -3769,8 +4294,8 @@ end
             s[2, :] = ["north", 10]
             s[3, :] = ["south", 20]
 
-            t = XLSX.addtable!(s, "A1:B3"; name = "T")     # handle taken before append
-            XLSX.appendtable!(s, "T", (region = ["east"], revenue = [30]))
+            t = XLSX.addtable!(s, "A1:B3"; name="T")     # handle taken before append
+            XLSX.appendtable!(s, "T", (region=["east"], revenue=[30]))
 
             @test length(XLSX.eachtablerow(t)) == 3
             @test length(Tables.columns(t).region) == 3
@@ -3785,12 +4310,12 @@ end
             s[1, :] = ["region", "revenue"]
             s[2, :] = ["north", 10]
 
-            t = XLSX.addtable!(s, "A1:B2"; name = "Sales")
+            t = XLSX.addtable!(s, "A1:B2"; name="Sales")
             XLSX.settotals!(t, "revenue" => :sum)
             @test XLSX.gettotals(t).revenue.setting == :sum
 
-            @test XLSX.removetotals!(t) isa XLSX.Table
-#            XLSX.removetotals!(t)
+            @test XLSX.deletetotals!(t) isa XLSX.Table
+            #            XLSX.deletetotals!(t)
             @test isempty(XLSX.gettotals(s, "Sales"))
             SAVE_FILES && save_outfile(f)
         end
@@ -3800,27 +4325,38 @@ end
         @testset "gettablerange" begin
             xf = XLSX.newxlsx("data")
             ws = xf["data"]
-            ws["A1"] = "Region"; ws["B1"] = "Item"; ws["C1"] = "Amount"
-            for (i, row) in enumerate((("Europe", "France", 30), ("Europe", "Spain", 20),
-                                       ("Asia", "Japan", 50), ("Asia", "India", 35),
-                                       ("Americas", "USA", 60)))
-                for (j, v) in enumerate(row); ws[i + 1, j] = v; end
+            ws["A1"] = "Region"
+            ws["B1"] = "Item"
+            ws["C1"] = "Amount"
+            for (i, row) in enumerate((
+                ("Europe", "France", 30),
+                ("Europe", "Spain", 20),
+                ("Asia", "Japan", 50),
+                ("Asia", "India", 35),
+                ("Americas", "USA", 60),
+            ))
+                for (j, v) in enumerate(row)
+                    ws[i + 1, j] = v
+                end
             end
-            t = XLSX.addtable!(ws, XLSX.CellRange("A1:C6"); name = "Sales")
+            t = XLSX.addtable!(ws, XLSX.CellRange("A1:C6"); name="Sales")
 
-            @test string(XLSX.gettablerange(t))                          == "data!A2:C6"
-            @test string(XLSX.gettablerange(t, "Amount"))                == "data!C2:C6"
-            @test string(XLSX.gettablerange(t, 3))                       == "data!C2:C6"
-            @test string(XLSX.gettablerange(t, "Amount"; header = true)) == "data!C1"
-            @test string(XLSX.gettablerange(t, "Region", "Item"))        == "data!A2:B6"
+            @test string(XLSX.gettablerange(t)) == "data!A2:C6"
+            @test string(XLSX.gettablerange(t, "Amount")) == "data!C2:C6"
+            @test string(XLSX.gettablerange(t, 3)) == "data!C2:C6"
+            @test string(XLSX.gettablerange(t, "Amount"; header=true)) == "data!C1"
+            @test string(XLSX.gettablerange(t, "Region", "Item")) == "data!A2:B6"
             @test_throws XLSX.XLSXError XLSX.gettablerange(t, "Nope")
             @test_throws XLSX.XLSXError XLSX.gettablerange(t, 4)
 
             # A chart from table columns.
-            c = XLSX.Charts.addChart(ws, :column; anchor = "E2:L18")
-            XLSX.Charts.addSeries(c, XLSX.gettablerange(t, "Amount");
-                           categories = XLSX.gettablerange(t, "Item"),
-                           name_ref   = XLSX.gettablerange(t, "Amount"; header = true))
+            c = XLSX.Charts.addChart(ws, :column; anchor="E2:L18")
+            XLSX.Charts.addSeries(
+                c,
+                XLSX.gettablerange(t, "Amount");
+                categories=XLSX.gettablerange(t, "Item"),
+                name_ref=XLSX.gettablerange(t, "Amount"; header=true),
+            )
             s = only(XLSX.Charts.getChartSeries(c))
             @test s.name == "Amount"
             @test s.values.data == [30, 20, 50, 35, 60]
@@ -3851,24 +4387,33 @@ end
 
             # root element is not <table>
             @test_throws XLSX.XLSXError XLSX.parse_table_xml(
-                _tbl_doc("<notATable/>"), "bad.xml", sh)
+                _tbl_doc("<notATable/>"), "bad.xml", sh
+            )
 
             # <table> with no attributes at all
             @test_throws XLSX.XLSXError XLSX.parse_table_xml(
-                _tbl_doc("""<table xmlns="$_TBL_NS"/>"""), "bad.xml", sh)
+                _tbl_doc("""<table xmlns="$_TBL_NS"/>"""), "bad.xml", sh
+            )
 
             # missing each required attribute in turn
             @test_throws XLSX.XLSXError XLSX.parse_table_xml(
-                _tbl_doc("""<table xmlns="$_TBL_NS" name="T" ref="A1:B2"/>"""), "bad.xml", sh)
+                _tbl_doc("""<table xmlns="$_TBL_NS" name="T" ref="A1:B2"/>"""),
+                "bad.xml",
+                sh,
+            )
             @test_throws XLSX.XLSXError XLSX.parse_table_xml(
-                _tbl_doc("""<table xmlns="$_TBL_NS" id="1" ref="A1:B2"/>"""), "bad.xml", sh)
+                _tbl_doc("""<table xmlns="$_TBL_NS" id="1" ref="A1:B2"/>"""), "bad.xml", sh
+            )
             @test_throws XLSX.XLSXError XLSX.parse_table_xml(
-                _tbl_doc("""<table xmlns="$_TBL_NS" id="1" name="T"/>"""), "bad.xml", sh)
+                _tbl_doc("""<table xmlns="$_TBL_NS" id="1" name="T"/>"""), "bad.xml", sh
+            )
 
             # no <tableColumns> element
             @test_throws XLSX.XLSXError XLSX.parse_table_xml(
                 _tbl_doc("""<table xmlns="$_TBL_NS" id="1" name="T" ref="A1:B2"/>"""),
-                "bad.xml", sh)
+                "bad.xml",
+                sh,
+            )
             SAVE_FILES && save_outfile(f)
         end
 
@@ -3894,9 +4439,13 @@ end
             f = XLSX.newxlsx()
             sh = f[1]
             base = """<tableColumns count="1"><tableColumn id="1" name="a"/></tableColumns>"""
-            tbl(attrs) = XLSX.parse_table_xml(_tbl_doc(
-                """<table xmlns="$_TBL_NS" id="1" name="T" ref="A1:A3" $attrs>$base</table>"""),
-                "t.xml", sh)
+            tbl(attrs) = XLSX.parse_table_xml(
+                _tbl_doc(
+                    """<table xmlns="$_TBL_NS" id="1" name="T" ref="A1:A3" $attrs>$base</table>""",
+                ),
+                "t.xml",
+                sh,
+            )
 
             @test tbl("""totalsRowCount="1\"""").has_totals_row == true
             @test tbl("""totalsRowShown="1" totalsRowCount="1\"""").has_totals_row == true   # as XLSX.jl writes it
@@ -3928,20 +4477,26 @@ end
         end
 
         @testset "parse_table_style_info - absent returns nothing" begin
-            doc = _tbl_doc("""<table xmlns="$_TBL_NS" id="1" name="T" ref="A1:B2">
-                <tableColumns count="1"><tableColumn id="1" name="a"/></tableColumns></table>""")
+            doc = _tbl_doc(
+                """<table xmlns="$_TBL_NS" id="1" name="T" ref="A1:B2">
+     <tableColumns count="1"><tableColumn id="1" name="a"/></tableColumns></table>"""
+            )
             @test isnothing(XLSX.parse_table_style_info(doc))
         end
 
         @testset "parse_totals_settings - unrecognized totalsRowFunction errors" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
             XLSX.settotals!(sh, "T", "b" => :sum)
 
-            table_doc = XLSX.get_xml_data(XLSX.get_xlsxfile(sh), XLSX._table_part_path(sh, "T"))
+            table_doc = XLSX.get_xml_data(
+                XLSX.get_xlsxfile(sh), XLSX._table_part_path(sh, "T")
+            )
             i, j = XLSX.get_idces(table_doc, "table", "tableColumns")
             node = collect(XLSX.xml_elements(table_doc[i][j]))[2]
             node["totalsRowFunction"] = "notAFunction"
@@ -3953,8 +4508,10 @@ end
         @testset "parse_totals_settings - custom function with no formula errors" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
             XLSX.settotals!(sh, "T", "b" => (:custom, "SUBTOTAL(109,T[a])"))
 
@@ -3969,8 +4526,10 @@ end
         @testset "parse_totals_settings - label-only column is returned as a String" begin
             f = XLSX.newxlsx()
             sh = f[1]
-            sh["A1"] = "a"; sh["B1"] = "b"
-            sh["A2"] = 1;   sh["B2"] = 2
+            sh["A1"] = "a"
+            sh["B1"] = "b"
+            sh["A2"] = 1
+            sh["B2"] = 2
             XLSX.addtable!(sh, "A1:B2"; name="T")
             XLSX.settotals!(sh, "T", "a" => "Total", "b" => :sum)
 
@@ -3983,12 +4542,17 @@ end
 end
 
 @testset "names, escaping and totals" begin
-    f = XLSX.newxlsx(); s = f[1]
-    s["A1:B1"] = ["Item" "Price [USD]"]; s["A2:A3"] = "x"; s["B2:B3"] = 1.0
+    f = XLSX.newxlsx()
+    s = f[1]
+    s["A1:B1"] = ["Item" "Price [USD]"]
+    s["A2:A3"] = "x"
+    s["B2:B3"] = 1.0
     XLSX.addtable!(s, "A1:B3"; name="Sales")
-    s["D1:E1"] = ["x" "y"]; s["D2:E3"] = 1
+    s["D1:E1"] = ["x" "y"]
+    s["D2:E3"] = 1
     @test_throws XLSX.XLSXError XLSX.addtable!(s, "D1:E3"; name="sales")
-    s["G1:H1"] = ["Col" "col"]; s["G2:H3"] = 1
+    s["G1:H1"] = ["Col" "col"]
+    s["G2:H3"] = 1
     @test_throws XLSX.XLSXError XLSX.addtable!(s, "G1:H3")
     XLSX.settotals!(s, "Sales", "Price [USD]" => :sum)
     @test XLSX.getFormula(s, "B4") == "=SUBTOTAL(109,Sales[Price '[USD']])"
@@ -3999,9 +4563,10 @@ end
 end
 
 @testset "deletetable! rewrites column refs" begin
-    xf = XLSX.newxlsx(); s = xf[1]
+    xf = XLSX.newxlsx()
+    s = xf[1]
     s["A1"] = ["Name" "Amount"; "a" 1; "b" 2; "c" 3]
-    XLSX.addtable!(s, "A1:B4"; name = "Sales")
+    XLSX.addtable!(s, "A1:B4"; name="Sales")
     XLSX.setFormula(s, "E1", "=SUM(Sales[Amount])+SUM(MySales[Amount])")
     XLSX.deletetable!(s, "Sales")
     @test XLSX.getFormula(s, "E1") == "=SUM(Sheet1!\$B\$2:\$B\$4)+SUM(MySales[Amount])"

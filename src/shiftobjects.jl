@@ -54,13 +54,17 @@ function _delete_drawings_gone!(xf::XLSXFile, sheet_path::String, e::RowColEdit)
 end
 
 function _all_deleted(a::XML.Node, e::RowColEdit)::Bool
-    localname(a) == "twoCellAnchor" && get(a, "editAs", "twoCell") == "twoCell" || return false
+    localname(a) == "twoCellAnchor" && get(a, "editAs", "twoCell") == "twoCell" ||
+        return false
     from, to = first_element_with_tag(a, "from"), first_element_with_tag(a, "to")
     (isnothing(from) || isnothing(to)) && return false
     idx_tag, off_tag = e.axis === :row ? ("row", "rowOff") : ("col", "colOff")
-    val(m, t) = (el = first_element_with_tag(m, t); isnothing(el) ? 0 : parse(Int, strip(something(XML.is_simple_value(el), "0"))))
+    val(m, t) = (
+        el=first_element_with_tag(m, t);
+        isnothing(el) ? 0 : parse(Int, strip(something(XML.is_simple_value(el), "0")))
+    )
     first_p = val(from, idx_tag) + 1
-    last_p  = val(to, idx_tag) + 1
+    last_p = val(to, idx_tag) + 1
     val(to, off_tag) == 0 && last_p > first_p && (last_p -= 1)   # ends at the top of the row after
     return e.at <= first_p && last_p <= _edit_last_deleted(e)
 end
@@ -77,14 +81,23 @@ function _shift_drawing!(xf::XLSXFile, sheet_path::String, e::RowColEdit)
         edit_as == "absolute" && continue
         d = _move_marker!(from, e)
         isnothing(to) && continue
-        edit_as == "oneCell" ? _move_marker!(to, e; by=d) : _move_marker!(to, e; is_end=true)
+        if edit_as == "oneCell"
+            _move_marker!(to, e; by=d)
+        else
+            _move_marker!(to, e; is_end=true)
+        end
     end
     return nothing
 end
 
 # Move a drawing marker (`<xdr:from>`, `<xdr:to>`, the latter with `is_end`) for
 # edit `e`, or with `by`, by that many rows (columns). Returns how far it moved.
-function _move_marker!(m::Union{Nothing,XML.Node}, e::RowColEdit; by::Union{Nothing,Int}=nothing, is_end::Bool=false)::Int
+function _move_marker!(
+    m::Union{Nothing,XML.Node},
+    e::RowColEdit;
+    by::Union{Nothing,Int}=nothing,
+    is_end::Bool=false,
+)::Int
     isnothing(m) && return 0
     idx_tag, off_tag = e.axis === :row ? ("row", "rowOff") : ("col", "colOff")
     idx_el = first_element_with_tag(m, idx_tag)
@@ -94,7 +107,8 @@ function _move_marker!(m::Union{Nothing,XML.Node}, e::RowColEdit; by::Union{Noth
     if !isnothing(by)
         q, keep_off = clamp(p + by, 1, _edit_max(e)), true
     elseif is_end
-        at_edge = isnothing(off_el) || strip(something(XML.is_simple_value(off_el), "0")) == "0"
+        at_edge =
+            isnothing(off_el) || strip(something(XML.is_simple_value(off_el), "0")) == "0"
         q, keep_off = _shift_end_marker_index(p, at_edge, e)
     else
         q, keep_off = _shift_marker_index(p, e)
@@ -115,9 +129,13 @@ function _comments_deleted_by(ws::Worksheet, e::RowColEdit)::Vector{CellRef}
     sheet_path = _sheet_path(ws)
     for (_, path) in _sheet_rel_targets(xf, sheet_path, REL_THREADED_COMMENT)
         haskey(xf.data, path) || continue
-        for n in elements_with_tag(xml_root_element(get_xml_data(xf, path)), "threadedComment")
-            isnothing(_shift_cellref(CellRef(get_attr(n, "ref")), e)) &&
-                throw(XLSXError("Cannot delete cell $(get_attr(n, "ref")) on sheet `$(ws.name)`: it has a threaded comment. Delete it first with `deleteThreadedComment`."))
+        for n in
+            elements_with_tag(xml_root_element(get_xml_data(xf, path)), "threadedComment")
+            isnothing(_shift_cellref(CellRef(get_attr(n, "ref")), e)) && throw(
+                XLSXError(
+                    "Cannot delete cell $(get_attr(n, "ref")) on sheet `$(ws.name)`: it has a threaded comment. Delete it first with `deleteThreadedComment`.",
+                ),
+            )
         end
     end
     comments_path = _comments_path(xf, sheet_path)
@@ -135,12 +153,19 @@ end
 function _shift_comments!(ws::Worksheet, e::RowColEdit)
     xf = get_xlsxfile(ws)
     sheet_path = _sheet_path(ws)
-    move!(c) = (new = _shift_cellref(CellRef(c["ref"]), e); isnothing(new) || (c["ref"] = string(new)))
+    move!(c) = (
+        new=_shift_cellref(CellRef(c["ref"]), e);
+        isnothing(new) || (c["ref"] = string(new))
+    )
     comments_path = _comments_path(xf, sheet_path)
-    isnothing(comments_path) || foreach(move!, _comment_nodes(xml_root_element(get_xml_data(xf, comments_path))))
+    isnothing(comments_path) ||
+        foreach(move!, _comment_nodes(xml_root_element(get_xml_data(xf, comments_path))))
     for (_, path) in _sheet_rel_targets(xf, sheet_path, REL_THREADED_COMMENT)
         haskey(xf.data, path) || continue
-        foreach(move!, elements_with_tag(xml_root_element(get_xml_data(xf, path)), "threadedComment"))
+        foreach(
+            move!,
+            elements_with_tag(xml_root_element(get_xml_data(xf, path)), "threadedComment"),
+        )
     end
 
     vml_path = _legacy_vml_path(xf, sheet_path)
@@ -160,19 +185,32 @@ const _VML_ANCHOR = r"(<(?:\w+:)?Anchor>)([^<]*)(</(?:\w+:)?Anchor>)"
 # "twoCell" drawing.
 function _shift_vml_shape(s::AbstractString, e::RowColEdit)::String
     cell_rx = e.axis === :row ? _VML_ROW : _VML_COLUMN
-    s = replace(s, cell_rx => m -> (c = match(cell_rx, m);
-                                    c[1] * string(first(_shift_marker_index(parse(Int, c[2]) + 1, e)) - 1) * c[3]))
-    return replace(s, _VML_ANCHOR => function (m)
-        c = match(_VML_ANCHOR, m)
-        v = [parse(Int, strip(x)) for x in split(c[2], ',')]
-        length(v) == 8 || return m
-        start, stop = e.axis === :row ? (3, 7) : (1, 5)   # each marker's cell, then its offset
-        for (i, q_keep) in ((start, _shift_marker_index(v[start] + 1, e)),
-                            (stop, _shift_end_marker_index(v[stop] + 1, v[stop+1] == 0, e)))
-            q, keep_off = q_keep
-            v[i] = q - 1
-            keep_off || (v[i+1] = 0)
-        end
-        return c[1] * join(v, ", ") * c[3]
-    end)
+    s = replace(
+        s,
+        cell_rx =>
+            m -> (
+                c=match(cell_rx, m);
+                c[1] *
+                string(first(_shift_marker_index(parse(Int, c[2]) + 1, e)) - 1) *
+                c[3]
+            ),
+    )
+    return replace(
+        s,
+        _VML_ANCHOR => function (m)
+            c = match(_VML_ANCHOR, m)
+            v = [parse(Int, strip(x)) for x in split(c[2], ',')]
+            length(v) == 8 || return m
+            start, stop = e.axis === :row ? (3, 7) : (1, 5)   # each marker's cell, then its offset
+            for (i, q_keep) in (
+                (start, _shift_marker_index(v[start] + 1, e)),
+                (stop, _shift_end_marker_index(v[stop] + 1, v[stop + 1] == 0, e)),
+            )
+                q, keep_off = q_keep
+                v[i] = q - 1
+                keep_off || (v[i + 1] = 0)
+            end
+            return c[1] * join(v, ", ") * c[3]
+        end,
+    )
 end

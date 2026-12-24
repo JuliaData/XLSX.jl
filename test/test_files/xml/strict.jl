@@ -16,7 +16,9 @@ const _STRICT_MAIN = "http://purl.oclc.org/ooxml/spreadsheetml/main"
             @test sheet["A5"] == "hour"
             @test sheet["B5"] == Dates.Time(Dates.Hour(19), Dates.Minute(45))
             @test sheet["A6"] == "datetime"
-            @test sheet["B6"] == Date(2018, 4, 16) + Dates.Time(Dates.Hour(19), Dates.Minute(19), Dates.Second(51))
+            @test sheet["B6"] ==
+                Date(2018, 4, 16) +
+                  Dates.Time(Dates.Hour(19), Dates.Minute(19), Dates.Second(51))
             @test f["general!B7"] == -220.0
             @test f["general!B8"] == -2000
             @test f["general!B9"] == 100000000000000
@@ -65,7 +67,11 @@ const _STRICT_MAIN = "http://purl.oclc.org/ooxml/spreadsheetml/main"
         data, col_names = dtable.data, dtable.column_labels
         @test col_names == [:COLUMN_A, :COLUMN_B, Symbol("COLUMN_A_2"), Symbol("#Empty")]
 
-        XLSX.writexlsx("mytest.xlsx", XLSX.openxlsx(joinpath(data_directory, "strict.xlsx"); mode="rw"), overwrite=true)
+        XLSX.writexlsx(
+            "mytest.xlsx",
+            XLSX.openxlsx(joinpath(data_directory, "strict.xlsx"); mode="rw"),
+            overwrite=true,
+        )
         SAVE_FILES && save_outfile("mytest.xlsx")
 
         XLSX.openxlsx("mytest.xlsx") do f
@@ -82,7 +88,9 @@ const _STRICT_MAIN = "http://purl.oclc.org/ooxml/spreadsheetml/main"
             @test sheet["A5"] == "hour"
             @test sheet["B5"] == Dates.Time(Dates.Hour(19), Dates.Minute(45))
             @test sheet["A6"] == "datetime"
-            @test sheet["B6"] == Date(2018, 4, 16) + Dates.Time(Dates.Hour(19), Dates.Minute(19), Dates.Second(51))
+            @test sheet["B6"] ==
+                Date(2018, 4, 16) +
+                  Dates.Time(Dates.Hour(19), Dates.Minute(19), Dates.Second(51))
             @test f["general!B7"] == -220.0
             @test f["general!B8"] == -2000
             @test f["general!B9"] == 100000000000000
@@ -142,7 +150,7 @@ const _STRICT_MAIN = "http://purl.oclc.org/ooxml/spreadsheetml/main"
                         Diagramm1 Chartsheet\n"""
         result = sprint(show, f)
         idx = findfirst(==('\n'), result)
-        after = result[idx+1:end]
+        after = result[(idx + 1):end]
         @test after == Expected
         @test sprint(show, f[1]) == "13×4 XLSX.Worksheet: [\"Tabelle1\"](A2:D14) "
         @test sprint(show, f[2]) == "Chartsheet: [\"Diagramm1\"] "
@@ -156,12 +164,12 @@ const _STRICT_MAIN = "http://purl.oclc.org/ooxml/spreadsheetml/main"
         XLSX.openxlsx("mytest.xlsx") do f
             result = sprint(show, f)
             idx = findfirst(==('\n'), result)
-            after = result[idx+1:end]
+            after = result[(idx + 1):end]
             @test after == Expected
             @test sprint(show, f[1]) == "13×4 XLSX.Worksheet: [\"Tabelle1\"](A2:D14) "
             @test sprint(show, f[2]) == "Chartsheet: [\"Diagramm1\"] "
         end
-        f= XLSX.openxlsx("mytest.xlsx"; mode="rw")
+        f = XLSX.openxlsx("mytest.xlsx"; mode="rw")
         XLSX.deletesheet!(f["Diagramm1"])
         @test XLSX.sheetnames(f) == ["Tabelle1"]
         @test isempty(XLSX.Charts.getCharts(f))
@@ -181,7 +189,11 @@ const _STRICT_MAIN = "http://purl.oclc.org/ooxml/spreadsheetml/main"
         # cx:chart inside mc:AlternateContent in a drawing part. A write must
         # leave no Strict URI anywhere in the package.
         for fixture in ("strict.xlsx", "Strict-foo.xlsx", "chart_ex.xlsx")
-            XLSX.writexlsx("mytest.xlsx", XLSX.openxlsx(joinpath(data_directory, fixture); mode="rw"), overwrite=true)
+            XLSX.writexlsx(
+                "mytest.xlsx",
+                XLSX.openxlsx(joinpath(data_directory, fixture); mode="rw"),
+                overwrite=true,
+            )
             SAVE_FILES && save_outfile("mytest.xlsx")
 
             r = ZipArchives.ZipReader(read("mytest.xlsx"))
@@ -200,26 +212,32 @@ end
     @testset "is_strict_ooxml - strict namespace without conformance attribute" begin
         xf = XLSX.newxlsx()
         xf.data["xl/workbook.xml"] = parse(
-            """<workbook xmlns="$_STRICT_MAIN"/>""", XLSX.XML.Node)
+            """<workbook xmlns="$_STRICT_MAIN"/>""", XLSX.XML.Node
+        )
         @test XLSX.is_strict_ooxml(xf) == true
     end
 
     @testset "is_strict_ooxml - conformance attribute" begin
         xf = XLSX.newxlsx()
         xf.data["xl/workbook.xml"] = parse(
-            """<workbook xmlns="$_TRANS_MAIN" conformance="strict"/>""", XLSX.XML.Node)
+            """<workbook xmlns="$_TRANS_MAIN" conformance="strict"/>""", XLSX.XML.Node
+        )
         @test XLSX.is_strict_ooxml(xf) == true
     end
 
     @testset "is_strict_ooxml - falls back to relationship types in _rels/.rels" begin
         xf = XLSX.newxlsx()
         # workbook root gives no hint at all
-        xf.data["xl/workbook.xml"] = parse("""<workbook xmlns="$_TRANS_MAIN"/>""", XLSX.XML.Node)
+        xf.data["xl/workbook.xml"] = parse(
+            """<workbook xmlns="$_TRANS_MAIN"/>""", XLSX.XML.Node
+        )
         xf.data["_rels/.rels"] = parse(
             """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
             <Relationship Id="rId1" Target="xl/workbook.xml"
                 Type="http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument"/>
-            </Relationships>""", XLSX.XML.Node)
+            </Relationships>""",
+            XLSX.XML.Node,
+        )
         @test XLSX.is_strict_ooxml(xf) == true
     end
 
@@ -261,7 +279,9 @@ end
 
     @testset "convert_strict_to_transitional! - worksheet String substitution (pass 3)" begin
         xf = XLSX.newxlsx()
-        f = XLSX.get_relationship_target_by_id("xl", XLSX.get_workbook(xf), xf[1].relationship_id)
+        f = XLSX.get_relationship_target_by_id(
+            "xl", XLSX.get_workbook(xf), xf[1].relationship_id
+        )
         xf.data[f] = """<worksheet xmlns="$_STRICT_MAIN" conformance="strict"><sheetData/></worksheet>"""
 
         XLSX.convert_strict_to_transitional!(xf, 3)
@@ -276,5 +296,7 @@ end
 end
 
 @testset "Strict namespace prefix" begin
-    @test XLSX._get_ns_prefix_from_string("<x:worksheet xmlns:x=\"http://purl.oclc.org/ooxml/spreadsheetml/main\"/>") == "x"
+    @test XLSX._get_ns_prefix_from_string(
+        "<x:worksheet xmlns:x=\"http://purl.oclc.org/ooxml/spreadsheetml/main\"/>"
+    ) == "x"
 end

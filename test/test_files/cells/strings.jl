@@ -74,19 +74,21 @@ end
 
         # (text written into <is>, expected value after round-trip)
         cases = [
-            ("<t>one &amp; two</t>",        "one & two"),
-            ("<t>a &lt;b&gt; c</t>",        "a <b> c"),
-            ("<t><![CDATA[x & y]]></t>",    "x & y"),
-            ("<t>quote \" and &apos;</t>",  "quote \" and '"),
+            ("<t>one &amp; two</t>", "one & two"),
+            ("<t>a &lt;b&gt; c</t>", "a <b> c"),
+            ("<t><![CDATA[x & y]]></t>", "x & y"),
+            ("<t>quote \" and &apos;</t>", "quote \" and '"),
             # Multiple runs: exercises the recursive branch of `_rewrite_node` and the
             # attribute path (`rFont val`), which the single-<t> cases never reach.
-            ("""<r><rPr><b/><rFont val="A &amp; B"/></rPr><t>one &amp; two</t></r>""" *
-             """<r><t xml:space="preserve"> &lt;then&gt; </t></r>""" *
-             """<r><rPr><i/></rPr><t>three</t></r>""",
-             "one & two <then> three"),
+            (
+                """<r><rPr><b/><rFont val="A &amp; B"/></rPr><t>one &amp; two</t></r>""" *
+                """<r><t xml:space="preserve"> &lt;then&gt; </t></r>""" *
+                """<r><rPr><i/></rPr><t>three</t></r>""",
+                "one & two <then> three",
+            ),
             # A CR written as a reference must be written back as one, or a reader
             # normalises it to LF (#482); likewise a LF in an attribute value.
-            ("<t>a&#13;&#10;b</t>",          "a\r\nb"),
+            ("<t>a&#13;&#10;b</t>", "a\r\nb"),
             ("""<r><rPr><rFont val="A&#10;B"/></rPr><t>x&#13;y</t></r>""", "x\ry"),
         ]
 
@@ -128,11 +130,16 @@ end
         @test isnothing(XLSX.getRichTextString(sh, "Z99"))
         @test isnothing(XLSX.getRichTextString(sh, 99, 26))
         @test isnothing(XLSX.getRichTextString(xf, "Sheet1!Z99"))     # outside the dimension too
-        @test XLSX.getFont(sh, "A1").font ==Dict("name" => Dict("val" => "Palatino"), "sz" => Dict("val" => "11"), "color" => Dict("theme" => "1"))
+        @test XLSX.getFont(sh, "A1").font == Dict(
+            "name" => Dict("val" => "Palatino"),
+            "sz" => Dict("val" => "11"),
+            "color" => Dict("theme" => "1"),
+        )
         XLSX.setFont(sh, "A1:F2"; name="Palatino")
         r = XLSX.getRichTextString(sh, "B2")
         @test r.runs[4].text == "k"
-        @test r.runs[4].atts == Dict(:bold => true, :color => "FF000000", :size => 11, :under => true)
+        @test r.runs[4].atts ==
+            Dict(:bold => true, :color => "FF000000", :size => 11, :under => true)
         r = XLSX.getRichTextString(sh, "F2")
         @test r.runs[3].text == "lo "
         @test r.runs[3].atts == Dict(:color => "FF000000", :size => 11)
@@ -146,8 +153,10 @@ end
         r = XLSX.getRichTextString(sh, "E2")
         @test r.runs[9].text == "t"
         @test r.runs[9].atts == Dict(:size => 24)
-        @test XLSX.getFont(sh, "C1").font["color"] == Dict("rgb" => XLSX.get_color("orange"))
-        @test XLSX.getFont(sh, "D2").font["color"] == Dict("rgb" => XLSX.get_color("orange"))
+        @test XLSX.getFont(sh, "C1").font["color"] ==
+            Dict("rgb" => XLSX.get_color("orange"))
+        @test XLSX.getFont(sh, "D2").font["color"] ==
+            Dict("rgb" => XLSX.get_color("orange"))
         @test XLSX.getFont(sh, "D1").font["color"] == Dict("theme" => "1")
         SAVE_FILES && save_outfile(xf)
 
@@ -163,15 +172,24 @@ end
         @test XLSX.getFont(sh, "C2") === nothing
         r = XLSX.getRichTextString(sh, "C1")
         @test r.runs[3].text == "lo "
-        @test r.runs[3].atts == Dict(:color => "FF000000", :name => "Aptos Narrow", :size => 11)
+        @test r.runs[3].atts ==
+            Dict(:color => "FF000000", :name => "Aptos Narrow", :size => 11)
         @test r.runs[4].text == "ki"
-        @test r.runs[4].atts == Dict(:bold => true, :color => "FF000000", :italic => true, :name => "Aptos Narrow", :size => 11)
+        @test r.runs[4].atts == Dict(
+            :bold => true,
+            :color => "FF000000",
+            :italic => true,
+            :name => "Aptos Narrow",
+            :size => 11,
+        )
 
         XLSX.setUniformFont(sh, :, 3:2:5; color="orange")
         @test XLSX.getFont(sh, "C1").font["sz"] == Dict("val" => "11")
         @test XLSX.getFont(sh, "E2").font["sz"] == Dict("val" => "11")
-        @test XLSX.getFont(sh, "C1").font["color"] == Dict("rgb" => XLSX.get_color("orange"))
-        @test XLSX.getFont(sh, "E2").font["color"] == Dict("rgb" => XLSX.get_color("orange"))
+        @test XLSX.getFont(sh, "C1").font["color"] ==
+            Dict("rgb" => XLSX.get_color("orange"))
+        @test XLSX.getFont(sh, "E2").font["color"] ==
+            Dict("rgb" => XLSX.get_color("orange"))
         @test XLSX.getFont(sh, "D2") === nothing
         r = XLSX.getRichTextString(sh, "E2")
         @test r.runs[9].text == "t"
@@ -194,19 +212,32 @@ end
         @test r.runs[3].text == "lo "
         @test r.runs[3].atts == Dict(:color => "FF000000", :name => "Calibri", :size => 11)
         @test r.runs[8].text == " "
-        @test r.runs[8].atts == Dict(:color => "FF000000", :name => "Aptos Narrow", :size => 11)
+        @test r.runs[8].atts ==
+            Dict(:color => "FF000000", :name => "Aptos Narrow", :size => 11)
         SAVE_FILES && save_outfile(xf)
 
         xf = XLSX.opentemplate(joinpath(data_directory, "is.xlsx"))
         sh = xf["Sheet1"]
-        XLSX.setFont(sh, "A1"; under="double", color="orange", name="Palatino", size=20, bold=true, italic=true, strike=true)
+        XLSX.setFont(
+            sh,
+            "A1";
+            under="double",
+            color="orange",
+            name="Palatino",
+            size=20,
+            bold=true,
+            italic=true,
+            strike=true,
+        )
         XLSX.setUniformStyle(sh, "A1:F2")
         @test XLSX.getFont(sh, "A1").font["u"] == Dict("val" => "double")
         @test XLSX.getFont(sh, "C2").font["u"] == Dict("val" => "double")
         @test XLSX.getFont(sh, "D1").font["sz"] == Dict("val" => "20")   # its runs merge, keeping A1's size
         @test XLSX.getFont(sh, "E1").font["sz"] == Dict("val" => "20")
-        @test XLSX.getFont(sh, "F1").font["color"] == Dict("rgb" => XLSX.get_color("orange"))
-        @test XLSX.getFont(sh, "C2").font["color"] == Dict("rgb" => XLSX.get_color("orange"))
+        @test XLSX.getFont(sh, "F1").font["color"] ==
+            Dict("rgb" => XLSX.get_color("orange"))
+        @test XLSX.getFont(sh, "C2").font["color"] ==
+            Dict("rgb" => XLSX.get_color("orange"))
         @test XLSX.getFont(sh, "A1").font["name"] == Dict("val" => "Palatino")
         @test XLSX.getFont(sh, "F2").font["name"] == Dict("val" => "Palatino")
         @test haskey(XLSX.getFont(sh, "B2").font, "b") == true
@@ -221,10 +252,14 @@ end
         function rich_sheet()
             xf = XLSX.newxlsx()
             sh = xf[1]
-            sh["A1"] = XLSX.RichTextString([XLSX.RichTextRun("ab", [:bold => true]),
-                                            XLSX.RichTextRun("cd", [:italic => true, :vertAlign => "subscript"])])
-            sh["A2"] = XLSX.RichTextString([XLSX.RichTextRun("ef", [:bold => true]),
-                                            XLSX.RichTextRun("gh", [:vertAlign => "subscript"])])
+            sh["A1"] = XLSX.RichTextString([
+                XLSX.RichTextRun("ab", [:bold => true]),
+                XLSX.RichTextRun("cd", [:italic => true, :vertAlign => "subscript"]),
+            ])
+            sh["A2"] = XLSX.RichTextString([
+                XLSX.RichTextRun("ef", [:bold => true]),
+                XLSX.RichTextRun("gh", [:vertAlign => "subscript"]),
+            ])
             return xf, sh
         end
         run_atts(sh, ref) = [r.atts for r in XLSX.getRichTextString(sh, ref).runs]
@@ -248,7 +283,11 @@ end
         # A font size Excel wrote as a fraction is a tag like any other.
         xf, sh = rich_sheet()
         cell = XLSX.getcell(sh, "A1")
-        font = XLSX.CellFont(0, Dict{String,Union{Dict{String,String},Nothing}}("sz" => Dict("val" => "10.5")), "1")
+        font = XLSX.CellFont(
+            0,
+            Dict{String,Union{Dict{String,String},Nothing}}("sz" => Dict("val" => "10.5")),
+            "1",
+        )
         @test XLSX.update_sharedString_font(sh, cell, font) isa Integer
 
         # Run properties the new font doesn't set are kept, including ones XLSX.jl
@@ -256,9 +295,15 @@ end
         xf, sh = rich_sheet()
         wb = XLSX.get_workbook(sh)
         si = "<si><r><rPr><b/><charset val=\"0\"/></rPr><t>ab</t></r><r><rPr><i/><outline/></rPr><t>cd</t></r></si>"
-        XLSX._updatecell!(sh, XLSX.getcell(sh, "A1"); value=reinterpret(UInt64, Int64(XLSX.add_formatted_string!(wb, si))))
+        XLSX._updatecell!(
+            sh,
+            XLSX.getcell(sh, "A1");
+            value=reinterpret(UInt64, Int64(XLSX.add_formatted_string!(wb, si))),
+        )
         XLSX.setFont(sh, "A1"; bold=true)
-        s = XLSX.sst_formatted_string(XLSX.get_sst(wb), reinterpret(Int64, XLSX.getcell(sh, "A1").value))
+        s = XLSX.sst_formatted_string(
+            XLSX.get_sst(wb), reinterpret(Int64, XLSX.getcell(sh, "A1").value)
+        )
         @test occursin("charset", s) && occursin("outline", s) && occursin("<i", s)
         @test !occursin("<b/>", s)
         SAVE_FILES && save_outfile(xf)
@@ -266,33 +311,60 @@ end
 
     @static if VERSION >= v"1.11-"
         @testset "styledStrings" begin
-            f=XLSX.newxlsx()
-            s=f[1]
+            f = XLSX.newxlsx()
+            s = f[1]
             s["A1"] = styled"{yellow:hello} {blue:there}"
             s["A2"] = styled"The {bold:{italic:quick {(foreground=#cd853f):brown} fox} jumps over the {(foreground=#FFC000):lazy} dog}"
             s["A3"] = styled"In terms of color, we have named faces for the 16 standard terminal colors:\n {black:■} {red:■} {green:■} {yellow:■} {blue:■} {magenta:■} {cyan:■} {white:■}\n {bright_black:■} {bright_red:■} {bright_green:■} {bright_yellow:■} {bright_blue:■} {bright_magenta:■} {bright_cyan:■} {bright_white:■}"
             s["A4"] = styled"\nThe basic font-style attributes are {bold:bold}, {light:light}, {italic:italic},\n {underline:underline}, and {strikethrough:strikethrough}"
             s["A5"] = styled"{red:{(height=2.0):{bold:Hello}} {(height=120):Tim!}}"
-            StyledStrings.addface!(:MyFace => StyledStrings.Face(foreground = 0xFF7700))
+            StyledStrings.addface!(:MyFace => StyledStrings.Face(foreground=0xFF7700))
             s["A6"] = styled"{MyFace:this is orange text}"
             s["A7"] = styled"{(weight=bold):{(underline=true, slant=italic):deleted {(strikethrough=true):and more {(height=2.5):too}}, aswell}}. And now unbolded!"
             s["A8"] = styled"Hello {(font=Consolas):computer - do {bright_green:you have {(height=2.4):any} {(font=Palatino, foreground=#cd853f):rhymes}} for} me"
             @test s["A1"] == "hello there"
             @test s["A2"] == "The quick brown fox jumps over the lazy dog"
-            @test s["A3"] == "In terms of color, we have named faces for the 16 standard terminal colors:\n ■ ■ ■ ■ ■ ■ ■ ■\n ■ ■ ■ ■ ■ ■ ■ ■"
-            @test s["A4"] == "\nThe basic font-style attributes are bold, light, italic,\n underline, and strikethrough" # in Excel, light is simply plain text (not bold).
+            @test s["A3"] ==
+                "In terms of color, we have named faces for the 16 standard terminal colors:\n ■ ■ ■ ■ ■ ■ ■ ■\n ■ ■ ■ ■ ■ ■ ■ ■"
+            @test s["A4"] ==
+                "\nThe basic font-style attributes are bold, light, italic,\n underline, and strikethrough" # in Excel, light is simply plain text (not bold).
             @test s["A5"] == "Hello Tim!"
             @test s["A6"] == "this is orange text"
             @test s["A7"] == "deleted and more too, aswell. And now unbolded!"
             @test s["A8"] == "Hello computer - do you have any rhymes for me"
-            @test XLSX.sst_formatted_string(XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A1").value)) == "<si><r><rPr><color rgb=\"FFE5A509\"/></rPr><t>hello</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF195EB3\"/></rPr><t>there</t></r></si>"
-            @test XLSX.sst_formatted_string(XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A2").value)) == "<si><r><t xml:space=\"preserve\">The </t></r><r><rPr><b/><i/></rPr><t xml:space=\"preserve\">quick </t></r><r><rPr><b/><i/><color rgb=\"FFCD853F\"/></rPr><t>brown</t></r><r><rPr><b/><i/></rPr><t xml:space=\"preserve\"> fox</t></r><r><rPr><b/></rPr><t xml:space=\"preserve\"> jumps over the </t></r><r><rPr><b/><color rgb=\"FFFFC000\"/></rPr><t>lazy</t></r><r><rPr><b/></rPr><t xml:space=\"preserve\"> dog</t></r></si>"
-            @test XLSX.sst_formatted_string(XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A3").value)) == "<si><r><t xml:space=\"preserve\">In terms of color, we have named faces for the 16 standard terminal colors:\n </t></r><r><rPr><color rgb=\"FF1C1A23\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFA51C2C\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF25A268\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFE5A509\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF195EB3\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF803D9B\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF0097A7\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFDDDCD9\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\">\n </t></r><r><rPr><color rgb=\"FF76757A\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFED333B\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF33D079\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFF6D22C\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF3583E4\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFBF60CA\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF26C6DA\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFF6F5F4\"/></rPr><t>■</t></r></si>"
-            @test XLSX.sst_formatted_string(XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A4").value)) == "<si><r><t xml:space=\"preserve\">\nThe basic font-style attributes are </t></r><r><rPr><b/></rPr><t>bold</t></r><r><t xml:space=\"preserve\">, </t></r><r><t>light</t></r><r><t xml:space=\"preserve\">, </t></r><r><rPr><i/></rPr><t>italic</t></r><r><t xml:space=\"preserve\">,\n </t></r><r><rPr><u/></rPr><t>underline</t></r><r><t xml:space=\"preserve\">, and </t></r><r><rPr><strike/></rPr><t>strikethrough</t></r></si>"
-            @test XLSX.sst_formatted_string(XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A5").value)) == "<si><r><rPr><b/><color rgb=\"FFA51C2C\"/><sz val=\"24\"/></rPr><t>Hello</t></r><r><rPr><color rgb=\"FFA51C2C\"/></rPr><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFA51C2C\"/></rPr><t>Tim!</t></r></si>"
-            @test XLSX.sst_formatted_string(XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A6").value)) == "<si><t>this is orange text</t></si>"
-            @test XLSX.getFont(s, "A6").font == Dict("name" => Dict("val" => "Calibri"), "family" => Dict("val" => "2"), "sz" => Dict("val" => "12"), "color" => Dict("rgb" => "FFFF7700"))
-            @test XLSX.sst_formatted_string(XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A7").value)) == "<si><r><rPr><b/><i/><u/></rPr><t xml:space=\"preserve\">deleted </t></r><r><rPr><b/><i/><strike/><u/></rPr><t xml:space=\"preserve\">and more </t></r><r><rPr><b/><i/><strike/><sz val=\"30\"/><u/></rPr><t>too</t></r><r><rPr><b/><i/><u/></rPr><t>, aswell</t></r><r><t>. And now unbolded!</t></r></si>"
+            @test XLSX.sst_formatted_string(
+                XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A1").value)
+            ) ==
+                "<si><r><rPr><color rgb=\"FFE5A509\"/></rPr><t>hello</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF195EB3\"/></rPr><t>there</t></r></si>"
+            @test XLSX.sst_formatted_string(
+                XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A2").value)
+            ) ==
+                "<si><r><t xml:space=\"preserve\">The </t></r><r><rPr><b/><i/></rPr><t xml:space=\"preserve\">quick </t></r><r><rPr><b/><i/><color rgb=\"FFCD853F\"/></rPr><t>brown</t></r><r><rPr><b/><i/></rPr><t xml:space=\"preserve\"> fox</t></r><r><rPr><b/></rPr><t xml:space=\"preserve\"> jumps over the </t></r><r><rPr><b/><color rgb=\"FFFFC000\"/></rPr><t>lazy</t></r><r><rPr><b/></rPr><t xml:space=\"preserve\"> dog</t></r></si>"
+            @test XLSX.sst_formatted_string(
+                XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A3").value)
+            ) ==
+                "<si><r><t xml:space=\"preserve\">In terms of color, we have named faces for the 16 standard terminal colors:\n </t></r><r><rPr><color rgb=\"FF1C1A23\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFA51C2C\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF25A268\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFE5A509\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF195EB3\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF803D9B\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF0097A7\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFDDDCD9\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\">\n </t></r><r><rPr><color rgb=\"FF76757A\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFED333B\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF33D079\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFF6D22C\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF3583E4\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFBF60CA\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FF26C6DA\"/></rPr><t>■</t></r><r><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFF6F5F4\"/></rPr><t>■</t></r></si>"
+            @test XLSX.sst_formatted_string(
+                XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A4").value)
+            ) ==
+                "<si><r><t xml:space=\"preserve\">\nThe basic font-style attributes are </t></r><r><rPr><b/></rPr><t>bold</t></r><r><t xml:space=\"preserve\">, </t></r><r><t>light</t></r><r><t xml:space=\"preserve\">, </t></r><r><rPr><i/></rPr><t>italic</t></r><r><t xml:space=\"preserve\">,\n </t></r><r><rPr><u/></rPr><t>underline</t></r><r><t xml:space=\"preserve\">, and </t></r><r><rPr><strike/></rPr><t>strikethrough</t></r></si>"
+            @test XLSX.sst_formatted_string(
+                XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A5").value)
+            ) ==
+                "<si><r><rPr><b/><color rgb=\"FFA51C2C\"/><sz val=\"24\"/></rPr><t>Hello</t></r><r><rPr><color rgb=\"FFA51C2C\"/></rPr><t xml:space=\"preserve\"> </t></r><r><rPr><color rgb=\"FFA51C2C\"/></rPr><t>Tim!</t></r></si>"
+            @test XLSX.sst_formatted_string(
+                XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A6").value)
+            ) == "<si><t>this is orange text</t></si>"
+            @test XLSX.getFont(s, "A6").font == Dict(
+                "name" => Dict("val" => "Calibri"),
+                "family" => Dict("val" => "2"),
+                "sz" => Dict("val" => "12"),
+                "color" => Dict("rgb" => "FFFF7700"),
+            )
+            @test XLSX.sst_formatted_string(
+                XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A7").value)
+            ) ==
+                "<si><r><rPr><b/><i/><u/></rPr><t xml:space=\"preserve\">deleted </t></r><r><rPr><b/><i/><strike/><u/></rPr><t xml:space=\"preserve\">and more </t></r><r><rPr><b/><i/><strike/><sz val=\"30\"/><u/></rPr><t>too</t></r><r><rPr><b/><i/><u/></rPr><t>, aswell</t></r><r><t>. And now unbolded!</t></r></si>"
             SAVE_FILES && save_outfile(f)
         end
         @testset "styledStrings - defaults and edge cases" begin
@@ -328,7 +400,12 @@ end
             s["C1"] = styled"plain {bold:bold} plain"
             c1 = XLSX.getRichTextString(s, "C1")
             @test all(r -> !_hasatt(r, :size), c1.runs)
-            @test !occursin("<sz", XLSX.sst_formatted_string(XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "C1").value)))
+            @test !occursin(
+                "<sz",
+                XLSX.sst_formatted_string(
+                    XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "C1").value)
+                ),
+            )
 
             # A non-default height is still emitted. The trailing unstyled text
             # keeps this a rich text string rather than collapsing to a cell font.
@@ -339,7 +416,7 @@ end
 
             # A cell font applied over a styled string survives it.
             s["C3"] = styled"plain {bold:bold} {(height=180):big}"
-            XLSX.setFont(s, "C3"; name = "Aptos", size = 14)
+            XLSX.setFont(s, "C3"; name="Aptos", size=14)
             c3 = XLSX.getRichTextString(s, "C3")
             @test XLSX.getFont(s, "C3").font["sz"]["val"] == "14"
             @test all(r -> !_hasatt(r, :size), c3.runs)   # explicit 18 stripped by setFont
@@ -355,18 +432,17 @@ end
             # `setFont` strips the attributes it sets from the runs, so a cell-wide
             # font name overrides an explicit run-level one.
             s["C5"] = styled"{(font=Consolas):code} normal"
-            XLSX.setFont(s, "C5"; name = "Aptos")
+            XLSX.setFont(s, "C5"; name="Aptos")
             @test s["C5"] == "code normal"
             @test isnothing(XLSX.getRichTextString(s, "C5"))
             @test XLSX.getFont(s, "C5").font["name"]["val"] == "Aptos"
-
 
             # Two identically-formatted runs collapse to a cell-level font.
             s["D1"] = XLSX.RichTextString(
                 XLSX.RichTextRun("aa", [:bold => true, :size => 20]),
                 XLSX.RichTextRun("bb", [:bold => true, :size => 20]),
             )
-            XLSX.setFont(s, "D1"; size = 14)
+            XLSX.setFont(s, "D1"; size=14)
             @test s["D1"] == "aabb"
             @test isnothing(XLSX.getRichTextString(s, "D1"))
             fnt = XLSX.getFont(s, "D1").font
@@ -376,33 +452,35 @@ end
             # Entities survive the strip-and-rewrite round trip.
             s["D2"] = styled"a & b {bold:c & d} e & f"
             @test s["D2"] == "a & b c & d e & f"
-            XLSX.setFont(s, "D2"; italic = true)
+            XLSX.setFont(s, "D2"; italic=true)
             @test s["D2"] == "a & b c & d e & f"
-            raw = XLSX.sst_formatted_string(XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "D2").value))
+            raw = XLSX.sst_formatted_string(
+                XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "D2").value)
+            )
             @test !occursin("&amp;amp;", raw)          # not double-escaped
             @test count("&amp;", raw) == 3             # all three ampersands escaped
             @test !occursin(" & ", raw)                # none left bare
 
             s["E1"] = styled"{bold:first}"
-            XLSX.setFont(s, "E1"; size = 14)
+            XLSX.setFont(s, "E1"; size=14)
             ft = XLSX.getFont(s, "E1").font
             s["E1"] = styled"plain {italic:second}"        # mixed → stays rich text
             @test s["E1"] == "plain second"
             @test XLSX.getFont(s, "E1").font == ft
 
             s["E2"] = "text"
-            XLSX.setFont(s, "E2"; size = 20)
+            XLSX.setFont(s, "E2"; size=20)
             ft = XLSX.getFont(s, "E2").font
             s["E2"] = styled""
             @test XLSX.getFont(s, "E2").font == ft
-
 
             dflt = XLSX.getDefaultFont(s).font
             s["E3"] = styled"{italic:all italic}"
             @test XLSX.getFont(s, "E3").font["sz"] == dflt["sz"]
             @test haskey(XLSX.getFont(s, "E3").font, "i")
 
-            s["A1"] = "x"; XLSX.setFont(s, "A1"; name = "Arial", size = 14, italic = true)
+            s["A1"] = "x"
+            XLSX.setFont(s, "A1"; name="Arial", size=14, italic=true)
             s["A1"] = styled"{bold:all bold}"                       # one run: merged into the cell font
             ft = XLSX.getFont(s, "A1").font
             @test ft["name"]["val"] == "Arial" && ft["sz"]["val"] == "14"
@@ -410,22 +488,24 @@ end
 
             # A colour naming a face without its own foreground resolves through
             # inheritance, or to no colour at all, rather than throwing.
-            _sst(ref) = XLSX.sst_formatted_string(XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, ref).value))
+            _sst(ref) = XLSX.sst_formatted_string(
+                XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, ref).value)
+            )
             s["F1"] = styled"{(foreground=highlight):x} y"          # highlight inherits emphasis (blue)
             @test s["F1"] == "x y"
             @test occursin("<color rgb=\"FF195EB3\"/>", _sst("F1"))
             s["F2"] = styled"{(foreground=bold):x} y"               # bold has no colour
             @test s["F2"] == "x y"
             @test !occursin("<color", _sst("F2"))
-            StyledStrings.addface!(:XLSXInhOnly => StyledStrings.Face(inherit = [:red]))
+            StyledStrings.addface!(:XLSXInhOnly => StyledStrings.Face(inherit=[:red]))
             s["F3"] = styled"{(foreground=XLSXInhOnly):x} y"
             @test s["F3"] == "x y"
             @test occursin("<color rgb=\"FFA51C2C\"/>", _sst("F3"))
 
             # Faces whose foregrounds name each other give no colour rather than a
             # stack overflow, while a long but finite chain still resolves.
-            StyledStrings.addface!(:XLSXCycA => StyledStrings.Face(foreground = :XLSXCycB))
-            StyledStrings.addface!(:XLSXCycB => StyledStrings.Face(foreground = :XLSXCycA))
+            StyledStrings.addface!(:XLSXCycA => StyledStrings.Face(foreground=:XLSXCycB))
+            StyledStrings.addface!(:XLSXCycB => StyledStrings.Face(foreground=:XLSXCycA))
             s["F4"] = styled"{XLSXCycA:x} y"
             @test s["F4"] == "x y"
             @test !occursin("<color", _sst("F4"))
@@ -433,54 +513,90 @@ end
             @test s["F5"] == "x y"
             @test !occursin("<color", _sst("F5"))
             for i in 1:4
-                StyledStrings.addface!(Symbol("XLSXChain$i") => StyledStrings.Face(foreground = Symbol("XLSXChain$(i+1)")))
+                StyledStrings.addface!(
+                    Symbol("XLSXChain$i") =>
+                        StyledStrings.Face(foreground=Symbol("XLSXChain$(i+1)")),
+                )
             end
-            StyledStrings.addface!(:XLSXChain5 => StyledStrings.Face(foreground = :red))
+            StyledStrings.addface!(:XLSXChain5 => StyledStrings.Face(foreground=:red))
             s["F6"] = styled"{XLSXChain1:x} y"
             @test occursin("<color rgb=\"FFA51C2C\"/>", _sst("F6"))
             SAVE_FILES && save_outfile(f)
         end
     end
     @testset "RichTextString" begin
-        f=XLSX.newxlsx()
-        s=f[1]
-        rtf1=XLSX.RichTextRun("Hello", (:vertAlign => "subscript"))
-        rtf2=XLSX.RichTextRun(" Kitty ", (:color => "green", :size => 14, :bold => true, :under => true))
-        rtf3=XLSX.RichTextRun("Hello", [:color => "green", :size => 14, :under => true])
+        f = XLSX.newxlsx()
+        s = f[1]
+        rtf1 = XLSX.RichTextRun("Hello", (:vertAlign => "subscript"))
+        rtf2 = XLSX.RichTextRun(
+            " Kitty ", (:color => "green", :size => 14, :bold => true, :under => true)
+        )
+        rtf3 = XLSX.RichTextRun("Hello", [:color => "green", :size => 14, :under => true])
         s["A1"] = XLSX.RichTextString(rtf1, rtf2, rtf3)
-        @test XLSX.getRichTextString(s, "A1").runs[1].atts == Dict(:vertAlign => "subscript")
+        @test XLSX.getRichTextString(s, "A1").runs[1].atts ==
+            Dict(:vertAlign => "subscript")
         @test XLSX.getRichTextString(s, "A1") == XLSX.RichTextString(rtf1, rtf2, rtf3)
 
-        rtf4=XLSX.RichTextRun("Hell", (color = "red", size = 18, name = "Times New Roman"))
-        rtf5=XLSX.RichTextRun("o", [:color => "green", :size => 24, :vertAlign => "superscript", :name => "Arial"])
-        rtf6=XLSX.RichTextRun(" Kitt", [:color => "blue", :size => 12, :name => "Consolas"])
-        rtf7=XLSX.RichTextRun("y", [:color => "green", :size => 14, :vertAlign => "subscript"])
+        rtf4 = XLSX.RichTextRun("Hell", (color="red", size=18, name="Times New Roman"))
+        rtf5 = XLSX.RichTextRun(
+            "o",
+            [:color => "green", :size => 24, :vertAlign => "superscript", :name => "Arial"],
+        )
+        rtf6 = XLSX.RichTextRun(
+            " Kitt", [:color => "blue", :size => 12, :name => "Consolas"]
+        )
+        rtf7 = XLSX.RichTextRun(
+            "y", [:color => "green", :size => 14, :vertAlign => "subscript"]
+        )
         s["A2"] = XLSX.RichTextString(rtf4, rtf5, rtf6, rtf7)
-        @test XLSX.getRichTextString(s, "A2").runs[1].atts == Dict(:color => XLSX.get_color("red"), :size => 18, :name => "Times New Roman")
+        @test XLSX.getRichTextString(s, "A2").runs[1].atts ==
+            Dict(:color => XLSX.get_color("red"), :size => 18, :name => "Times New Roman")
         @test XLSX.getRichTextString(s, "A2") == XLSX.RichTextString(rtf4, rtf5, rtf6, rtf7)
 
-        @test XLSX.getRichTextString(s, "A1")*XLSX.getRichTextString(s, "A2") == XLSX.RichTextString(rtf1, rtf2, rtf3, rtf4, rtf5, rtf6, rtf7)
-        @test string((XLSX.getRichTextString(s, "A1")*XLSX.getRichTextString(s, "A2"))[8:24]) == "itty HelloHello K"
-        @test length((XLSX.getRichTextString(s, "A1")*XLSX.getRichTextString(s, "A2"))[8:24]) == 17
-        rtf1=XLSX.RichTextRun("single run", [:color => "green", :size => 14, :vertAlign => "subscript"])
+        @test XLSX.getRichTextString(s, "A1") * XLSX.getRichTextString(s, "A2") ==
+            XLSX.RichTextString(rtf1, rtf2, rtf3, rtf4, rtf5, rtf6, rtf7)
+        @test string(
+            (XLSX.getRichTextString(s, "A1") * XLSX.getRichTextString(s, "A2"))[8:24]
+        ) == "itty HelloHello K"
+        @test length(
+            (XLSX.getRichTextString(s, "A1") * XLSX.getRichTextString(s, "A2"))[8:24]
+        ) == 17
+        rtf1 = XLSX.RichTextRun(
+            "single run", [:color => "green", :size => 14, :vertAlign => "subscript"]
+        )
         s["A3"] = XLSX.RichTextString(rtf1)
 
         @test s["A1"] == "Hello Kitty Hello"
         @test s["A2"] == "Hello Kitty"
         @test s["A3"] == "single run"
-        @test XLSX.sst_formatted_string(XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A1").value)) == "<si><r><rPr><vertAlign val=\"subscript\"/></rPr><t>Hello</t></r><r><rPr><b/><color rgb=\"FF008000\"/><sz val=\"14\"/><u/></rPr><t xml:space=\"preserve\"> Kitty </t></r><r><rPr><color rgb=\"FF008000\"/><sz val=\"14\"/><u/></rPr><t>Hello</t></r></si>"
-        @test XLSX.sst_formatted_string(XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A2").value)) == "<si><r><rPr><rFont val=\"Times New Roman\"/><color rgb=\"FFFF0000\"/><sz val=\"18\"/></rPr><t>Hell</t></r><r><rPr><rFont val=\"Arial\"/><color rgb=\"FF008000\"/><sz val=\"24\"/><vertAlign val=\"superscript\"/></rPr><t>o</t></r><r><rPr><rFont val=\"Consolas\"/><color rgb=\"FF0000FF\"/><sz val=\"12\"/></rPr><t xml:space=\"preserve\"> Kitt</t></r><r><rPr><color rgb=\"FF008000\"/><sz val=\"14\"/><vertAlign val=\"subscript\"/></rPr><t>y</t></r></si>"
-        @test XLSX.sst_formatted_string(XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A3").value)) == "<si><t>single run</t></si>"
-        @test XLSX.getFont(s, "A3").font == Dict("name" => Dict("val" => "Calibri"), "family" => Dict("val" => "2"), "sz" => Dict("val" => "14"), "color" => Dict("rgb" => "FF008000"), "vertAlign" => Dict("val" => "subscript"))
+        @test XLSX.sst_formatted_string(
+            XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A1").value)
+        ) ==
+            "<si><r><rPr><vertAlign val=\"subscript\"/></rPr><t>Hello</t></r><r><rPr><b/><color rgb=\"FF008000\"/><sz val=\"14\"/><u/></rPr><t xml:space=\"preserve\"> Kitty </t></r><r><rPr><color rgb=\"FF008000\"/><sz val=\"14\"/><u/></rPr><t>Hello</t></r></si>"
+        @test XLSX.sst_formatted_string(
+            XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A2").value)
+        ) ==
+            "<si><r><rPr><rFont val=\"Times New Roman\"/><color rgb=\"FFFF0000\"/><sz val=\"18\"/></rPr><t>Hell</t></r><r><rPr><rFont val=\"Arial\"/><color rgb=\"FF008000\"/><sz val=\"24\"/><vertAlign val=\"superscript\"/></rPr><t>o</t></r><r><rPr><rFont val=\"Consolas\"/><color rgb=\"FF0000FF\"/><sz val=\"12\"/></rPr><t xml:space=\"preserve\"> Kitt</t></r><r><rPr><color rgb=\"FF008000\"/><sz val=\"14\"/><vertAlign val=\"subscript\"/></rPr><t>y</t></r></si>"
+        @test XLSX.sst_formatted_string(
+            XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, "A3").value)
+        ) == "<si><t>single run</t></si>"
+        @test XLSX.getFont(s, "A3").font == Dict(
+            "name" => Dict("val" => "Calibri"),
+            "family" => Dict("val" => "2"),
+            "sz" => Dict("val" => "14"),
+            "color" => Dict("rgb" => "FF008000"),
+            "vertAlign" => Dict("val" => "subscript"),
+        )
 
-        rts_expected_result = "RichTextString: \"Hello Kitty\" \n" *
-                              " containing 4 runs:\n" *
-                              " Run text                 Run attributes\n" *
-                              " -------------------------------------------------------------------------------------------\n" *
-                              " \"Hell\"                   [:color => \"FFFF0000\", :name => \"Times New Roman\", :size => 18]   \n" *
-                              " \"o\"                      [:color => \"FF008000\", :name => \"Arial\", :size => 24, :vertAlign…]\n" *
-                              " \" Kitt\"                  [:color => \"FF0000FF\", :name => \"Consolas\", :size => 12]          \n" *
-                              " \"y\"                      [:color => \"FF008000\", :size => 14, :vertAlign => \"subscript\"]    \n"
+        rts_expected_result =
+            "RichTextString: \"Hello Kitty\" \n" *
+            " containing 4 runs:\n" *
+            " Run text                 Run attributes\n" *
+            " -------------------------------------------------------------------------------------------\n" *
+            " \"Hell\"                   [:color => \"FFFF0000\", :name => \"Times New Roman\", :size => 18]   \n" *
+            " \"o\"                      [:color => \"FF008000\", :name => \"Arial\", :size => 24, :vertAlign…]\n" *
+            " \" Kitt\"                  [:color => \"FF0000FF\", :name => \"Consolas\", :size => 12]          \n" *
+            " \"y\"                      [:color => \"FF008000\", :size => 14, :vertAlign => \"subscript\"]    \n"
         rtr_expected_result = "RichTextRun (\"Hell\"  [:color => \"FFFF0000\", :name => \"Times New Roman\", :size => 18])"
         io1 = IOBuffer()
         io2 = IOBuffer()
@@ -492,18 +608,18 @@ end
         rt1 = XLSX.RichTextRun("Water is H")
         rt2 = XLSX.RichTextRun("2", :vertAlign => "subscript")
         rt3 = XLSX.RichTextRun("O!")
-        rts_expected_result = "RichTextString: \"Water is H2O!\" \n" *
-                               " containing 3 runs:\n" *
-                               " Run text                 Run attributes\n" *
-                               " -------------------------------------------------------------------------------------------\n" *
-                               " \"Water is H\"             [ ]                                                               \n" *
-                               " \"2\"                      [:vertAlign => \"subscript\"]                                       \n" *
-                               " \"O!\"                     [ ]                                                               \n"
+        rts_expected_result =
+            "RichTextString: \"Water is H2O!\" \n" *
+            " containing 3 runs:\n" *
+            " Run text                 Run attributes\n" *
+            " -------------------------------------------------------------------------------------------\n" *
+            " \"Water is H\"             [ ]                                                               \n" *
+            " \"2\"                      [:vertAlign => \"subscript\"]                                       \n" *
+            " \"O!\"                     [ ]                                                               \n"
         io1 = IOBuffer()
         show(io1, XLSX.RichTextString(rt1, rt2, rt3))
         @test String(take!(io1)) == rts_expected_result
         SAVE_FILES && save_outfile(f)
-
     end
 
     @testset "RichTextRun and RichTextString as strings" begin
@@ -528,19 +644,26 @@ end
     @testset "rich text: every color form" begin
         xf = XLSX.newxlsx()
         s = xf[1]
-        sst(ref) = XLSX.sst_formatted_string(XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, ref).value))
+        sst(ref) = XLSX.sst_formatted_string(
+            XLSX.get_workbook(s).sst, Int(XLSX.getcell(s, ref).value)
+        )
 
-        runs = [XLSX.RichTextRun("a", [:color => :coral]),
-                XLSX.RichTextRun("b", [:color => colorant"seagreen"]),
-                XLSX.RichTextRun("c", [:color => XLSX.SchemeColor(:accent1; lumMod = 60, lumOff = 40)]),
-                XLSX.RichTextRun("d", [:color => "accent2"]),
-                XLSX.RichTextRun("e", [:color => :tx1])]
+        runs = [
+            XLSX.RichTextRun("a", [:color => :coral]),
+            XLSX.RichTextRun("b", [:color => colorant"seagreen"]),
+            XLSX.RichTextRun(
+                "c", [:color => XLSX.SchemeColor(:accent1; lumMod=60, lumOff=40)]
+            ),
+            XLSX.RichTextRun("d", [:color => "accent2"]),
+            XLSX.RichTextRun("e", [:color => :tx1]),
+        ]
         s["A1"] = XLSX.RichTextString(runs)
-        @test sst("A1") == "<si><r><rPr><color rgb=\"FFFF7F50\"/></rPr><t>a</t></r>" *
-                           "<r><rPr><color rgb=\"FF2E8B57\"/></rPr><t>b</t></r>" *
-                           "<r><rPr><color theme=\"4\" tint=\"0.4\"/></rPr><t>c</t></r>" *
-                           "<r><rPr><color theme=\"5\"/></rPr><t>d</t></r>" *
-                           "<r><rPr><color theme=\"1\"/></rPr><t>e</t></r></si>"
+        @test sst("A1") ==
+            "<si><r><rPr><color rgb=\"FFFF7F50\"/></rPr><t>a</t></r>" *
+              "<r><rPr><color rgb=\"FF2E8B57\"/></rPr><t>b</t></r>" *
+              "<r><rPr><color theme=\"4\" tint=\"0.4\"/></rPr><t>c</t></r>" *
+              "<r><rPr><color theme=\"5\"/></rPr><t>d</t></r>" *
+              "<r><rPr><color theme=\"1\"/></rPr><t>e</t></r></si>"
 
         # Reading resolves theme colors to RGB, as before
         rts = XLSX.getRichTextString(s, "A1")
@@ -558,30 +681,38 @@ end
 
         # A chart-only theme color (shade) is a valid run color: comparing it does not throw,
         # but a cell cannot hold it
-        shaded = r(XLSX.SchemeColor(:accent1; shade = 50))
-        @test shaded == r(XLSX.SchemeColor(:accent1; shade = 50))
+        shaded = r(XLSX.SchemeColor(:accent1; shade=50))
+        @test shaded == r(XLSX.SchemeColor(:accent1; shade=50))
         @test shaded != r(:accent1)
-        @test_throws XLSX.XLSXError (s["A2"] = XLSX.RichTextString([shaded, XLSX.RichTextRun("y")]))
+        @test_throws XLSX.XLSXError (
+            s["A2"] = XLSX.RichTextString([shaded, XLSX.RichTextRun("y")])
+        )
 
         # An invalid color is caught when the run is built
         @test_throws XLSX.XLSXError XLSX.RichTextRun("x", [:color => "notacolor"])
         @test_throws XLSX.XLSXError XLSX.RichTextRun("x", [:color => 42])
 
         # A single run is applied to the whole cell with setFont
-        s["A3"] = XLSX.RichTextString([XLSX.RichTextRun("one", [:color => XLSX.SchemeColor(:accent3; lumMod = 75)])])
+        s["A3"] = XLSX.RichTextString([
+            XLSX.RichTextRun("one", [:color => XLSX.SchemeColor(:accent3; lumMod=75)])
+        ])
         @test XLSX.getFont(s, "A3").font["color"] == Dict("theme" => "6", "tint" => "-0.25")
 
         # In chart text, theme colors stay theme colors
-        @test XLSX.Charts._rich_run_props(Dict(:color => :accent1)).fill.fgcolor == XLSX.SchemeColor(:accent1)
-        @test XLSX.Charts._rich_run_props(Dict(:color => XLSX.SchemeColor(:accent1; shade = 50))).fill.fgcolor ==
-              XLSX.SchemeColor(:accent1; shade = 50)
-        @test XLSX.Charts._rich_run_props(Dict(:color => colorant"red")).fill.fgcolor == "FFFF0000"
+        @test XLSX.Charts._rich_run_props(Dict(:color => :accent1)).fill.fgcolor ==
+            XLSX.SchemeColor(:accent1)
+        @test XLSX.Charts._rich_run_props(
+            Dict(:color => XLSX.SchemeColor(:accent1; shade=50))
+        ).fill.fgcolor == XLSX.SchemeColor(:accent1; shade=50)
+        @test XLSX.Charts._rich_run_props(Dict(:color => colorant"red")).fill.fgcolor ==
+            "FFFF0000"
         SAVE_FILES && save_outfile(xf)
     end
 end
 
 @testset "rich text runs" begin
-    f = XLSX.newxlsx(); s = f[1]
+    f = XLSX.newxlsx()
+    s = f[1]
     s["A1"] = XLSX.RichTextString(XLSX.RichTextRun("plain"))
     s["A2"] = XLSX.RichTextString(XLSX.RichTextRun("u", [:under => true, :size => 12.5]))
     @test s["A1"] == "plain" && s["A2"] == "u"
@@ -589,7 +720,10 @@ end
     @test XLSX.getFont(s, "A2").font["sz"]["val"] == "12.5"
     SAVE_FILES && save_outfile(f)
 
-    rt = XLSX.getRichTextString(f.workbook, "<si><r><rPr><sz val=\"10.5\"/><b val=\"0\"/><u val=\"none\"/></rPr><t>ab</t></r><r><rPr><b/></rPr><t>cd</t></r></si>")
+    rt = XLSX.getRichTextString(
+        f.workbook,
+        "<si><r><rPr><sz val=\"10.5\"/><b val=\"0\"/><u val=\"none\"/></rPr><t>ab</t></r><r><rPr><b/></rPr><t>cd</t></r></si>",
+    )
     @test rt.runs[1].atts == Dict{Symbol,Any}(:size => 10.5)
     @test rt.runs[2].atts == Dict{Symbol,Any}(:bold => true)
 
@@ -597,8 +731,32 @@ end
     @test r[3:4] == XLSX.RichTextString(XLSX.RichTextRun("ab", [:bold => true]))
     @test r[1:3].runs == [XLSX.RichTextRun("é"), XLSX.RichTextRun("a", [:bold => true])]
 
-    a = XLSX.RichTextRun("x", [:bold => true, :size => 12, :italic => true, :name => "Arial", :color => "red", :under => true, :strike => true, :vertAlign => "subscript"])
-    b = XLSX.RichTextRun("x", [:vertAlign => "subscript", :strike => true, :under => true, :color => "red", :name => "Arial", :italic => true, :size => 12, :bold => true])
+    a = XLSX.RichTextRun(
+        "x",
+        [
+            :bold => true,
+            :size => 12,
+            :italic => true,
+            :name => "Arial",
+            :color => "red",
+            :under => true,
+            :strike => true,
+            :vertAlign => "subscript",
+        ],
+    )
+    b = XLSX.RichTextRun(
+        "x",
+        [
+            :vertAlign => "subscript",
+            :strike => true,
+            :under => true,
+            :color => "red",
+            :name => "Arial",
+            :italic => true,
+            :size => 12,
+            :bold => true,
+        ],
+    )
     @test a == b && hash(a) == hash(b)
 end
 
@@ -606,21 +764,29 @@ end
 # space, unless they are written as character references (#482).
 @testset "CR, LF and tab survive a round trip" begin
     vals = ["a\r\nb", "a\rb", "a\nb", "\r", "x\ty"]
-    f = XLSX.newxlsx(); s = f[1]
+    f = XLSX.newxlsx()
+    s = f[1]
     for (i, v) in enumerate(vals)
         s[i, 1] = v
-        s[i, 2] = XLSX.RichTextString(XLSX.RichTextRun(v, [:bold => true]), XLSX.RichTextRun("!"))
+        s[i, 2] = XLSX.RichTextString(
+            XLSX.RichTextRun(v, [:bold => true]), XLSX.RichTextRun("!")
+        )
     end
-    s["D1"] = "a\r\nb"; s["E1"] = "c\td"; s["D2"] = 1; s["E2"] = 2
-    XLSX.addtable!(s, "D1:E2"; name = "T")
+    s["D1"] = "a\r\nb"
+    s["E1"] = "c\td"
+    s["D2"] = 1
+    s["E2"] = 2
+    XLSX.addtable!(s, "D1:E2"; name="T")
     XLSX.setFormula(s, "C1", "=1+\r\n2")
     out = "cr_round_trip.xlsx"
-    XLSX.writexlsx(out, f; overwrite = true)
+    XLSX.writexlsx(out, f; overwrite=true)
 
     sst = check_sst(out)
     @test occursin("a&#13;\nb", sst) && !occursin("\r", sst)
     zip = ZipReader(read(out))
-    tbl = String(zip_readentry(zip, only(filter(n -> occursin(r"^xl/tables/", n), zip_names(zip)))))
+    tbl = String(
+        zip_readentry(zip, only(filter(n -> occursin(r"^xl/tables/", n), zip_names(zip))))
+    )
     @test occursin("name=\"a&#13;&#10;b\"", tbl) && occursin("name=\"c&#9;d\"", tbl)
     # Excel refuses these two, so they are written differently:
     # a run of only "\r" keeps xml:space, and a formula's line breaks become LF
@@ -629,11 +795,12 @@ end
     @test occursin("1+\n2", sheet) && !occursin("&#13;", sheet)
     @test XLSX.getFormula(s, "C1") == "=1+\n2"
 
-    for xf in (XLSX.readxlsx(out), XLSX.openxlsx(out; mode = "rw"))
+    for xf in (XLSX.readxlsx(out), XLSX.openxlsx(out; mode="rw"))
         s2 = xf[1]
         @test [s2[i, 1] for i in eachindex(vals)] == vals
         @test [s2[i, 2] for i in eachindex(vals)] == vals .* "!"
-        @test XLSX.getRichTextString(s2, "B1").runs[1] == XLSX.RichTextRun("a\r\nb", [:bold => true])
+        @test XLSX.getRichTextString(s2, "B1").runs[1] ==
+            XLSX.RichTextRun("a\r\nb", [:bold => true])
         @test XLSX.table(s2, "T").columns == ["a\r\nb", "c\td"]
         xf.is_writable && @test XLSX.getFormula(s2, "C1") == "=1+\n2"
     end
@@ -643,36 +810,44 @@ end
 
 # A shared string table with CR line ends reads as the same table with LF ones (#482).
 @testset "shared strings with CR line ends" begin
-    f = XLSX.newxlsx(); s = f[1]
-    for i in 1:4; s[i, 1] = "s$i"; end
+    f = XLSX.newxlsx()
+    s = f[1]
+    for i in 1:4
+        s[i, 1] = "s$i"
+    end
     src = "sst_eol_src.xlsx"
-    XLSX.writexlsx(src, f; overwrite = true)
-    sst(eol) = replace("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-        <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="4" uniqueCount="4">
-        <si><t>plain</t></si>
-        <si><t xml:space="preserve">line1
-        line2</t></si>
-        <si><r><rPr><b/></rPr><t>bold</t></r><r><t xml:space="preserve"> rest</t></r></si>
-        <si><t>漢字</t><rPh sb="0" eb="2"><t>かんじ</t></rPh></si>
-        </sst>""", "\n" => eol)
+    XLSX.writexlsx(src, f; overwrite=true)
+    sst(eol) = replace(
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="4" uniqueCount="4">
+<si><t>plain</t></si>
+<si><t xml:space="preserve">line1
+line2</t></si>
+<si><r><rPr><b/></rPr><t>bold</t></r><r><t xml:space="preserve"> rest</t></r></si>
+<si><t>漢字</t><rPh sb="0" eb="2"><t>かんじ</t></rPh></si>
+</sst>""",
+        "\n" => eol,
+    )
     expected = ["plain", "line1\nline2", "bold rest", "漢字"]
     for eol in ("\n", "\r\n", "\r")
         p = patch_xlsx_entry(src, "xl/sharedStrings.xml", _ -> sst(eol))
         @test [XLSX.readxlsx(p)[1][i, 1] for i in 1:4] == expected
-        xf = XLSX.openxlsx(p; mode = "rw")
+        xf = XLSX.openxlsx(p; mode="rw")
         @test [xf[1][i, 1] for i in 1:4] == expected
         tbl = XLSX.get_sst(xf.workbook)
         # plain strings keep only their text; the others keep their raw XML,
         # the part's own bytes, its line ends included (XML.jl#194)
         @test sort(collect(keys(tbl.rich))) == [2, 3]
         @test tbl.unformatted[2] == "line1\nline2"
-        @test tbl.rich[3] == "<si><t>漢字</t><rPh sb=\"0\" eb=\"2\"><t>かんじ</t></rPh></si>"
+        @test tbl.rich[3] ==
+            "<si><t>漢字</t><rPh sb=\"0\" eb=\"2\"><t>かんじ</t></rPh></si>"
         # written back, and read the same again
         out = "sst_eol_out.xlsx"
-        XLSX.writexlsx(out, xf; overwrite = true)
+        XLSX.writexlsx(out, xf; overwrite=true)
         @test [XLSX.readxlsx(out)[1][i, 1] for i in 1:4] == expected
         SAVE_FILES && save_outfile(out)
-        rm(p); rm(out)
+        rm(p)
+        rm(out)
     end
     rm(src)
 end
@@ -680,11 +855,15 @@ end
 # A plain `<si>` keeps only its text and is rebuilt on write; the raw XML is kept
 # for the others (#482).
 @testset "plain shared strings rebuilt on write" begin
-    f = XLSX.newxlsx(); s = f[1]
-    for i in 1:6; s[i, 1] = "s$i"; end
+    f = XLSX.newxlsx()
+    s = f[1]
+    for i in 1:6
+        s[i, 1] = "s$i"
+    end
     src = "sst_plain_src.xlsx"
-    XLSX.writexlsx(src, f; overwrite = true)
-    p = patch_xlsx_entry(src, "xl/sharedStrings.xml", _ -> """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    XLSX.writexlsx(src, f; overwrite=true)
+    sst = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
         <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="6" uniqueCount="6">
         <si><t>plain</t></si>
         <si><t xml:space="preserve">a\tb</t></si>
@@ -694,14 +873,16 @@ end
         <si><t/></si>
         <si><r><t>ri</t></r><r><rPr><b/></rPr><t>ch</t></r></si>
         <si><t>漢字</t><rPh sb="0" eb="2"><t>かんじ</t></rPh></si>
-        </sst>""")
+        </sst>"""
+    p = patch_xlsx_entry(src, "xl/sharedStrings.xml", _ -> sst)
     expected = ["plain", "a\tb", " x & y ", "", "rich", "漢字"]
-    xf = XLSX.openxlsx(p; mode = "rw")
+    xf = XLSX.openxlsx(p; mode="rw")
     tbl = XLSX.get_sst(xf.workbook)
     @test tbl.unformatted == expected
     @test sort(collect(keys(tbl.rich))) == [4, 5]
     @test XLSX.sst_formatted_string(tbl, 1) == "<si><t xml:space=\"preserve\">a\tb</t></si>"
-    @test XLSX.sst_formatted_string(tbl, 2) == "<si><t xml:space=\"preserve\"> x &amp; y </t></si>"
+    @test XLSX.sst_formatted_string(tbl, 2) ==
+        "<si><t xml:space=\"preserve\"> x &amp; y </t></si>"
     @test XLSX.sst_formatted_string(tbl, 3) == "<si><t></t></si>"
     @test isnothing(XLSX.getRichTextString(xf[1], "A1"))
     @test XLSX.getRichTextString(xf[1], "A5").text == "rich"
@@ -715,24 +896,28 @@ end
     @test XLSX.add_formatted_string!(xf.workbook, tbl.rich[4]) == 4
     @test length(tbl) == 6
     out = "sst_plain_out.xlsx"
-    XLSX.writexlsx(out, xf; overwrite = true)
+    XLSX.writexlsx(out, xf; overwrite=true)
     xf2 = XLSX.readxlsx(out)
     @test [xf2[1][i, 1] for i in 1:3] == expected[1:3]
     @test [xf2[1][i, 1] for i in 5:6] == expected[5:6]
     @test XLSX.get_sst(xf2.workbook).unformatted == expected
     @test XLSX.getRichTextString(xf2[1], "A5").text == "rich"
     SAVE_FILES && save_outfile(out)
-    rm(p); rm(out); rm(src)
+    rm(p)
+    rm(out)
+    rm(src)
 end
 
 @testset "rich text merged by setFont keeps the new font" begin
     # Clearing the runs' colours makes them identical, so they merge into one plain
     # string; that once took back the first run's old colour.
     xf = XLSX.newxlsx()
-    s  = xf[1]
-    s["A1"] = XLSX.RichTextString([XLSX.RichTextRun("ab", [:color => "FFFF0000", :bold => true]),
-                                   XLSX.RichTextRun("cd", [:color => "FF00FF00", :bold => true])])
-    XLSX.setFont(s, "A1"; color = "FF0000FF")
+    s = xf[1]
+    s["A1"] = XLSX.RichTextString([
+        XLSX.RichTextRun("ab", [:color => "FFFF0000", :bold => true]),
+        XLSX.RichTextRun("cd", [:color => "FF00FF00", :bold => true]),
+    ])
+    XLSX.setFont(s, "A1"; color="FF0000FF")
     f = XLSX.getFont(s, "A1").font
     @test f["color"] == Dict("rgb" => "FF0000FF")
     @test haskey(f, "b")                          # what wasn't set stays from the run
@@ -741,9 +926,14 @@ end
 end
 
 @testset "empty runs, escaped run fonts" begin
-    xf = XLSX.newxlsx(); s = xf[1]
-    s["A1"] = XLSX.RichTextString([XLSX.RichTextRun("ab", [:bold => true, :name => "A&B \"x\""]), XLSX.RichTextRun("cd")])
-    io = IOBuffer(); XLSX.writexlsx(io, xf)
+    xf = XLSX.newxlsx()
+    s = xf[1]
+    s["A1"] = XLSX.RichTextString([
+        XLSX.RichTextRun("ab", [:bold => true, :name => "A&B \"x\""]),
+        XLSX.RichTextRun("cd"),
+    ])
+    io = IOBuffer()
+    XLSX.writexlsx(io, xf)
     f = XLSX.opentemplate(IOBuffer(take!(io)))
     r = XLSX.getRichTextString(f[1], "A1")
     @test r.runs[1].atts[:name] == "A&B \"x\""

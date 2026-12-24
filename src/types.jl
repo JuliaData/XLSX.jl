@@ -1,49 +1,3 @@
-
-struct CellPosition
-    row::Int
-    column::Int
-end
-
-"""
-    CellRef(n::AbstractString)
-    CellRef(row::Int, col::Int)
-
-A `CellRef` represents a cell location given by row and column identifiers.
-
-`CellRef("B6")` indicates a cell located at column `2` and row `6`.
-
-These row and column integers can also be passed directly to the `CellRef` constructor: `CellRef(6,2) == CellRef("B6")`.
-
-Finally, a convenience macro `@ref_str` is provided: `ref"B6" == CellRef("B6")`.
-
-# Examples
-
-```julia
-cn = XLSX.CellRef("AB1")
-println( XLSX.row_number(cn) ) # will print 1
-println( XLSX.column_number(cn) ) # will print 28
-println( string(cn) ) # will print out AB1
-println( cellname(cn) ) # will print out AB1
-
-cn = XLSX.CellRef(1, 28)
-println( XLSX.row_number(cn) ) # will print 1
-println( XLSX.column_number(cn) ) # will print 28
-println( string(cn) ) # will print out AB1
-println( cellname(cn) ) # will print out AB1
-
-cn = XLSX.ref"AB1"
-println( XLSX.row_number(cn) ) # will print 1
-println( XLSX.column_number(cn) ) # will print 28
-println( string(cn) ) # will print out AB1
-println( cellname(cn) ) # will print out AB1
-```
-
-"""
-struct CellRef
-    row_number::Int32
-    column_number::Int32
-end
-
 abstract type AbstractCellDataFormat end
 
 struct EmptyCellDataFormat <: AbstractCellDataFormat end
@@ -74,7 +28,6 @@ function Formula(s::String)
     return Formula(s, nothing, nothing, nothing)
 end
 
-
 """
 The formula in this cell was defined somewhere else; we simply reference its ID.
 """
@@ -94,7 +47,7 @@ mutable struct ReferencedFormula <: ExplicitFormula
 end
 
 struct CellFormula# <: AbstractFormula
-    value::T where T<:AbstractFormula
+    value::T where {T<:AbstractFormula}
     styleid::AbstractCellDataFormat
 end
 
@@ -105,13 +58,16 @@ struct ExternalRef
     full::String        # raw "[n]Sheet!$A$1" formula element
 end
 
-
 mutable struct CellFont
     fontId::Int
-    font::Dict{String, Union{Dict{String, String}, Nothing}} # fontAttribute -> (attribute -> value)
+    font::Dict{String,Union{Dict{String,String},Nothing}} # fontAttribute -> (attribute -> value)
     applyFont::String
 
-    function CellFont(fontid::Int, font::Dict{String, Union{Dict{String, String}, Nothing}}, applyFont::String)
+    function CellFont(
+        fontid::Int,
+        font::Dict{String,Union{Dict{String,String},Nothing}},
+        applyFont::String,
+    )
         return new(fontid, font, applyFont)
     end
 end
@@ -123,10 +79,14 @@ end
 # Thus, for example, `"top" => Dict("style" => "thin", "rgb" => "FF000000")`
 mutable struct CellBorder
     borderId::Int
-    border::Dict{String, Union{Dict{String, String}, Nothing}} # borderAttribute -> (attribute -> value)
+    border::Dict{String,Union{Dict{String,String},Nothing}} # borderAttribute -> (attribute -> value)
     applyBorder::String
 
-    function CellBorder(borderid::Int, border::Dict{String, Union{Dict{String, String}, Nothing}}, applyBorder::String)
+    function CellBorder(
+        borderid::Int,
+        border::Dict{String,Union{Dict{String,String},Nothing}},
+        applyBorder::String,
+    )
         return new(borderid, border, applyBorder)
     end
 end
@@ -137,28 +97,38 @@ end
 # reconstruction of the xml element.
 mutable struct CellFill
     fillId::Int
-    fill::Dict{String, Union{Dict{String, String}, Nothing}} # fillAttribute -> (attribute -> value)
+    fill::Dict{String,Union{Dict{String,String},Nothing}} # fillAttribute -> (attribute -> value)
     applyFill::String
 
-    function CellFill(fillid::Int, fill::Dict{String, Union{Dict{String, String}, Nothing}}, applyfill::String)
+    function CellFill(
+        fillid::Int,
+        fill::Dict{String,Union{Dict{String,String},Nothing}},
+        applyfill::String,
+    )
         return new(fillid, fill, applyfill)
     end
 end
 mutable struct CellFormat
     numFmtId::Int
-    format::Dict{String, Union{Dict{String, String}, Nothing}} # fillAttribute -> (attribute -> value)
+    format::Dict{String,Union{Dict{String,String},Nothing}} # fillAttribute -> (attribute -> value)
     applyNumberFormat::String
 
-    function CellFormat(formatid::Int, format::Dict{String, Union{Dict{String, String}, Nothing}}, applynumberformat::String)
+    function CellFormat(
+        formatid::Int,
+        format::Dict{String,Union{Dict{String,String},Nothing}},
+        applynumberformat::String,
+    )
         return new(formatid, format, applynumberformat)
     end
 end
 
 mutable struct CellAlignment # Alignment is part of the cell style `xf` so doesn't need an Id
-    alignment::Dict{String, Union{Dict{String, String}, Nothing}} # alignmentAttribute -> (attribute -> value)
+    alignment::Dict{String,Union{Dict{String,String},Nothing}} # alignmentAttribute -> (attribute -> value)
     applyAlignment::String
 
-    function CellAlignment(alignment::Dict{String, Union{Dict{String, String}, Nothing}}, applyalignment::String)
+    function CellAlignment(
+        alignment::Dict{String,Union{Dict{String,String},Nothing}}, applyalignment::String
+    )
         return new(alignment, applyalignment)
     end
 end
@@ -193,7 +163,8 @@ struct FontSpec
     vertAlign::Union{Nothing,String}
     memo::StyleMemo
 end
-function FontSpec(caller::Symbol;
+function FontSpec(
+    caller::Symbol;
     bold::Union{Nothing,Bool}=nothing,
     italic::Union{Nothing,Bool}=nothing,
     under::Union{Nothing,AbstractString}=nothing,
@@ -202,10 +173,20 @@ function FontSpec(caller::Symbol;
     color::Union{Nothing,CellColor}=nothing,
     name::Union{Nothing,AbstractString}=nothing,
     vertAlign::Union{Nothing,AbstractString}=nothing,
-    kw...
+    kw...,
 )
     _check_keywords(caller, FontSpec, kw)
-    return FontSpec(bold, italic, _str_or_nothing(under), strike, size, color, _str_or_nothing(name), _str_or_nothing(vertAlign), StyleMemo())
+    return FontSpec(
+        bold,
+        italic,
+        _str_or_nothing(under),
+        strike,
+        size,
+        color,
+        _str_or_nothing(name),
+        _str_or_nothing(vertAlign),
+        StyleMemo(),
+    )
 end
 
 struct FillSpec
@@ -214,11 +195,12 @@ struct FillSpec
     bgColor::Union{Nothing,CellColor}
     memo::StyleMemo
 end
-function FillSpec(caller::Symbol;
+function FillSpec(
+    caller::Symbol;
     pattern::Union{Nothing,AbstractString}=nothing,
     fgColor::Union{Nothing,CellColor}=nothing,
     bgColor::Union{Nothing,CellColor}=nothing,
-    kw...
+    kw...,
 )
     _check_keywords(caller, FillSpec, kw)
     return FillSpec(_str_or_nothing(pattern), fgColor, bgColor, StyleMemo())
@@ -233,17 +215,26 @@ struct AlignmentSpec
     rotation::Union{Nothing,Int}
     memo::StyleMemo
 end
-function AlignmentSpec(caller::Symbol;
+function AlignmentSpec(
+    caller::Symbol;
     horizontal::Union{Nothing,AbstractString}=nothing,
     vertical::Union{Nothing,AbstractString}=nothing,
     wrapText::Union{Nothing,Bool}=nothing,
     shrink::Union{Nothing,Bool}=nothing,
     indent::Union{Nothing,Int}=nothing,
     rotation::Union{Nothing,Int}=nothing,
-    kw...
+    kw...,
 )
     _check_keywords(caller, AlignmentSpec, kw)
-    return AlignmentSpec(_str_or_nothing(horizontal), _str_or_nothing(vertical), wrapText, shrink, indent, rotation, StyleMemo())
+    return AlignmentSpec(
+        _str_or_nothing(horizontal),
+        _str_or_nothing(vertical),
+        wrapText,
+        shrink,
+        indent,
+        rotation,
+        StyleMemo(),
+    )
 end
 
 struct FormatSpec
@@ -265,12 +256,16 @@ struct BorderSpec
     diagonal::BorderKw
     memo::StyleMemo
 end
-function BorderSpec(caller::Symbol;
-    outside::BorderKw=nothing, allsides::BorderKw=nothing,
-    left::BorderKw=nothing, right::BorderKw=nothing,
-    top::BorderKw=nothing, bottom::BorderKw=nothing,
+function BorderSpec(
+    caller::Symbol;
+    outside::BorderKw=nothing,
+    allsides::BorderKw=nothing,
+    left::BorderKw=nothing,
+    right::BorderKw=nothing,
+    top::BorderKw=nothing,
+    bottom::BorderKw=nothing,
     diagonal::BorderKw=nothing,
-    kw...
+    kw...,
 )
     _check_keywords(caller, BorderSpec, kw)
     return BorderSpec(outside, allsides, left, right, top, bottom, diagonal, StyleMemo())
@@ -280,7 +275,11 @@ function _check_keywords(caller::Symbol, ::Type{S}, kw) where {S}
     isempty(kw) && return nothing
     bad = join(("`$k`" for k in keys(kw)), ", ")
     valid = join(("`$k`" for k in fieldnames(S) if k !== :memo), ", ")
-    throw(XLSXError("Unrecognized keyword argument$(length(kw) == 1 ? "" : "s") $bad for `$caller`. Valid keywords are $valid."))
+    return throw(
+        XLSXError(
+            "Unrecognized keyword argument$(length(kw) == 1 ? "" : "s") $bad for `$caller`. Valid keywords are $valid.",
+        ),
+    )
 end
 
 @enum CellValueType::UInt8 begin
@@ -359,8 +358,15 @@ XL_SPILL
 
 abstract type AbstractCell end
 
+"""
+    Cell
+
+A cell that holds a value, a formula or a format, as [`XLSX.getcell`](@ref) returns it.
+Its fields aren't part of the API: use [`XLSX.getdata`](@ref) for its value,
+[`XLSX.getFormula`](@ref) for its formula, and `XLSX.getFont` and the like for its format.
+"""
 struct Cell <: AbstractCell   # immutable: change a cell by storing a changed copy (see `_updatecell!`)
-    ref::CellRef 
+    ref::CellRef
     value::UInt64 # Needs to be `reinterpret`ed according to the `Cell.datatype`
     style::UInt32
     meta::UInt16
@@ -368,6 +374,11 @@ struct Cell <: AbstractCell   # immutable: change a cell by storing a changed co
     formula::Bool # has a formula in Workbook.formulas
 end
 
+"""
+    EmptyCell
+
+What [`XLSX.getcell`](@ref) returns for a cell with no value, formula or format.
+"""
 struct EmptyCell <: AbstractCell
     ref::CellRef
 end
@@ -377,149 +388,30 @@ struct DxFormat <: AbstractCellDataFormat
     id::UInt
 end
 
-"""
-    CellConcreteType
-
-Concrete supported data-types.
-
-```julia
-Union{String, Missing, Float64, Int64, Bool, Dates.Date, Dates.Time, Dates.DateTime}
-```
-
-!!! note
-
-    In julia, the values `Inf`, `-Inf` and `NaN` are of type `Float64`. However, there is 
-    no way to represent these values as numbers in Excel. Instead, these specific values 
-    are eagerly converted to string representation (`"Inf"`, `"-Inf"` and `"NaN"`) as they 
-    are added to an XLSXFile and they are written out as such to any saved `.xlsx` file.
-
-"""
-const CellConcreteType = Union{String, Missing, Float64, Int64, Bool, Dates.Date, Dates.Time, Dates.DateTime}
+# The values a cell can be written with: the shared core's `CellConcreteType`, the values a
+# cell can be read as, less `Dates.CompoundPeriod`, which only ODF files hold.
+#
 # `Int64`, not `Int`: the set of types a cell can hold must not depend on the
 # host word size, or 32-bit builds would silently narrow it to `Int32`.
 # `setdata!` normalises every `Integer` to `Int64`, so consumers testing a cell
 # value's type must test against `Int64` too (see setdata.jl).
+const _WritableValue = Union{
+    String,Missing,Float64,Int64,Bool,Dates.Date,Dates.Time,Dates.DateTime
+}
 
 # CellValue is a Julia type of a value read from a Spreadsheet.
 struct CellValue
-    value::CellConcreteType
+    value::_WritableValue
     styleid::AbstractCellDataFormat
-    CellValue(value::CellConcreteType, styleid::AbstractCellDataFormat) = new(value, styleid)
+    function CellValue(value::_WritableValue, styleid::AbstractCellDataFormat)
+        return new(value, styleid)
+    end
     CellValue(value::Integer, styleid::AbstractCellDataFormat) = new(Int64(value), styleid)
-end
-
-#=
-A `CellRange` represents a rectangular range of cells in a spreadsheet.
-
-`CellRange("A1:C4")` denotes cells ranging from `A1` (upper left corner) to `C4` (bottom right corner).
-
-As a convenience, `@range_str` macro is provided.
-
-```julia
-cr = XLSX.range"A1:C4"
-```
-=#
-
-abstract type AbstractCellRange end
-abstract type ContiguousCellRange <: AbstractCellRange end
-abstract type AbstractSheetCellRange <: AbstractCellRange end
-abstract type ContiguousSheetCellRange <: AbstractSheetCellRange end
-
-struct CellRange <: ContiguousCellRange
-    start::CellRef
-    stop::CellRef
-
-    function CellRange(a::CellRef, b::CellRef)
-
-        top = row_number(a)
-        bottom = row_number(b)
-        left = column_number(a)
-        right = column_number(b)
-
-        if left > right || top > bottom
-            throw(XLSXError("Invalid CellRange. Start cell should be at the top left corner of the range."))
-        end
-
-        return new(a, b)
-    end
-end
-
-struct ColumnRange <: ContiguousCellRange
-    start::Int # column number
-    stop::Int  # column number
-
-    function ColumnRange(a::Integer, b::Integer)
-        if a > b 
-            throw(XLSXError("Invalid ColumnRange. Start column must be located before end column."))
-        end
-        return new(a, b)
-    end
-end
-struct RowRange <: ContiguousCellRange
-    start::Int # row number
-    stop::Int  # row number
-
-    function RowRange(a::Integer, b::Integer)
-        if a > b
-            throw(XLSXError("Invalid RowRange. Start row must be located before end row."))
-        end
-        return new(a, b)
-    end
-end
-
-"""
-    SheetCellRef(ref::AbstractString)
-    SheetCellRef(sheet::AbstractString, cellref::CellRef)
-
-A cell on a named sheet: a [`CellRef`](@ref) together with the name of its sheet, in
-the fields `sheet` and `cellref`.
-
-`SheetCellRef("Sheet1!B2")` refers to cell `B2` on sheet `Sheet1`. A sheet name
-containing spaces or other special characters is quoted, as in Excel:
-`SheetCellRef("'Sheet 1'!B2")`, which `SheetCellRef("Sheet 1", CellRef("B2"))` also
-gives.
-
-# Examples
-
-```julia
-julia> r = XLSX.SheetCellRef("Sheet1!B2")
-Sheet1!B2
-
-julia> r.sheet
-"Sheet1"
-
-julia> r.cellref
-B2
-```
-"""
-struct SheetCellRef
-    sheet::String
-    cellref::CellRef
-end
-
-struct SheetCellRange <: ContiguousSheetCellRange
-   sheet::String
-   rng::CellRange
-end
-
-struct NonContiguousRange <: AbstractSheetCellRange
-    sheet::String
-    rng::Vector{Union{CellRef, CellRange}}
-end
-
-struct SheetColumnRange <: ContiguousSheetCellRange
-    sheet::String
-    colrng::ColumnRange
-end
-struct SheetRowRange <: ContiguousSheetCellRange
-    sheet::String
-    rowrng::RowRange
 end
 
 abstract type MSOfficePackage end
 
-struct EmptyMSOfficePackage <: MSOfficePackage
-end
+struct EmptyMSOfficePackage <: MSOfficePackage end
 
 #=
 Relationships are defined in ECMA-376-1 Section 9.2.
@@ -541,7 +433,7 @@ struct Relationship
 end
 
 const RowCells = Vector{Cell}             # a row's cells in column order: see rowcells.jl, the only code that relies on this
-const CellCache = Dict{Int, RowCells}     # row number -> the row's cells
+const CellCache = Dict{Int,RowCells}     # row number -> the row's cells
 
 #=
 Iterates over Worksheet cells. See `eachrow` method docs.
@@ -572,15 +464,14 @@ mutable struct WorksheetCache{I<:SheetRowIterator} <: SheetRowIterator
     is_full::Bool # false until iterator runs to completion
     cells::CellCache # row number -> the row's cells
     rows_in_cache::Vector{Int} # row numbers stored in cache; sorted only when `dirty` is false (see `ensure_sorted!`)
-    row_ht::Dict{Int, Union{Float64, Nothing}} # Maps a row number to a row height
-    row_index::Dict{Int, Int} # maps a row number to the index of the row number in rows_in_cache
+    row_ht::Dict{Int,Union{Float64,Nothing}} # Maps a row number to a row height
+    row_index::Dict{Int,Int} # maps a row number to the index of the row number in rows_in_cache
     stream_iterator::I
-    stream_state::Union{Nothing, SheetRowStreamIteratorState}
+    stream_state::Union{Nothing,SheetRowStreamIteratorState}
     dirty::Bool #indicate that data are not sorted, avoid sorting if we dont use the iterator
 end
 
 Base.isempty(wc::WorksheetCache) = isempty(wc.rows_in_cache)
-
 
 # Excel Tables
 """
@@ -643,9 +534,7 @@ struct Table
     has_totals_row::Bool
     style::Union{TableStyleInfo,Nothing}
     sheet # untyped to resolve circular dependency with Worksheet
-
 end
-
 
 """
 A `Worksheet` represents a reference to an Excel Worksheet.
@@ -668,18 +557,39 @@ mutable struct Worksheet
     sheetId::Int
     relationship_id::String
     name::String
-    dimension::Union{Nothing, CellRange}
+    dimension::Union{Nothing,CellRange}
     visibility::Symbol   # :visible, :hidden or :veryHidden (see `setSheetVisibility`)
-    cache::Union{WorksheetCache, Nothing}
+    cache::Union{WorksheetCache,Nothing}
     next_formula_id::Int
     unhandled_attributes::Union{Nothing,Dict{Int,Dict{String,String}}}
     sst_count::Int
-    next_cf_priority::Union{Int, Nothing}
-    tables_cache::Union{Vector{Table}, Nothing}   # nothing until first access to `tables(ws)`
+    next_cf_priority::Union{Int,Nothing}
+    tables_cache::Union{Vector{Table},Nothing}   # nothing until first access to `tables(ws)`
     const fill_lock::ReentrantLock   # held while the cache is filled on first read (`eachrow`)
 
-    function Worksheet(package::MSOfficePackage, sheetId::Int, relationship_id::String, name::String, dimension::Union{Nothing, CellRange}, visibility::Symbol)
-        return new(package, sheetId, relationship_id, name, dimension, visibility, nothing, 0, nothing, 0, nothing, nothing, ReentrantLock())
+    function Worksheet(
+        package::MSOfficePackage,
+        sheetId::Int,
+        relationship_id::String,
+        name::String,
+        dimension::Union{Nothing,CellRange},
+        visibility::Symbol,
+    )
+        return new(
+            package,
+            sheetId,
+            relationship_id,
+            name,
+            dimension,
+            visibility,
+            nothing,
+            0,
+            nothing,
+            0,
+            nothing,
+            nothing,
+            ReentrantLock(),
+        )
     end
 end
 
@@ -697,9 +607,9 @@ SheetRowStreamIterator(ws::Worksheet) = SheetRowStreamIterator(ws, nothing)
 # text runs, phonetic hints), keyed by their 0-based index.
 mutable struct SharedStringTable
     unformatted::Vector{String}
-    rich::Dict{Int64, String}       # 0-based index => raw `<si>` XML
-    index::Dict{String, Int64}      # plain text => 0-based index
-    rich_index::Dict{String, Int64} # raw `<si>` XML => 0-based index
+    rich::Dict{Int64,String}       # 0-based index => raw `<si>` XML
+    index::Dict{String,Int64}      # plain text => 0-based index
+    rich_index::Dict{String,Int64} # raw `<si>` XML => 0-based index
     # The part's text as read, until the table is loaded from it: a read-only file
     # loads its table only when a string is first read, and must not need its source
     # again for that (it may be gone, or an `IO` that can't be read twice).
@@ -709,7 +619,9 @@ mutable struct SharedStringTable
     @atomic is_loaded::Bool
 end
 
-const ValidRichTextAttributes = [:bold, :italic, :under, :strike, :vertAlign, :color, :size, :name]
+const ValidRichTextAttributes = [
+    :bold, :italic, :under, :strike, :vertAlign, :color, :size, :name
+]
 
 """
     RichTextRun(text::AbstractString, pairs::Union{Nothing,Vector{Pair{Symbol,Any}}}=nothing) -> RichTextRun
@@ -771,22 +683,27 @@ RichTextString: "Water is H2O!"
 """
 struct RichTextRun
     text::String
-    atts::Union{Nothing, Dict{Symbol,Any}}
-    
-    function RichTextRun(text::String, pairs::Union{Nothing,Vector{Pair{Symbol,Any}}}=nothing)
+    atts::Union{Nothing,Dict{Symbol,Any}}
+
+    function RichTextRun(
+        text::String, pairs::Union{Nothing,Vector{Pair{Symbol,Any}}}=nothing
+    )
         isempty(text) && throw(XLSXError("Cannot create a RichTextRun with no text."))
         if isnothing(pairs)
             new(text, nothing)
         else
-            atts=Dict(pairs)
+            atts = Dict(pairs)
             for x in keys(atts)
-                in(x, ValidRichTextAttributes) || throw(XLSXError("Unknown Rich Text Attribute: ':$x'. Valid attributes are :bold, :italic, :under, :strike, :vertAlign, :color, :size, :name."))
+                in(x, ValidRichTextAttributes) || throw(
+                    XLSXError(
+                        "Unknown Rich Text Attribute: ':$x'. Valid attributes are :bold, :italic, :under, :strike, :vertAlign, :color, :size, :name.",
+                    ),
+                )
             end
             haskey(atts, :color) && _check_color(atts[:color])
             new(text, atts)
         end
     end
-
 end
 
 """
@@ -815,18 +732,21 @@ struct RichTextString <: AbstractString
     text::String
     runs::Vector{RichTextRun}
 
-    function RichTextString(text::String, runs::Vector{RichTextRun })
-        (isempty(text) || isempty(runs)) && throw(XLSXError("Cannot create an empty RichTextString"))
-        new(text, runs)
+    function RichTextString(text::String, runs::Vector{RichTextRun})
+        (isempty(text) || isempty(runs)) &&
+            throw(XLSXError("Cannot create an empty RichTextString"))
+        return new(text, runs)
     end
 end
 
-const DefinedNameValueTypes = Union{SheetCellRef, SheetCellRange, NonContiguousRange, CellConcreteType}#Int, Float64, String, Missing}
-const DefinedNameRangeTypes = Union{SheetCellRef, SheetCellRange, NonContiguousRange}
+const DefinedNameValueTypes = Union{
+    SheetCellRef,SheetCellRange,NonContiguousRange,_WritableValue
+}#Int, Float64, String, Missing}
+const DefinedNameRangeTypes = Union{SheetCellRef,SheetCellRange,NonContiguousRange}
 
 struct DefinedNameValue
     value::DefinedNameValueTypes
-    isabs::Union{Bool, Vector{Bool}}
+    isabs::Union{Bool,Vector{Bool}}
     hidden::Bool
 end
 
@@ -879,31 +799,31 @@ mutable struct Workbook
     sheets::Vector{Worksheet}
     date1904::Bool
     relationships::Vector{Relationship}
-    formulas::Dict{SheetCellRef, AbstractFormula}
+    formulas::Dict{SheetCellRef,AbstractFormula}
     sst::SharedStringTable
-    buffer_styles_is_float::Dict{Int, Bool}
-    buffer_styles_is_datetime::Dict{Int, Bool}
-    buffer_styles_is_date_only::Dict{Int, Bool}
+    buffer_styles_is_float::Dict{Int,Bool}
+    buffer_styles_is_datetime::Dict{Int,Bool}
+    buffer_styles_is_date_only::Dict{Int,Bool}
     styles_lock::ReentrantLock
     formulas_lock::ReentrantLock
     sst_lock::ReentrantLock
-    workbook_names::Dict{String, DefinedNameValue}
+    workbook_names::Dict{String,DefinedNameValue}
     # Keyed by (sheetId, name). NOT by localSheetId: the `localSheetId`
     # attribute of <definedName> is a zero-based index into <sheets>, so it
     # shifts whenever sheets are added, deleted or reordered. sheetId is stable
     # for the life of the sheet, so it is what we key on; the conversion to and
     # from localSheetId happens only at the read and write boundaries.
-    worksheet_names::Dict{Tuple{Int, String}, DefinedNameValue}
-    styles_xroot::Union{XML.Node, Nothing}
-    num_style_index_cache::Dict{Int, CellDataFormat}
-    theme_xroot::Union{XML.Node, Nothing}
-    theme_colors::Union{Vector{String}, Nothing}
+    worksheet_names::Dict{Tuple{Int,String},DefinedNameValue}
+    styles_xroot::Union{XML.Node,Nothing}
+    num_style_index_cache::Dict{Int,CellDataFormat}
+    theme_xroot::Union{XML.Node,Nothing}
+    theme_colors::Union{Vector{String},Nothing}
     theme_color_map::Union{Nothing,Dict{String,String}}
     theme_font_map::Union{Nothing,Dict{String,String}}
-    cellXfs_cache::Union{Vector{XML.Node}, Nothing}   # cache for get_cellXfs_nodes
-    numFmt_cache::Union{Dict{Int, String}, Nothing}   # cache for get_numFmt_cache
-    style_table_cache::Dict{String, Vector{XML.Node}} # cache for fonts/borders/fills, keyed by tag ("fonts","borders","fills")
-    style_index_cache::Dict{String, Dict{XML.Node, Int}} # their reverse, and that of cellXfs_cache: node => 0-based id (see get_style_index)
+    cellXfs_cache::Union{Vector{XML.Node},Nothing}   # cache for get_cellXfs_nodes
+    numFmt_cache::Union{Dict{Int,String},Nothing}   # cache for get_numFmt_cache
+    style_table_cache::Dict{String,Vector{XML.Node}} # cache for fonts/borders/fills, keyed by tag ("fonts","borders","fills")
+    style_index_cache::Dict{String,Dict{XML.Node,Int}} # their reverse, and that of cellXfs_cache: node => 0-based id (see get_style_index)
     next_table_id::Union{Int,Nothing}   # nothing until first computed
     result_ranges::Union{Nothing,Dict{String,Vector{Pair{CellRef,CellRange}}}}   # see `_result_ranges`
 end
@@ -931,17 +851,17 @@ sh = xf["mysheet"] # get a reference to a Worksheet
 ```
 """
 mutable struct XLSXFile <: MSOfficePackage
-    source::Union{AbstractString, IO}
+    source::Union{AbstractString,IO}
     use_cache_for_sheet_data::Bool
     load_formulas::Bool
-    files::Dict{String, Bool}
-    data::Dict{String, Union{XML.Node, String}}
-    namespace::Dict{String, Union{String, Nothing}}
-    binary_data::Dict{String, Vector{UInt8}}
+    files::Dict{String,Bool}
+    data::Dict{String,Union{XML.Node,String}}
+    namespace::Dict{String,Union{String,Nothing}}
+    binary_data::Dict{String,Vector{UInt8}}
     # Read-only, cache-on: the `<sheetData>`-stripped stub of each worksheet, made at
     # open while `data` keeps the full XML. The first `eachrow` swaps it in after filling
     # the cache, instead of splitting the XML a second time (#462).
-    sheet_stubs::Dict{String, String}
+    sheet_stubs::Dict{String,String}
     workbook::Workbook
     relationships::Vector{Relationship}
     is_writable::Bool
@@ -951,23 +871,28 @@ mutable struct XLSXFile <: MSOfficePackage
     # (`eachrow`), so that sheets can be read from several tasks at once.
     const parts_lock::ReentrantLock
 
-    function XLSXFile(source::Union{AbstractString, IO}, use_cache::Bool, is_writable::Bool, load_formulas::Bool=true)
+    function XLSXFile(
+        source::Union{AbstractString,IO},
+        use_cache::Bool,
+        is_writable::Bool,
+        load_formulas::Bool=true,
+    )
         check_for_xlsx_file_format(source)
         xl = new(
             source,
             use_cache,
             load_formulas,
-            Dict{String, Bool}(),
-            Dict{String, Union{XML.Node, String}}(),
-            Dict{String, Union{String, Nothing}}(),
-            Dict{String, Vector{UInt8}}(),
-            Dict{String, String}(),
+            Dict{String,Bool}(),
+            Dict{String,Union{XML.Node,String}}(),
+            Dict{String,Union{String,Nothing}}(),
+            Dict{String,Vector{UInt8}}(),
+            Dict{String,String}(),
             EmptyWorkbook(),
             Vector{Relationship}(),
             is_writable,
             NotATemplate,
             Random.Xoshiro(2468),
-            ReentrantLock()
+            ReentrantLock(),
         )
         xl.workbook.package = xl
         return xl
@@ -992,65 +917,8 @@ abstract type AbstractSheetRow end
 struct SheetRow <: AbstractSheetRow
     sheet::Worksheet
     row::Int                     # index of the row in the worksheet
-    ht::Union{Float64, Nothing}  # row height
+    ht::Union{Float64,Nothing}  # row height
     rowcells::RowCells           # the row's cells (see rowcells.jl)
-end
-
-struct Index # for TableRowIterator - based on DataFrames.jl
-    lookup::Dict{Symbol, Int} # column label -> table column index
-    column_labels::Vector{Symbol}
-    column_map::Dict{Int, Int} # table column index (1-based) -> sheet column index (cellref based)
-
-    function Index(column_range::Union{ColumnRange, AbstractString}, column_labels)
-        column_labels_as_syms = [ Symbol(i) for i in column_labels ]
-        column_range = convert(ColumnRange, column_range)
-        if length(unique(column_labels_as_syms)) != length(column_labels_as_syms)
-            throw(XLSXError("Column labels must be unique."))
-        end
-
-        lookup = Dict{Symbol, Int}()
-        for (i, n) in enumerate(column_labels_as_syms)
-            lookup[n] = i
-        end
-
-        column_map = Dict{Int, Int}()
-        for (i, n) in enumerate(column_range)
-            column_map[i] = decode_column_number(n)
-        end
-        return new(lookup, column_labels_as_syms, column_map)
-    end
-end
-
-struct TableRowIterator{I<:SheetRowIterator}
-    itr::I
-    index::Index
-    first_data_row::Int
-    stop_in_empty_row::Bool
-    stop_in_row_function::Union{Nothing, Function}
-    keep_empty_rows::Bool
-    missing_strings::Set{String}
-    last_row::Int # the last sheet row read: `typemax(Int)` for no limit, else a cell range's last row
-end
-
-struct TableRow
-    row::Int # Index of the row in the table. This is not relative to the worksheet cell row.
-    index::Index
-    cell_values::Vector{CellConcreteType}
-end
-
-# `R` is the type of the rows the sheet's row iterator gives (`_row_type`), so that a
-# row taken from the state has a known type.
-struct TableRowIteratorState{S, R<:AbstractSheetRow}
-    table_row_index::Int
-    sheet_row_index::Int
-    sheet_row_iterator_state::S
-    missing_rows::Int # number of completely empty rows between the last row and the current row
-    row_pending::Union{Nothing, R} # if the last row was empty, this is the row that was pending to be returned
-
-    # Built with both parameters given (`_table_state`): `R` can't be told from a `nothing`
-    TableRowIteratorState{S,R}(table_row_index::Int, sheet_row_index::Int, sheet_row_iterator_state,
-                               missing_rows::Int, row_pending) where {S, R<:AbstractSheetRow} =
-        new{S,R}(table_row_index, sheet_row_index, sheet_row_iterator_state, missing_rows, row_pending)
 end
 
 struct XLSXTableRow
@@ -1061,66 +929,6 @@ end
 struct XLSXTableRowIterator
     table::Table
 end
-
-"""
-`XLSX.DataTable` is a simple `Tables.jl` compatibledata structure to hold tabular 
-data extracted from an Excel worksheet.
-
-It is created by [`XLSX.gettable`](@ref) or, direct from a file, with [`XLSX.readtable`](@ref).
-
-Pass a `DataTable` to any `Tables.jl` compatible sink, e.g. `DataFrame(dt)`.
-
-"""
-struct DataTable
-    data::Vector{Any} # columns
-    column_labels::Vector{Symbol}
-    column_label_index::Dict{Symbol, Int} # column_label -> column_index
-
-    function DataTable(
-            data::Vector{Any}, # columns
-            column_labels::Vector{Symbol},
-        )
-
-        if length(data) != length(column_labels)
-            throw(XLSXError("Data has $(length(data)) columns but $(length(column_labels)) column labels."))
-        end
-
-        column_label_index = Dict{Symbol, Int}()
-        for (i, sym) in enumerate(column_labels)
-            if haskey(column_label_index, sym)
-                throw(XLSXError("DataTable has repeated label for column `$sym`"))
-            end
-            column_label_index[sym] = i
-        end
-
-        return new(data, column_labels, column_label_index)
-    end
-end
-
-"""
-    XLSXError(msg::String)
-
-The exception type XLSX.jl throws for every error it raises itself: a malformed
-or unsupported file, an argument that names something the workbook does not
-contain, a value outside what the format allows, or an operation the file's mode
-does not permit.
-
-One type covers all of them, so `e isa XLSXError` in a `catch` distinguishes an
-error the package raised from one escaping out of Julia or a dependency. The
-message says what went wrong and, where it helps, what was found instead.
-
-# Fields
-- `msg::String` — the message, printed after `XLSXError: `.
-
-# Example
-
-    julia> XLSX.Charts.getChartAxis(c, 99)
-    ERROR: XLSXError: Chart `chart1` has no axis with axId 99. Found: 1, 2.
-"""
-struct XLSXError <: Exception
-    msg::String
-end
-Base.showerror(io::IO, e::XLSXError) = print(io, "XLSXError: ",e.msg)
 
 mutable struct FileArray <: AbstractVector{UInt8}
     const filename::String

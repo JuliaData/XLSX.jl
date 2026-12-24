@@ -273,7 +273,7 @@ If you don't know the desired range in advance, you can take advantage of the
 
 ```jldoctest tutorial
 julia> dtable = XLSX.readtable("myfile.xlsx", "mysheet")
-XLSX.DataTable with 2 columns and 3 rows.
+DataTable with 2 columns and 3 rows.
 
 julia> m = hcat(dtable.data...)
 3×2 Matrix{Any}:

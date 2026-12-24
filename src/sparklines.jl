@@ -48,31 +48,76 @@ function _worksheet_ext!(root::XML.Node, uri::AbstractString)
     rank(e) = findfirst(==(uppercase(get(e, "uri", ""))), WORKSHEET_EXT_ORDER)
     mine = rank(ext)
     kids = XML.children(extlst)
-    j = isnothing(mine) ? nothing :
-        findfirst(c -> XML.nodetype(c) == XML.Element && (r = rank(c); !isnothing(r) && r > mine), kids)
+    j = if isnothing(mine)
+        nothing
+    else
+        findfirst(
+            c ->
+                XML.nodetype(c) == XML.Element && (r=rank(c); !isnothing(r) && r > mine),
+            kids,
+        )
+    end
     isnothing(j) ? push!(extlst, ext) : _insert_child!(extlst, j, ext)
     return ext
 end
 
 # The sparkline types, as `type` gives them and as the file keeps them.
-const SPARKLINE_TYPES = (line = nothing, column = "column", winloss = "stacked")
+const SPARKLINE_TYPES = (line=nothing, column="column", winloss="stacked")
 # How empty cells are shown; Excel writes `gap`, its own default, and leaves out `zero`, the schema's.
-const _SPARKLINE_EMPTY = (gap = "gap", zero = nothing, span = "span")
+const _SPARKLINE_EMPTY = (gap="gap", zero=nothing, span="span")
 # The group's colours: keyword, element and Excel's default.
-const _SPARKLINE_COLORS = (seriesColor = ("colorSeries", "FF376092"), negativeColor = ("colorNegative", "FFD00000"),
-                           axisColor = ("colorAxis", "FF000000"), markersColor = ("colorMarkers", "FFD00000"),
-                           firstColor = ("colorFirst", "FFD00000"), lastColor = ("colorLast", "FFD00000"),
-                           highColor = ("colorHigh", "FFD00000"), lowColor = ("colorLow", "FFD00000"))
+const _SPARKLINE_COLORS = (
+    seriesColor=("colorSeries", "FF376092"),
+    negativeColor=("colorNegative", "FFD00000"),
+    axisColor=("colorAxis", "FF000000"),
+    markersColor=("colorMarkers", "FFD00000"),
+    firstColor=("colorFirst", "FFD00000"),
+    lastColor=("colorLast", "FFD00000"),
+    highColor=("colorHigh", "FFD00000"),
+    lowColor=("colorLow", "FFD00000"),
+)
 # The on/off options: keyword and attribute.
-const _SPARKLINE_FLAGS = (markers = "markers", high = "high", low = "low", first = "first", last = "last",
-                          negative = "negative", axis = "displayXAxis", showHidden = "displayHidden",
-                          rightToLeft = "rightToLeft")
-const _SPARKLINE_KEYWORDS = (:type, :emptyCells, :lineWeight, :min, :max, :dateRange,
-                             keys(_SPARKLINE_FLAGS)..., keys(_SPARKLINE_COLORS)...)
+const _SPARKLINE_FLAGS = (
+    markers="markers",
+    high="high",
+    low="low",
+    first="first",
+    last="last",
+    negative="negative",
+    axis="displayXAxis",
+    showHidden="displayHidden",
+    rightToLeft="rightToLeft",
+)
+const _SPARKLINE_KEYWORDS = (
+    :type,
+    :emptyCells,
+    :lineWeight,
+    :min,
+    :max,
+    :dateRange,
+    keys(_SPARKLINE_FLAGS)...,
+    keys(_SPARKLINE_COLORS)...,
+)
 # The group's attributes in the schema's order.
-const _SPARKLINE_GROUP_ATT_ORDER = ("manualMax", "manualMin", "lineWeight", "type", "dateAxis", "displayEmptyCellsAs",
-    "markers", "high", "low", "first", "last", "negative", "displayXAxis", "displayHidden",
-    "minAxisType", "maxAxisType", "rightToLeft")
+const _SPARKLINE_GROUP_ATT_ORDER = (
+    "manualMax",
+    "manualMin",
+    "lineWeight",
+    "type",
+    "dateAxis",
+    "displayEmptyCellsAs",
+    "markers",
+    "high",
+    "low",
+    "first",
+    "last",
+    "negative",
+    "displayXAxis",
+    "displayHidden",
+    "minAxisType",
+    "maxAxisType",
+    "rightToLeft",
+)
 
 """
     addSparklines(ws::Worksheet, location, data; type=:line, kw...)
@@ -118,12 +163,20 @@ julia> XLSX.addSparklines(sheet, "P2", "Data!A1:A50"; markers=true, emptyCells=:
 
 See also [`getSparklines`](@ref) and [`deleteSparklines`](@ref).
 """
-function addSparklines(ws::Worksheet, location::Union{AbstractString,CellRef,CellRange},
-                       data::Union{AbstractString,CellRange}; kw...)
+function addSparklines(
+    ws::Worksheet,
+    location::Union{AbstractString,CellRef,CellRange},
+    data::Union{AbstractString,CellRange};
+    kw...,
+)
     _require_writable(ws, "add sparklines")
     _require_worksheet(ws, "add sparklines")
     for k in keys(kw)
-        k in _SPARKLINE_KEYWORDS || throw(XLSXError("Unknown keyword `$k`. Must be one of $(join(_SPARKLINE_KEYWORDS, ", "))."))
+        k in _SPARKLINE_KEYWORDS || throw(
+            XLSXError(
+                "Unknown keyword `$k`. Must be one of $(join(_SPARKLINE_KEYWORDS, ", ")).",
+            ),
+        )
     end
     cells = _sparkline_cells(ws, location)
     sheet, rng = _sparkline_data(ws, data, "data")
@@ -150,11 +203,26 @@ end
 
 # The cells of `location`: one cell, or one row or column of them.
 function _sparkline_cells(ws::Worksheet, location)::Vector{CellRef}
-    rngs = _cell_region(ws, location isa CellRange ? location : location isa CellRef ? CellRange(location, location) : location)
-    length(rngs) == 1 || throw(XLSXError("Give the sparklines' cells as one cell, or one row or column of cells. Found `$location`."))
+    rngs = _cell_region(
+        ws,
+        if location isa CellRange
+            location
+        elseif location isa CellRef
+            CellRange(location, location)
+        else
+            location
+        end,
+    )
+    length(rngs) == 1 || throw(
+        XLSXError(
+            "Give the sparklines' cells as one cell, or one row or column of cells. Found `$location`.",
+        ),
+    )
     r = only(rngs)
-    (r.start.row_number == r.stop.row_number || r.start.column_number == r.stop.column_number) ||
-        throw(XLSXError("Sparklines go in one row or one column of cells, not `$r`."))
+    (
+        r.start.row_number == r.stop.row_number ||
+        r.start.column_number == r.stop.column_number
+    ) || throw(XLSXError("Sparklines go in one row or one column of cells, not `$r`."))
     return vec(collect(r))
 end
 
@@ -166,64 +234,129 @@ function _sparkline_data(ws::Worksheet, data, what::String)::Tuple{String,CellRa
     i = findlast('!', s)
     if !isnothing(i)
         sheet = String(s[1:prevind(s, i)])
-        startswith(sheet, '\'') && endswith(sheet, '\'') && (sheet = replace(sheet[2:end-1], "''" => "'"))
+        startswith(sheet, '\'') &&
+            endswith(sheet, '\'') &&
+            (sheet = replace(sheet[2:(end - 1)], "''" => "'"))
         s = s[nextind(s, i):end]
-        hassheet(get_workbook(ws), sheet) || throw(XLSXError("The sparklines' $what refers to sheet `$sheet`, which isn't in the workbook."))
+        hassheet(get_workbook(ws), sheet) || throw(
+            XLSXError(
+                "The sparklines' $what refers to sheet `$sheet`, which isn't in the workbook.",
+            ),
+        )
         sheet = getsheet(get_workbook(ws), sheet).name
     end
     is_valid_cellname(s) && return (sheet, CellRange(CellRef(s), CellRef(s)))
-    is_valid_cellrange(s) || throw(XLSXError("The sparklines' $what must be a range of cells, such as `B2:M13`. Found `$data`."))
+    is_valid_cellrange(s) || throw(
+        XLSXError(
+            "The sparklines' $what must be a range of cells, such as `B2:M13`. Found `$data`.",
+        ),
+    )
     return (sheet, CellRange(s))
 end
 
 _sparkline_ref(sheet::AbstractString, r::CellRange) = quoteit(sheet) * "!" * string(r)
 
 # Each sparkline's cell and data, as Excel pairs them.
-function _sparkline_pairs(cells::Vector{CellRef}, rng::CellRange, location)::Vector{Pair{CellRef,CellRange}}
+function _sparkline_pairs(
+    cells::Vector{CellRef}, rng::CellRange, location
+)::Vector{Pair{CellRef,CellRange}}
     nr = rng.stop.row_number - rng.start.row_number + 1
     nc = rng.stop.column_number - rng.start.column_number + 1
-    rows() = [CellRange(CellRef(r, rng.start.column_number), CellRef(r, rng.stop.column_number)) for r in rng.start.row_number:rng.stop.row_number]
-    cols() = [CellRange(CellRef(rng.start.row_number, c), CellRef(rng.stop.row_number, c)) for c in rng.start.column_number:rng.stop.column_number]
+    rows() = [
+        CellRange(CellRef(r, rng.start.column_number), CellRef(r, rng.stop.column_number)) for r in rng.start.row_number:rng.stop.row_number
+    ]
+    cols() = [
+        CellRange(CellRef(rng.start.row_number, c), CellRef(rng.stop.row_number, c)) for
+        c in rng.start.column_number:rng.stop.column_number
+    ]
     n = length(cells)
     if n == 1
-        (nr == 1 || nc == 1) ||
-            throw(XLSXError("One sparkline charts one row or column of data, not `$rng`. Give a cell for each row or column."))
+        (nr == 1 || nc == 1) || throw(
+            XLSXError(
+                "One sparkline charts one row or column of data, not `$rng`. Give a cell for each row or column.",
+            ),
+        )
         return [only(cells) => rng]
     end
     vertical = first(cells).column_number == last(cells).column_number
-    parts = vertical ? (nr == n ? rows() : nc == n ? cols() : nothing) :
-                       (nc == n ? cols() : nr == n ? rows() : nothing)
-    isnothing(parts) && throw(XLSXError(
-        "The data `$rng` has $nr rows and $nc columns, but there are $n cells in `$location`: give one row or column of data for each sparkline."))
+    parts = vertical ? (
+        if nr == n
+            rows()
+        elseif nc == n
+            cols()
+        else
+            nothing
+        end
+    ) : (
+        if nc == n
+            cols()
+        elseif nr == n
+            rows()
+        else
+            nothing
+        end
+    )
+    isnothing(parts) && throw(
+        XLSXError(
+            "The data `$rng` has $nr rows and $nc columns, but there are $n cells in `$location`: give one row or column of data for each sparkline.",
+        ),
+    )
     return [c => p for (c, p) in zip(cells, parts)]
 end
 
 # A `<x14:sparklineGroup>` of these sparklines (cell => data reference) with the given options.
-function _sparkline_group(ws::Worksheet, sparks::Vector{Pair{CellRef,String}};
-                          type::Symbol=:line, emptyCells::Symbol=:gap, lineWeight::Real=0.75,
-                          min::Union{Symbol,Real}=:individual, max::Union{Symbol,Real}=:individual,
-                          dateRange=nothing, kw...)
-    haskey(SPARKLINE_TYPES, type) || throw(XLSXError("Invalid sparkline `type` `:$type`. Must be one of $(join((":$k" for k in keys(SPARKLINE_TYPES)), ", "))."))
-    haskey(_SPARKLINE_EMPTY, emptyCells) || throw(XLSXError("Invalid `emptyCells` `:$emptyCells`. Must be one of $(join((":$k" for k in keys(_SPARKLINE_EMPTY)), ", "))."))
-    (isfinite(lineWeight) && 0 < lineWeight <= 1584) || throw(XLSXError("Invalid `lineWeight` $lineWeight. Must be a width in points, more than 0."))
+function _sparkline_group(
+    ws::Worksheet,
+    sparks::Vector{Pair{CellRef,String}};
+    type::Symbol=:line,
+    emptyCells::Symbol=:gap,
+    lineWeight::Real=0.75,
+    min::Union{Symbol,Real}=:individual,
+    max::Union{Symbol,Real}=:individual,
+    dateRange=nothing,
+    kw...,
+)
+    haskey(SPARKLINE_TYPES, type) || throw(
+        XLSXError(
+            "Invalid sparkline `type` `:$type`. Must be one of $(join((":$k" for k in keys(SPARKLINE_TYPES)), ", ")).",
+        ),
+    )
+    haskey(_SPARKLINE_EMPTY, emptyCells) || throw(
+        XLSXError(
+            "Invalid `emptyCells` `:$emptyCells`. Must be one of $(join((":$k" for k in keys(_SPARKLINE_EMPTY)), ", ")).",
+        ),
+    )
+    (isfinite(lineWeight) && 0 < lineWeight <= 1584) || throw(
+        XLSXError(
+            "Invalid `lineWeight` $lineWeight. Must be a width in points, more than 0."
+        ),
+    )
     atts = Dict{String,String}()
     isnothing(SPARKLINE_TYPES[type]) || (atts["type"] = SPARKLINE_TYPES[type])
-    isnothing(_SPARKLINE_EMPTY[emptyCells]) || (atts["displayEmptyCellsAs"] = _SPARKLINE_EMPTY[emptyCells])
+    isnothing(_SPARKLINE_EMPTY[emptyCells]) ||
+        (atts["displayEmptyCellsAs"] = _SPARKLINE_EMPTY[emptyCells])
     lineWeight == 0.75 || (atts["lineWeight"] = string(Float64(lineWeight)))
-    for (k, v, manual, axistype) in ((:min, min, "manualMin", "minAxisType"), (:max, max, "manualMax", "maxAxisType"))
+    for (k, v, manual, axistype) in
+        ((:min, min, "manualMin", "minAxisType"), (:max, max, "manualMax", "maxAxisType"))
         if v isa Real
-            isfinite(v) || throw(XLSXError("`$k` must be a finite number, `:individual` or `:group`."))
+            isfinite(v) ||
+                throw(XLSXError("`$k` must be a finite number, `:individual` or `:group`."))
             atts[axistype] = "custom"
             atts[manual] = string(v)
         elseif v === :group
             atts[axistype] = "group"
         elseif v !== :individual
-            throw(XLSXError("Invalid `$k` `:$v`. Must be `:individual`, `:group` or a number."))
+            throw(
+                XLSXError(
+                    "Invalid `$k` `:$v`. Must be `:individual`, `:group` or a number."
+                ),
+            )
         end
     end
     for (k, att) in pairs(_SPARKLINE_FLAGS)
         v = get(kw, k, k === :negative && type === :winloss)
-        v isa Bool || throw(XLSXError("`$k` must be `true` or `false`. Found `$(repr(v))`."))
+        v isa Bool ||
+            throw(XLSXError("`$k` must be `true` or `false`. Found `$(repr(v))`."))
         v && (atts[att] = "1")
     end
     datef = nothing
@@ -237,10 +370,22 @@ function _sparkline_group(ws::Worksheet, sparks::Vector{Pair{CellRef,String}};
         push!(kids, _xml_element("x14:" * tag, _color_atts(get(kw, k, default))))
     end
     isnothing(datef) || push!(kids, datef)
-    push!(kids, XML.Element("x14:sparklines",
-        (XML.Element("x14:sparkline", XML.Element("xm:f", XML.Text(f)), XML.Element("xm:sqref", XML.Text(string(c))))
-         for (c, f) in sparks)...))
-    ordered = sort!(collect(atts); by = p -> findfirst(==(first(p)), _SPARKLINE_GROUP_ATT_ORDER))
+    push!(
+        kids,
+        XML.Element(
+            "x14:sparklines",
+            (
+                XML.Element(
+                    "x14:sparkline",
+                    XML.Element("xm:f", XML.Text(f)),
+                    XML.Element("xm:sqref", XML.Text(string(c))),
+                ) for (c, f) in sparks
+            )...,
+        ),
+    )
+    ordered = sort!(
+        collect(atts); by=p -> findfirst(==(first(p)), _SPARKLINE_GROUP_ATT_ORDER)
+    )
     return _xml_element("x14:sparklineGroup", ordered, kids)
 end
 
@@ -257,26 +402,47 @@ function _remove_sparklines!(root::XML.Node, cells::Set{CellRef}, whole_groups::
             sl = findfirst(c -> localname(c) == "sparklines", xml_elements(g))
             isnothing(sl) && return false
             sparks = xml_elements(g)[sl]
-            hit(s) = (q = _spark_child(s, "sqref"); !isnothing(q) && _spark_cells(q) ⊆ cells)
+            hit(s) = (q=_spark_child(s, "sqref"); !isnothing(q) && _spark_cells(q) ⊆ cells)
             if whole_groups
-                any(hit, xml_elements(sparks)) && (removed = true; return false)
+                any(hit, xml_elements(sparks)) && (removed=true; return false)
                 return true
             end
-            _filter_elements!(s -> localname(s) != "sparkline" || !hit(s) || (removed = true; false), sparks)
+            _filter_elements!(
+                s -> localname(s) != "sparkline" || !hit(s) || (removed=true; false), sparks
+            )
             return !isempty(xml_elements(sparks))
         end
     end
-    _filter_elements!(b -> localname(b) != "sparklineGroups" || !isempty(xml_elements(b)), ext)
+    _filter_elements!(
+        b -> localname(b) != "sparklineGroups" || !isempty(xml_elements(b)), ext
+    )
     if isempty(xml_elements(ext))
-        extlst = xml_elements(root)[findfirst(c -> localname(c) == "extLst", xml_elements(root))]
+        extlst = xml_elements(root)[findfirst(
+            c -> localname(c) == "extLst", xml_elements(root)
+        )]
         _filter_elements!(e -> e !== ext, extlst)
         isempty(xml_elements(extlst)) && _filter_elements!(c -> c !== extlst, root)
     end
     return removed
 end
 
-_spark_child(s::XML.Node, name::String) = (i = findfirst(c -> localname(c) == name, xml_elements(s)); isnothing(i) ? nothing : something(XML.is_simple_value(xml_elements(s)[i]), ""))
-_spark_cells(sqref::AbstractString) = Set(c for t in split(sqref) for c in (is_valid_cellname(t) ? (CellRef(t),) : is_valid_cellrange(t) ? CellRange(t) : ()))
+function _spark_child(s::XML.Node, name::String)
+    return (
+        i=findfirst(c -> localname(c) == name, xml_elements(s));
+        isnothing(i) ? nothing : something(XML.is_simple_value(xml_elements(s)[i]), "")
+    )
+end
+function _spark_cells(sqref::AbstractString)
+    return Set(c for t in split(sqref) for c in (
+        if is_valid_cellname(t)
+            (CellRef(t),)
+        elseif is_valid_cellrange(t)
+            CellRange(t)
+        else
+            ()
+        end
+    ))
+end
 
 """
     getSparklines(ws::Worksheet) -> Vector{NamedTuple}
@@ -304,8 +470,13 @@ julia> g.type, g.sparklines
 function getSparklines(ws::Worksheet)
     wb = get_workbook(ws)
     out = []
-    for extlst in _sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("extLst",)), ext in xml_elements(extlst)
-        (localname(ext) == "ext" && uppercase(get(ext, "uri", "")) == uppercase(SPARKLINE_EXT_URI)) || continue
+    for extlst in _sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("extLst",)),
+        ext in xml_elements(extlst)
+
+        (
+            localname(ext) == "ext" &&
+            uppercase(get(ext, "uri", "")) == uppercase(SPARKLINE_EXT_URI)
+        ) || continue
         for block in xml_elements(ext), g in xml_elements(block)
             localname(g) == "sparklineGroup" && push!(out, _read_sparkline_group(wb, g))
         end
@@ -317,27 +488,46 @@ function _read_sparkline_group(wb::Workbook, g::XML.Node)
     atts = Dict(_atts_vector(g))
     kids = xml_elements(g)
     type = something(findfirst(==(get(atts, "type", nothing)), SPARKLINE_TYPES), :line)
-    empty = something(findfirst(==(get(atts, "displayEmptyCellsAs", nothing)), _SPARKLINE_EMPTY), :zero)
+    empty = something(
+        findfirst(==(get(atts, "displayEmptyCellsAs", nothing)), _SPARKLINE_EMPTY), :zero
+    )
     function limit(manual, axistype)
         t = get(atts, axistype, "individual")
-        t == "custom" && return something(tryparse(Float64, get(atts, manual, "")), :individual)
+        t == "custom" &&
+            return something(tryparse(Float64, get(atts, manual, "")), :individual)
         return t == "group" ? :group : :individual
     end
     colors = map(_SPARKLINE_COLORS) do (tag, _)
         i = findfirst(c -> localname(c) == tag, kids)
-        isnothing(i) ? nothing : resolveColor(wb, Dict(_atts_vector(kids[i])))
+        return isnothing(i) ? nothing : resolveColor(wb, Dict(_atts_vector(kids[i])))
     end
     di = findfirst(c -> localname(c) == "f", kids)
     sl = findfirst(c -> localname(c) == "sparklines", kids)
-    sparks = isnothing(sl) ? Pair{String,String}[] :
-        [something(_spark_child(s, "sqref"), "") => something(_spark_child(s, "f"), "")
-         for s in xml_elements(kids[sl]) if localname(s) == "sparkline"]
+    sparks = if isnothing(sl)
+        Pair{String,String}[]
+    else
+        [
+            something(_spark_child(s, "sqref"), "") =>
+                something(_spark_child(s, "f"), "") for
+            s in xml_elements(kids[sl]) if localname(s) == "sparkline"
+        ]
+    end
     flags = map(att -> _xml_bool(atts, att, false), _SPARKLINE_FLAGS)
-    return (sparklines = sparks, type = type, flags..., emptyCells = empty,
-            lineWeight = something(tryparse(Float64, get(atts, "lineWeight", "")), 0.75),
-            min = limit("manualMin", "minAxisType"), max = limit("manualMax", "maxAxisType"),
-            dateRange = isnothing(di) || !_xml_bool(atts, "dateAxis", false) ? nothing : something(XML.is_simple_value(kids[di]), nothing),
-            colors = colors)
+    return (
+        sparklines=sparks,
+        type=type,
+        flags...,
+        emptyCells=empty,
+        lineWeight=something(tryparse(Float64, get(atts, "lineWeight", "")), 0.75),
+        min=limit("manualMin", "minAxisType"),
+        max=limit("manualMax", "maxAxisType"),
+        dateRange=if isnothing(di) || !_xml_bool(atts, "dateAxis", false)
+            nothing
+        else
+            something(XML.is_simple_value(kids[di]), nothing)
+        end,
+        colors=colors,
+    )
 end
 
 """
@@ -350,7 +540,9 @@ Groups* does. Returns `false` if there were none.
 
 The file must be open for writing (`mode="rw"`).
 """
-function deleteSparklines(ws::Worksheet, ref::Union{AbstractString,CellRef,CellRange}; group::Bool=false)::Bool
+function deleteSparklines(
+    ws::Worksheet, ref::Union{AbstractString,CellRef,CellRange}; group::Bool=false
+)::Bool
     _require_writable(ws, "delete sparklines")
     _require_worksheet(ws, "delete sparklines")
     region = _cell_region(ws, ref isa CellRef ? CellRange(ref, ref) : ref)
@@ -373,7 +565,9 @@ function _drop_dead_sparkline_data!(root::XML.Node)
         localname(sl) == "sparklines" || continue
         for s in xml_elements(sl)
             f = _spark_child(s, "f")
-            isnothing(f) || !occursin("#REF!", f) || _filter_elements!(c -> localname(c) != "f", s)
+            isnothing(f) ||
+                !occursin("#REF!", f) ||
+                _filter_elements!(c -> localname(c) != "f", s)
         end
     end
     return nothing
@@ -397,12 +591,18 @@ function _inherit_sparklines!(ws::Worksheet, e::RowColEdit)
             c = CellRef(q)
             (e.axis === :row ? c.row_number : c.column_number) == e.at - 1 || continue
             i = findfirst(x -> x === s, XML.children(sparks))
-            tag(name) = XML.tag(xml_elements(s)[findfirst(x -> localname(x) == name, xml_elements(s))])
+            tag(name) = XML.tag(
+                xml_elements(s)[findfirst(x -> localname(x) == name, xml_elements(s))]
+            )
             for (k, n) in enumerate(news)
                 offset = e.axis === :row ? (k, 0) : (0, k)
-                cell = e.axis === :row ? CellRef(n, c.column_number) : CellRef(c.row_number, n)
-                el = XML.Element(XML.tag(s), XML.Element(tag("f"), XML.Text(shift_excel_references(f, offset))),
-                                 XML.Element(tag("sqref"), XML.Text(string(cell))))
+                cell =
+                    e.axis === :row ? CellRef(n, c.column_number) : CellRef(c.row_number, n)
+                el = XML.Element(
+                    XML.tag(s),
+                    XML.Element(tag("f"), XML.Text(shift_excel_references(f, offset))),
+                    XML.Element(tag("sqref"), XML.Text(string(cell))),
+                )
                 _insert_child!(sparks, i + k, el)
             end
         end

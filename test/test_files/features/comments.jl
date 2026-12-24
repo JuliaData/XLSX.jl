@@ -1,13 +1,18 @@
 @testset "Comments" begin
     REL_COMMENTS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments"
-    REL_VML      = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing"
-    fixture      = joinpath(data_directory, "TableCommentsVML.xlsx")
+    REL_VML = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing"
+    fixture = joinpath(data_directory, "TableCommentsVML.xlsx")
 
-    fresh() = (xf = XLSX.newxlsx(); (xf, xf["Sheet1"]))
-    rel_types(xf, path) = [XML.attributes(n)["Type"] for n in XML.children(XLSX.xml_root_element(xf.data[path]))
-                           if XML.nodetype(n) == XML.Element]
-    sheet_tags(xf, path) = [XLSX.localname(n) for n in XML.children(XLSX.xml_root_element(xf.data[path]))
-                            if XML.nodetype(n) == XML.Element]
+    fresh() = (xf=XLSX.newxlsx(); (xf, xf["Sheet1"]))
+    rel_types(xf, path) = [
+        XML.attributes(n)["Type"] for
+        n in XML.children(XLSX.xml_root_element(xf.data[path])) if
+        XML.nodetype(n) == XML.Element
+    ]
+    sheet_tags(xf, path) = [
+        XLSX.localname(n) for n in XML.children(XLSX.xml_root_element(xf.data[path])) if
+        XML.nodetype(n) == XML.Element
+    ]
     vml(xf, path) = String(copy(xf.binary_data[path]))
 
     @testset "cell addressing variants" begin
@@ -51,7 +56,9 @@
         v = vml(xf, "xl/drawings/vmlDrawing1.vml")
         @test occursin("_x0000_s1026", v)
         @test occursin("<x:Visible/>", v)
-        authors = XLSX.first_element_with_tag(XLSX.xml_root_element(xf.data["xl/comments1.xml"]), "authors")
+        authors = XLSX.first_element_with_tag(
+            XLSX.xml_root_element(xf.data["xl/comments1.xml"]), "authors"
+        )
         @test length(XLSX.elements_with_tag(authors, "author")) == 1
         SAVE_FILES && save_outfile(xf)
     end
@@ -74,14 +81,15 @@
         XLSX.writexlsx("comments.xlsx", xf; overwrite=true)
 
         r = XLSX.readxlsx("comments.xlsx")
-        @test XLSX.getComment(r["Sheet1"], "C4") == (sheet="Sheet1", ref="C4", author="Tim", text=text)
+        @test XLSX.getComment(r["Sheet1"], "C4") ==
+            (sheet="Sheet1", ref="C4", author="Tim", text=text)
         @test XLSX.getComments(r) == [
             (sheet="Sheet1", ref="C4", author="Tim", text=text),
-            (sheet="Two",    ref="A2", author="",    text="on sheet two"),
+            (sheet="Two", ref="A2", author="", text="on sheet two"),
         ]
 
         # Each sheet's VML claims its own idmap block, so shape ids never collide
-        z  = ZipArchives.ZipReader(read("comments.xlsx"))
+        z = ZipArchives.ZipReader(read("comments.xlsx"))
         v1 = String(ZipArchives.zip_readentry(z, "xl/drawings/vmlDrawing1.vml"))
         v2 = String(ZipArchives.zip_readentry(z, "xl/drawings/vmlDrawing2.vml"))
         @test occursin("data=\"1\"", v1) && occursin("_x0000_s1025", v1)
@@ -116,16 +124,26 @@
 
     @testset "existing comments in a template" begin
         xf = XLSX.opentemplate(fixture)
-        s  = xf[1]
-        @test XLSX.getComments(s) ==
-            [(sheet=s.name, ref="A1", author="Tim", text="Test comment for copysheet!/deletesheet! fixture.")]
+        s = xf[1]
+        @test XLSX.getComments(s) == [(
+            sheet=s.name,
+            ref="A1",
+            author="Tim",
+            text="Test comment for copysheet!/deletesheet! fixture.",
+        )]
 
         XLSX.addComment(s, "D4", "added"; author="Tim")
         v = vml(xf, "xl/drawings/vmlDrawing1.vml")
         @test occursin("_x0000_s1025", v) && occursin("_x0000_s1026", v)
         @test count("_x0000_t202\" coordsize", v) == 1  # shapetype not duplicated
-        @test length(XLSX.elements_with_tag(
-            XLSX.first_element_with_tag(XLSX.xml_root_element(xf.data["xl/comments1.xml"]), "authors"), "author")) == 1
+        @test length(
+            XLSX.elements_with_tag(
+                XLSX.first_element_with_tag(
+                    XLSX.xml_root_element(xf.data["xl/comments1.xml"]), "authors"
+                ),
+                "author",
+            ),
+        ) == 1
 
         XLSX.writexlsx("template-comments.xlsx", xf; overwrite=true)
         r = XLSX.readxlsx("template-comments.xlsx")
@@ -164,15 +182,46 @@
         xf, s = fresh()
         XLSX.addComment(s, "A1", "[Threaded comment] fallback")
         path = "xl/threadedComments/threadedComment1.xml"
-        xf.data[path] = parse("""<?xml version="1.0" encoding="UTF-8"?>
-            <ThreadedComments xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments">
-            <threadedComment ref="A1" dT="2026-01-01T00:00:00.00" personId="{0}" id="{1}"><text>hi</text></threadedComment>
-            </ThreadedComments>""", XML.Node)
+        xf.data[path] = parse(
+            """<?xml version="1.0" encoding="UTF-8"?>
+<ThreadedComments xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments">
+<threadedComment ref="A1" dT="2026-01-01T00:00:00.00" personId="{0}" id="{1}"><text>hi</text></threadedComment>
+</ThreadedComments>""",
+            XML.Node,
+        )
         xf.files[path] = true
-        XLSX.add_part_rel!(xf, "xl/worksheets/sheet1.xml", path,
-                           "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment")
+        XLSX.add_part_rel!(
+            xf,
+            "xl/worksheets/sheet1.xml",
+            path,
+            "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment",
+        )
         @test_throws XLSX.XLSXError XLSX.addComment(s, "A1", "replace")
         @test_throws XLSX.XLSXError XLSX.deleteComment(s, "A1")
         @test XLSX.addComment(s, "B1", "a different cell is fine").ref == "B1"
     end
+end
+
+@testset "functions that take the file and a cell with its sheet" begin
+    xf = XLSX.newxlsx("my sheet")
+    ws = xf[1]
+    ws["A1:A5"] = collect(1:5)
+    XLSX.addComment(xf, "'my sheet'!A1", "note")
+    @test XLSX.getComment(xf, "'my sheet'!A1").text ==
+        XLSX.getComment(ws, "A1").text ==
+        "note"
+    @test XLSX.deleteComment(xf, "'my sheet'!A1")
+    @test isnothing(XLSX.getComment(ws, "A1"))
+    XLSX.addThreadedComment(xf, "my sheet!A2", "first"; author="A")
+    XLSX.addThreadedReply(xf, "my sheet!A2", "second"; author="B")
+    XLSX.setThreadedCommentResolved(xf, "my sheet!A2", true)
+    @test XLSX.getThreadedComment(xf, "my sheet!A2") == XLSX.getThreadedComment(ws, "A2")
+    @test XLSX.deleteThreadedComment(xf, "my sheet!A2")
+    XLSX.addHyperlink(xf, "my sheet!A3"; url="https://example.com")
+    @test XLSX.getHyperlink(xf, "my sheet!A3") == XLSX.getHyperlink(ws, "A3") !== nothing
+    @test XLSX.deleteHyperlink(xf, "my sheet!A3")
+    XLSX.addDataValidation(ws, "A4"; type=:whole, operator=:between, formula1=1, formula2=9)
+    @test XLSX.getDataValidation(xf, "my sheet!A4") !== nothing
+    @test_throws XLSX.XLSXError XLSX.getComment(xf, "A1")          # no sheet
+    @test_throws XLSX.XLSXError XLSX.getComment(xf, "other!A1")
 end

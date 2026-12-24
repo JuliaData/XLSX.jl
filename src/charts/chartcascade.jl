@@ -27,7 +27,7 @@ function _walk_fill(wb::Workbook, chain::Vector{FormatSite})::Effective{DrawingF
         f = parse_drawing_fill(wb, s.props)
         isnothing(f) || return Effective{DrawingFill}(f, s, chain)
     end
-    Effective{DrawingFill}(nothing, nothing, chain)
+    return Effective{DrawingFill}(nothing, nothing, chain)
 end
 
 function _walk_line(wb::Workbook, chain::Vector{FormatSite})::Effective{DrawingLine}
@@ -36,7 +36,7 @@ function _walk_line(wb::Workbook, chain::Vector{FormatSite})::Effective{DrawingL
         l = parse_drawing_line(wb, s.props)
         isnothing(l) || return Effective{DrawingLine}(l, s, chain)
     end
-    Effective{DrawingLine}(nothing, nothing, chain)
+    return Effective{DrawingLine}(nothing, nothing, chain)
 end
 
 """
@@ -66,16 +66,18 @@ This is always `c:spPr`. On a line or scatter series what Excel's format pane
 calls the point's fill lives on its marker instead — use
 [`getMarkerFill`](@ref) for that.
 """
-getSeriesFill(c::Chart, i::Integer; point::Union{Nothing,Integer}=nothing) =
-    _walk_fill(_wb(c), _shape_chain(c, i; point))
+function getSeriesFill(c::Chart, i::Integer; point::Union{Nothing,Integer}=nothing)
+    return _walk_fill(_wb(c), _shape_chain(c, i; point))
+end
 
 """
     getSeriesLine(c::Chart, i::Integer; point=nothing) -> Effective{DrawingLine}
 
 Resolve the outline of the graphic of series `i`, or of one data point of it.
 """
-getSeriesLine(c::Chart, i::Integer; point::Union{Nothing,Integer}=nothing) =
-    _walk_line(_wb(c), _shape_chain(c, i; point))
+function getSeriesLine(c::Chart, i::Integer; point::Union{Nothing,Integer}=nothing)
+    return _walk_line(_wb(c), _shape_chain(c, i; point))
+end
 
 """
     getMarkerFill(c::Chart, i::Integer, point::Integer) -> Effective{DrawingFill}
@@ -92,15 +94,19 @@ function getMarkerFill(c::Chart, i::Integer, point::Integer)::Effective{DrawingF
     dp = getSeriesDataPoint(c, i, point)
     isnothing(dp) || push!(chain, _site_path(:point, :marker, dp.raw, "marker", "spPr"))
     push!(chain, _site_path(:series, :marker, _series(c, i).raw, "marker", "spPr"))
-    _walk_fill(_wb(c), chain)
+    return _walk_fill(_wb(c), chain)
 end
 
 # Resolve one run-property field over any chain of text sites. Schema-agnostic:
 # the caller decides which sites form the cascade.
 function _resolve_text_field(wb, chain, field::Symbol)
-    field in _RUN_PROP_FIELDS || throw(XLSXError(
-        "`$field` is not a resolvable text property. Valid fields: " *
-        join(_RUN_PROP_FIELDS, ", ") * "."))
+    field in _RUN_PROP_FIELDS || throw(
+        XLSXError(
+            "`$field` is not a resolvable text property. Valid fields: " *
+            join(_RUN_PROP_FIELDS, ", ") *
+            ".",
+        ),
+    )
     for s in chain
         isnothing(s.props) && continue
         txt = parse_drawing_text(wb, s.props)
@@ -135,8 +141,9 @@ A rung whose `txPr` exists but sets nothing (an empty `a:defRPr`, which Excel
 writes at the chart space) does not answer: the walk continues, and a field set
 at no rung resolves to `nothing`, meaning Excel takes it from the chart style.
 """
-getLabelTextProp(c::Chart, i::Integer, field::Symbol) =
-    _resolve_text_field(_wb(c), _text_chain(c, i), field)
+function getLabelTextProp(c::Chart, i::Integer, field::Symbol)
+    return _resolve_text_field(_wb(c), _text_chain(c, i), field)
+end
 
 """
     _site_path(level, kind, container, path...) -> FormatSite
@@ -146,7 +153,9 @@ the nearest element that always exists — the `c:ser`, not its `c:dLbls`, which
 Excel omits when a series has no labels. A setter creates whatever the path
 lacks; `props === nothing` means it lacks something.
 """
-function _site_path(level::Symbol, kind::Symbol, container::XML.Node, path::AbstractString...)
+function _site_path(
+    level::Symbol, kind::Symbol, container::XML.Node, path::AbstractString...
+)
     n = container
     for tag in path
         n = first_element_with_tag(n, tag)
@@ -158,8 +167,8 @@ end
 function _text_chain(c::Chart, i::Integer)
     root = chart_root(c)
     chain = FormatSite[
-        _site_path(:series, :text, _series(c, i).raw,      "dLbls", "txPr"),
-        _site_path(:group,  :text, getSeriesGroup(c, i).raw, "dLbls", "txPr"),
+        _site_path(:series, :text, _series(c, i).raw, "dLbls", "txPr"),
+        _site_path(:group, :text, getSeriesGroup(c, i).raw, "dLbls", "txPr"),
     ]
     push!(chain, _site_path(:chartspace, :text, root, "txPr"))
     return chain

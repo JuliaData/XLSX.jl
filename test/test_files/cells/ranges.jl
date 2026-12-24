@@ -1,18 +1,44 @@
 @testset "ranges" begin
     @testset "Range intersect" begin
-        @test XLSX.intersects(XLSX.CellRange(XLSX.CellRef("A3"), XLSX.CellRef("E4")), XLSX.CellRange(XLSX.CellRef("C1"), XLSX.CellRef("D6")))
-        @test XLSX.intersects(XLSX.CellRange(XLSX.CellRef("C1"), XLSX.CellRef("D6")), XLSX.CellRange(XLSX.CellRef("A3"), XLSX.CellRef("E4")))
-        @test XLSX.intersects(XLSX.CellRange(XLSX.CellRef("A3"), XLSX.CellRef("D4")), XLSX.CellRange(XLSX.CellRef("C1"), XLSX.CellRef("E6")))
-        @test XLSX.intersects(XLSX.CellRange(XLSX.CellRef("C1"), XLSX.CellRef("E6")), XLSX.CellRange(XLSX.CellRef("A3"), XLSX.CellRef("D4")))
-        @test XLSX.intersects(XLSX.CellRange(XLSX.CellRef("C3"), XLSX.CellRef("E4")), XLSX.CellRange(XLSX.CellRef("C1"), XLSX.CellRef("G6")))
-        @test XLSX.intersects(XLSX.CellRange(XLSX.CellRef("C1"), XLSX.CellRef("G6")), XLSX.CellRange(XLSX.CellRef("C3"), XLSX.CellRef("E4")))
-        @test XLSX.intersects(XLSX.CellRange(XLSX.CellRef("A1"), XLSX.CellRef("E4")), XLSX.CellRange(XLSX.CellRef("C3"), XLSX.CellRef("G6")))
-        @test XLSX.intersects(XLSX.CellRange(XLSX.CellRef("C3"), XLSX.CellRef("G6")), XLSX.CellRange(XLSX.CellRef("A1"), XLSX.CellRef("E4")))
-        @test XLSX.intersects(XLSX.CellRange(XLSX.CellRef("C3"), XLSX.CellRef("D4")), XLSX.CellRange(XLSX.CellRef("A1"), XLSX.CellRef("E6")))
+        @test XLSX.intersects(
+            XLSX.CellRange(XLSX.CellRef("A3"), XLSX.CellRef("E4")),
+            XLSX.CellRange(XLSX.CellRef("C1"), XLSX.CellRef("D6")),
+        )
+        @test XLSX.intersects(
+            XLSX.CellRange(XLSX.CellRef("C1"), XLSX.CellRef("D6")),
+            XLSX.CellRange(XLSX.CellRef("A3"), XLSX.CellRef("E4")),
+        )
+        @test XLSX.intersects(
+            XLSX.CellRange(XLSX.CellRef("A3"), XLSX.CellRef("D4")),
+            XLSX.CellRange(XLSX.CellRef("C1"), XLSX.CellRef("E6")),
+        )
+        @test XLSX.intersects(
+            XLSX.CellRange(XLSX.CellRef("C1"), XLSX.CellRef("E6")),
+            XLSX.CellRange(XLSX.CellRef("A3"), XLSX.CellRef("D4")),
+        )
+        @test XLSX.intersects(
+            XLSX.CellRange(XLSX.CellRef("C3"), XLSX.CellRef("E4")),
+            XLSX.CellRange(XLSX.CellRef("C1"), XLSX.CellRef("G6")),
+        )
+        @test XLSX.intersects(
+            XLSX.CellRange(XLSX.CellRef("C1"), XLSX.CellRef("G6")),
+            XLSX.CellRange(XLSX.CellRef("C3"), XLSX.CellRef("E4")),
+        )
+        @test XLSX.intersects(
+            XLSX.CellRange(XLSX.CellRef("A1"), XLSX.CellRef("E4")),
+            XLSX.CellRange(XLSX.CellRef("C3"), XLSX.CellRef("G6")),
+        )
+        @test XLSX.intersects(
+            XLSX.CellRange(XLSX.CellRef("C3"), XLSX.CellRef("G6")),
+            XLSX.CellRange(XLSX.CellRef("A1"), XLSX.CellRef("E4")),
+        )
+        @test XLSX.intersects(
+            XLSX.CellRange(XLSX.CellRef("C3"), XLSX.CellRef("D4")),
+            XLSX.CellRange(XLSX.CellRef("A1"), XLSX.CellRef("E6")),
+        )
     end
 
     @testset "Column Range" begin
-
         @testset "Single Column" begin
             c = XLSX.ColumnRange("C")
             @test c.start == 3
@@ -52,12 +78,13 @@
             @test XLSX.ColumnRange("B:D") == XLSX.ColumnRange("B:D")
             @test hash(XLSX.ColumnRange("B:D")) == hash(XLSX.ColumnRange("B:D"))
 
-            @test XLSX.SheetColumnRange("Sheet1!\$A:\$C") == XLSX.SheetColumnRange("Sheet1!A:C")
+            @test XLSX.SheetColumnRange("Sheet1!\$A:\$C") ==
+                XLSX.SheetColumnRange("Sheet1!A:C")
             @test string(XLSX.SheetColumnRange("'My Sheet'!\$A:\$C")) == "'My Sheet'!A:C"
-            @test string(XLSX.SheetCellRange("'My Sheet'!\$A\$1:\$B\$2")) == "'My Sheet'!A1:B2"
+            @test string(XLSX.SheetCellRange("'My Sheet'!\$A\$1:\$B\$2")) ==
+                "'My Sheet'!A1:B2"
             @test XLSX.SheetCellRange("'My Sheet'!\$A\$1:\$B\$2").sheet == "My Sheet"
             @test_throws XLSX.XLSXError XLSX.SheetColumnRange("Sheet1!\$A:C")   # mixed anchoring
-
         end
     end
     @testset "Row Range" begin # Issue #150
@@ -81,7 +108,6 @@
         @test hash(XLSX.RowRange("2:5")) == hash(XLSX.RowRange("2:5"))
 
         @test XLSX.SheetRowRange("Sheet1!\$1:\$5") == XLSX.SheetRowRange("Sheet1!1:5")
-
     end
 
     @testset "Non-contiguous Range" begin
@@ -92,8 +118,10 @@
         @test length(cr) == 6
         @test length(XLSX.NonContiguousRange("Sheet1!B1:B1,Sheet1!B1")) == 1
         @test collect(cr.rng) == [XLSX.CellRange("D1:D3"), XLSX.CellRange("B1:B3")]
-        @test XLSX.NonContiguousRange("Sheet1!D1:D3,Sheet1!B1:B3") == XLSX.NonContiguousRange("Sheet1!D1:D3,Sheet1!B1:B3")
-        @test hash(XLSX.NonContiguousRange("Sheet1!D1:D3,Sheet1!B1:B3")) == hash(XLSX.NonContiguousRange("Sheet1!D1:D3,Sheet1!B1:B3"))
+        @test XLSX.NonContiguousRange("Sheet1!D1:D3,Sheet1!B1:B3") ==
+            XLSX.NonContiguousRange("Sheet1!D1:D3,Sheet1!B1:B3")
+        @test hash(XLSX.NonContiguousRange("Sheet1!D1:D3,Sheet1!B1:B3")) ==
+            hash(XLSX.NonContiguousRange("Sheet1!D1:D3,Sheet1!B1:B3"))
 
         f = XLSX.newxlsx("Sheet 1")
         s = f["Sheet 1"]
@@ -103,12 +131,16 @@
         cr = XLSX.NonContiguousRange(s, "D1:D3,A2,B1:B3")
         @test string(cr) == "'Sheet 1'!D1:D3,'Sheet 1'!A2,'Sheet 1'!B1:B3"
         @test cr.sheet == "Sheet 1"
-        @test cr.rng == [XLSX.CellRange("D1:D3"), XLSX.CellRef("A2"), XLSX.CellRange("B1:B3")]
+        @test cr.rng ==
+            [XLSX.CellRange("D1:D3"), XLSX.CellRef("A2"), XLSX.CellRange("B1:B3")]
         @test length(cr) == 7
         @test length(XLSX.NonContiguousRange(s, "B1:B1,B1")) == 1
-        @test collect(cr.rng) == [XLSX.CellRange("D1:D3"), XLSX.CellRef("A2"), XLSX.CellRange("B1:B3")]
-        @test XLSX.NonContiguousRange(s, "D1:D3,A2,B1:B3") == XLSX.NonContiguousRange(s, "D1:D3,A2,B1:B3")
-        @test hash(XLSX.NonContiguousRange(s, "D1:D3,A2,B1:B3")) == hash(XLSX.NonContiguousRange(s, "D1:D3,A2,B1:B3"))
+        @test collect(cr.rng) ==
+            [XLSX.CellRange("D1:D3"), XLSX.CellRef("A2"), XLSX.CellRange("B1:B3")]
+        @test XLSX.NonContiguousRange(s, "D1:D3,A2,B1:B3") ==
+            XLSX.NonContiguousRange(s, "D1:D3,A2,B1:B3")
+        @test hash(XLSX.NonContiguousRange(s, "D1:D3,A2,B1:B3")) ==
+            hash(XLSX.NonContiguousRange(s, "D1:D3,A2,B1:B3"))
 
         @test_throws XLSX.XLSXError XLSX.NonContiguousRange("Sheet1!D1:D3,B1:B3")
         @test_throws XLSX.XLSXError XLSX.NonContiguousRange("Sheet1!D1:D3,Sheet2!B1:B3")
@@ -120,7 +152,17 @@
 
     @testset "CellRange iterator" begin
         rng = XLSX.CellRange("A2:C4")
-        @test collect(rng) == [XLSX.CellRef("A2"), XLSX.CellRef("B2"), XLSX.CellRef("C2"), XLSX.CellRef("A3"), XLSX.CellRef("B3"), XLSX.CellRef("C3"), XLSX.CellRef("A4"), XLSX.CellRef("B4"), XLSX.CellRef("C4")]
+        @test collect(rng) == [
+            XLSX.CellRef("A2"),
+            XLSX.CellRef("B2"),
+            XLSX.CellRef("C2"),
+            XLSX.CellRef("A3"),
+            XLSX.CellRef("B3"),
+            XLSX.CellRef("C3"),
+            XLSX.CellRef("A4"),
+            XLSX.CellRef("B4"),
+            XLSX.CellRef("C4"),
+        ]
     end
 
     @testset "Base methods on references and ranges" begin
@@ -130,7 +172,7 @@
 
         # cell ranges and Base methods on references
         @test XLSX.getcellrange(sh, :) == XLSX.getcellrange(sh, XLSX.get_dimension(sh))
-        @test isless(XLSX.CellRef("A2"), XLSX.CellRef("B1"))
+        @test isless(XLSX.CellRef("B1"), XLSX.CellRef("A2"))   # row by row
         @test 2 in XLSX.ColumnRange("A:C") && 2 in XLSX.RowRange("1:3")
         @test convert(XLSX.RowRange, "2:4") == XLSX.RowRange("2:4")
         @test convert(XLSX.RowRange, XLSX.RowRange("2:4")) == XLSX.RowRange("2:4")

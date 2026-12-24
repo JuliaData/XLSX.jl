@@ -384,7 +384,7 @@ julia> getChartType(x), getChartTitle(x)
 (:waterfall, "Title here")
 
 julia> getChartRanges(x)
-1-element Vector{Union{Nothing, XLSX.CellErrorType, XLSX.NonContiguousRange, XLSX.SheetCellRange, XLSX.SheetCellRef, XLSX.SheetColumnRange, XLSX.SheetRowRange}}:
+1-element Vector{Union{Nothing, XLSX.CellErrorType, XLSX.SheetCore.NonContiguousRange{XLSX.SheetCore.ExcelStyle}, XLSX.SheetCore.SheetCellRange{XLSX.SheetCore.ExcelStyle}, XLSX.SheetCore.SheetCellRef{XLSX.SheetCore.ExcelStyle}, XLSX.SheetCore.SheetColumnRange{XLSX.SheetCore.ExcelStyle}, XLSX.SheetCore.SheetRowRange{XLSX.SheetCore.ExcelStyle}}}:
  bound!B1:B5
 ```
 

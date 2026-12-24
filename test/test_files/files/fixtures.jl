@@ -6,7 +6,9 @@
     ef_book_sparse = XLSX.readxlsx(joinpath(data_directory, "book_sparse.xlsx"))
     ef_book_sparse_2 = XLSX.readxlsx(joinpath(data_directory, "book_sparse_2.xlsx"))
 
-    @test XLSX.readxlsx(joinpath(data_directory, "missing_numFmtId.xlsx"))["Koldioxid (CO2)"][7, 5] ≈ 208634.871365389
+    @test XLSX.readxlsx(joinpath(data_directory, "missing_numFmtId.xlsx"))["Koldioxid (CO2)"][
+        7, 5
+    ] ≈ 208634.871365389
 
     @test open(joinpath(data_directory, "blank_ptbr_1904.xlsx")) do io
         XLSX.readxlsx(io)
@@ -49,11 +51,14 @@
             @test occursin(sh, s)
         end
 
-        @test occursin(" containing 1 Worksheet\n", sprint(show, XLSX.get_workbook(XLSX.newxlsx())))
-        
-        io = IOBuffer(read(joinpath(data_directory, "Book1.xlsx")))
-        @test occursin("Workbook(IOBuffer)", sprint(show, XLSX.get_workbook(XLSX.readxlsx(io))))
+        @test occursin(
+            " containing 1 Worksheet\n", sprint(show, XLSX.get_workbook(XLSX.newxlsx()))
+        )
 
+        io = IOBuffer(read(joinpath(data_directory, "Book1.xlsx")))
+        @test occursin(
+            "Workbook(IOBuffer)", sprint(show, XLSX.get_workbook(XLSX.readxlsx(io)))
+        )
     end
     @testset "Read XLS file error" begin
         @test_throws XLSX.XLSXError XLSX.readxlsx(joinpath(data_directory, "old.xls"))
@@ -63,7 +68,6 @@
         catch e
             @test occursin("This package does not support XLS file format", "$e")
         end
-
     end
 
     # Issue #293
@@ -71,7 +75,7 @@
         # saving a template writes the .xlsx beside it, so work on a copy
         cp(joinpath(data_directory, "Template File.xltx"), "Template File.xltx"; force=true)
         xf = XLSX.openxlsx("Template File.xltx"; mode="RW")
-        s=xf[1]
+        s = xf[1]
         @test s["P5"] == 5
         @test XLSX.getFormula(s, "B5") == "=RANDBETWEEN(0,100)"
         @test xf.template_type == XLSX.XLTXTemplate
@@ -80,14 +84,14 @@
         SAVE_FILES && save_outfile("Template File.xlsx")
         @test isfile("Template File.xlsx")
         xf = XLSX.readxlsx("Template File.xlsx")
-        s=xf[1]
+        s = xf[1]
         @test s["P5"] == 5
         @test XLSX.getFormula(s, "B5") == "=RANDBETWEEN(0,100)"
         @test xf.template_type == XLSX.NotATemplate
         isfile("Template File.xlsx") && rm("Template File.xlsx")
 
         XLSX.openxlsx("Template File.xltx"; mode="RW") do xf
-            s=xf[1]
+            s = xf[1]
             @test s["P5"] == 5
             @test XLSX.getFormula(s, "B5") == "=RANDBETWEEN(0,100)"
             @test xf.template_type == XLSX.XLTXTemplate
@@ -108,7 +112,11 @@
         isfile("mytest.xlsm") && rm("mytest.xlsm")
 
         SAVE_FILES && save_outfile(mf)
-        cp(joinpath(data_directory, "macro-enabled2.xltm"), "macro-enabled2.xltm"; force=true)
+        cp(
+            joinpath(data_directory, "macro-enabled2.xltm"),
+            "macro-enabled2.xltm";
+            force=true,
+        )
         mf = XLSX.openxlsx("macro-enabled2.xltm"; mode="rW")
         @test mf[1]["A1"] == "hello"
         @test mf.template_type == XLSX.XLTMTemplate
@@ -116,11 +124,11 @@
         SAVE_FILES && save_outfile("macro-enabled2.xlsm")
         @test isfile("macro-enabled2.xlsm")
         mf = XLSX.readxlsx("macro-enabled2.xlsm")
-        s=mf[1]
+        s = mf[1]
         @test mf[1]["A1"] == "hello"
         @test mf.template_type == XLSX.NotATemplate
         isfile("macro-enabled2.xlsm") && rm("macro-enabled2.xlsm")
-        
+
         XLSX.openxlsx("macro-enabled2.xltm"; mode="wr") do mf
             @test mf[1]["A1"] == "hello"
             @test mf.template_type == XLSX.XLTMTemplate
@@ -131,7 +139,6 @@
         @test mf[1]["A1"] == "hello"
         @test mf.template_type == XLSX.NotATemplate
         isfile("macro-enabled2.xlsm") && rm("macro-enabled2.xlsm")
-
     end
 
     # Issue #403
@@ -145,7 +152,6 @@
         SAVE_FILES && save_outfile(xf2)
 
         isfile("UTF-16_test.xlsx") && rm("UTF-16_test.xlsx")
-
     end
     @testset "Read password protected file error" begin
         @test_throws XLSX.XLSXError XLSX.readxlsx(joinpath(data_directory, "password.xlsx")) # password for this file is simply "password"
@@ -155,11 +161,12 @@
         catch e
             @test occursin("This package does not support password protected files", "$e")
         end
-
     end
 
     @testset "Read invalid XLSX error" begin
-        @test_throws XLSX.XLSXError XLSX.readxlsx(joinpath(src_data_directory, "sheet_template.xml"))
+        @test_throws XLSX.XLSXError XLSX.readxlsx(
+            joinpath(src_data_directory, "sheet_template.xml")
+        )
         try
             XLSX.readxlsx(joinpath(src_data_directory, "sheet_template.xml"))
             @test false # didn't throw exception
@@ -211,10 +218,12 @@
     @testset "book_1904_ptbr.xlsx" begin
         f = XLSX.readxlsx(joinpath(data_directory, "book_1904_ptbr.xlsx"))
 
-        @test f["Plan1"][:] == Any["Coluna A" "Coluna B" "Coluna C" "Coluna D";
+        @test f["Plan1"][:] == Any[
+            "Coluna A" "Coluna B" "Coluna C" "Coluna D";
             10 10.5 Date(2018, 3, 22) "linha 2";
             20 20.5 Date(2017, 12, 31) "linha 3";
-            30 30.5 Date(2018, 1, 1) "linha 4"]
+            30 30.5 Date(2018, 1, 1) "linha 4"
+        ]
 
         @test f["Plan2"]["A1"] == "Merge de A1:D1"
         @test ismissing(f["Plan2"]["B1"])
@@ -257,7 +266,6 @@
         @test XLSX.column_number(emptycell) == 2
     end
 
-
     @testset "typed values in general.xlsx" begin
         XLSX.openxlsx(joinpath(data_directory, "general.xlsx")) do f
             show(IOBuffer(), f)
@@ -273,7 +281,9 @@
             @test sheet["A5"] == "hour"
             @test sheet["B5"] == Dates.Time(Dates.Hour(19), Dates.Minute(45))
             @test sheet["A6"] == "datetime"
-            @test sheet["B6"] == Date(2018, 4, 16) + Dates.Time(Dates.Hour(19), Dates.Minute(19), Dates.Second(51))
+            @test sheet["B6"] ==
+                Date(2018, 4, 16) +
+                  Dates.Time(Dates.Hour(19), Dates.Minute(19), Dates.Second(51))
             @test f["general!B7"] == -220.0
             @test f["general!B8"] == -2000
             @test f["general!B9"] == 100000000000000
@@ -334,7 +344,7 @@ end
         write(source, read(joinpath(data_directory, "Book1.xlsx")))
         seekstart(source)
         xf = XLSX.readxlsx(source)
-        io=IOBuffer()
+        io = IOBuffer()
         show(io, xf)
         result = String(take!(io))
         expected = "XLSXFile(IOBuffer) containing 2 Worksheets\n            sheetname size          range        \n-------------------------------------------------\n               Sheet1 7x2           B2:C8        \n               Sheet2 3x3           A1:C3        \n"
@@ -373,8 +383,13 @@ end
         xf2 = XLSX.readxlsx(IOBuffer(bytes))
         # openpyxl declares `xmlns:r` on each <sheet>: the rewritten sheets still need it,
         # or Excel refuses the file (the `r:` of `r:id` is undeclared)
-        wbxml = ZipArchives.zip_readentry(ZipArchives.ZipReader(bytes), "xl/workbook.xml", String)
-        @test occursin(r"<workbook [^>]*xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"", wbxml)
+        wbxml = ZipArchives.zip_readentry(
+            ZipArchives.ZipReader(bytes), "xl/workbook.xml", String
+        )
+        @test occursin(
+            r"<workbook [^>]*xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"",
+            wbxml,
+        )
         @test XLSX.sheetnames(xf2) == ["Sheet", "Test1"]
         @test xf2["Test1"]["A1"] == "One"
         @test xf2["Test1"]["A2"] == 1

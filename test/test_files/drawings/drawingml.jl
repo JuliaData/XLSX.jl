@@ -13,8 +13,20 @@
 
     @testset "theme colour map" begin
         m = XLSX.get_theme_color_map(wb)
-        for name in ("dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3",
-            "accent4", "accent5", "accent6", "hlink", "folHlink")
+        for name in (
+            "dk1",
+            "lt1",
+            "dk2",
+            "lt2",
+            "accent1",
+            "accent2",
+            "accent3",
+            "accent4",
+            "accent5",
+            "accent6",
+            "hlink",
+            "folHlink",
+        )
             @test haskey(m, name)
             @test occursin(r"^[0-9A-Fa-f]{6}$", m[name])
         end
@@ -94,7 +106,9 @@
     end
 
     @testset "sysClr prefers lastClr" begin
-        c = color_of("""<a:sysClr xmlns:a="$(XLSX.NS_A)" val="windowText" lastClr="112233"/>""")
+        c = color_of(
+            """<a:sysClr xmlns:a="$(XLSX.NS_A)" val="windowText" lastClr="112233"/>"""
+        )
         @test c.kind === :sys
         @test c.val == "windowText"
         @test c.rgb == "112233"
@@ -102,11 +116,15 @@
 
     @testset "hslClr" begin
         # hue in 60000ths of a degree; sat and lum in thousandths of a percent.
-        c = color_of("""<a:hslClr xmlns:a="$(XLSX.NS_A)" hue="0" sat="100000" lum="50000"/>""")
+        c = color_of(
+            """<a:hslClr xmlns:a="$(XLSX.NS_A)" hue="0" sat="100000" lum="50000"/>"""
+        )
         @test c.kind === :hsl
         @test c.rgb == "FF0000"
         @test c.alpha == 1.0
-        @test color_of("""<a:hslClr xmlns:a="$(XLSX.NS_A)" hue="14400000" sat="100000" lum="50000"/>""").rgb == "0000FF"
+        @test color_of(
+            """<a:hslClr xmlns:a="$(XLSX.NS_A)" hue="14400000" sat="100000" lum="50000"/>"""
+        ).rgb == "0000FF"
     end
 
     @testset "scrgbClr" begin
@@ -115,7 +133,9 @@
         @test c.kind === :scrgb
         @test c.rgb == "FF0000"
         @test c.alpha == 1.0
-        @test color_of("""<a:scrgbClr xmlns:a="$(XLSX.NS_A)" r="50000" g="50000" b="50000"/>""").rgb == "BCBCBC"   # linear 0.5 is sRGB 188
+        @test color_of(
+            """<a:scrgbClr xmlns:a="$(XLSX.NS_A)" r="50000" g="50000" b="50000"/>"""
+        ).rgb == "BCBCBC"   # linear 0.5 is sRGB 188
     end
 
     @testset "unknown transforms are no-ops" begin
@@ -135,13 +155,17 @@
     end
 
     @testset "parent element is searched for its colour child" begin
-        doc = parse("""
-            <a:solidFill xmlns:a="$(XLSX.NS_A)"><a:srgbClr val="ABCDEF"/></a:solidFill>""", XML.Node)
+        doc = parse(
+            """
+    <a:solidFill xmlns:a="$(XLSX.NS_A)"><a:srgbClr val="ABCDEF"/></a:solidFill>""",
+            XML.Node,
+        )
         c = XLSX.Charts.parse_drawing_color(wb, XLSX.xml_root_element(doc))
         @test c.rgb == "ABCDEF"
     end
 
-    fill_of(xml) = XLSX.Charts.parse_drawing_fill(wb, XLSX.xml_root_element(XML.parse(xml, XML.Node)))
+    fill_of(xml) =
+        XLSX.Charts.parse_drawing_fill(wb, XLSX.xml_root_element(XML.parse(xml, XML.Node)))
 
     @testset "solid fill" begin
         fl = fill_of("""
@@ -212,7 +236,8 @@
         @test isnothing(XLSX.Charts.parse_drawing_fill(wb, nothing))
     end
 
-    line_of(xml) = XLSX.Charts.parse_drawing_line(wb, XLSX.xml_root_element(XML.parse(xml, XML.Node)))
+    line_of(xml) =
+        XLSX.Charts.parse_drawing_line(wb, XLSX.xml_root_element(XML.parse(xml, XML.Node)))
 
     @testset "solid line with width and dash" begin
         ln = line_of("""
@@ -246,12 +271,14 @@
     end
 
     @testset "line colour goes through the theme" begin
-        ln = line_of("""
-            <a:ln xmlns:a="$(XLSX.NS_A)">
-                <a:solidFill>
-                    <a:schemeClr val="tx1"><a:lumMod val="15000"/><a:lumOff val="85000"/></a:schemeClr>
-                </a:solidFill>
-            </a:ln>""")
+        ln = line_of(
+            """
+   <a:ln xmlns:a="$(XLSX.NS_A)">
+       <a:solidFill>
+           <a:schemeClr val="tx1"><a:lumMod val="15000"/><a:lumOff val="85000"/></a:schemeClr>
+       </a:solidFill>
+   </a:ln>""",
+        )
         @test ln.fill.fgcolor.val == "tx1"
         @test ln.fill.fgcolor.rgb == "D9D9D9"    # the standard Office gridline grey
     end
@@ -268,10 +295,13 @@
     end
 
     @testset "no ln child" begin
-        doc = XML.parse("""
-            <c:spPr xmlns:c="$(XLSX.Charts.NS_C)" xmlns:a="$(XLSX.NS_A)">
-                <a:solidFill><a:srgbClr val="ABCDEF"/></a:solidFill>
-            </c:spPr>""", XML.Node)
+        doc = XML.parse(
+            """
+<c:spPr xmlns:c="$(XLSX.Charts.NS_C)" xmlns:a="$(XLSX.NS_A)">
+    <a:solidFill><a:srgbClr val="ABCDEF"/></a:solidFill>
+</c:spPr>""",
+            XML.Node,
+        )
         @test isnothing(XLSX.Charts.parse_drawing_line(wb, XLSX.xml_root_element(doc)))
         @test isnothing(XLSX.Charts.parse_drawing_line(wb, nothing))
         ln_bare = line_of("""<a:ln xmlns:a="$(XLSX.NS_A)"/>""")
@@ -304,8 +334,8 @@
             @test occursin("stroke: none", plain(none))
 
             red = XLSX.Charts.DrawingLine(;
-                fill=XLSX.Charts.DrawingFill(:solid; fgcolor="FF0000"),
-                width=1.5)
+                fill=XLSX.Charts.DrawingFill(:solid; fgcolor="FF0000"), width=1.5
+            )
             @test occursin("1.5pt", repr(red))
             @test occursin("stroke: ", plain(red))
 
@@ -317,7 +347,6 @@
             @test repr(fl) == "XLSX.Charts.DrawingLine(no stroke)"
             @test !occursin("Element", plain(fl))   # `raw` stays out of the output
         end
-
     end
 
     @testset "theme colour transforms match Excel" begin
@@ -326,11 +355,17 @@
         ch = XLSX.xml_root_element(f.data["xl/charts/chart1.xml"])
 
         cols = XLSX.Charts.DrawingColor[]
-        walk(n) = for c in XML.eachelement(n)
-            XLSX.localname(c) == "solidFill" ?
-                (col = XLSX.Charts.parse_drawing_color(wb, c); isnothing(col) || push!(cols, col)) :
-                walk(c)
-        end
+        walk(n) =
+            for c in XML.eachelement(n)
+                if XLSX.localname(c) == "solidFill"
+                    (
+                        col=XLSX.Charts.parse_drawing_color(wb, c);
+                        isnothing(col) || push!(cols, col)
+                    )
+                else
+                    walk(c)
+                end
+            end
         walk(ch)
 
         # Values confirmed against what Excel reports in More Fill Colors.
@@ -341,11 +376,11 @@
             return first(hits).rgb
         end
 
-        @test byval("accent1", Pair{Symbol,Int}[])                              == "156082"
-        @test byval("accent1", [:lumMod => 60000, :lumOff => 40000])            == "46B1E1"
-        @test byval("accent1", [:lumMod => 75000])                              == "104862"
-        @test byval("tx1",     [:lumMod => 65000, :lumOff => 35000])            == "595959"
-        @test byval("tx1",     [:lumMod => 15000, :lumOff => 85000])            == "D9D9D9"
+        @test byval("accent1", Pair{Symbol,Int}[]) == "156082"
+        @test byval("accent1", [:lumMod => 60000, :lumOff => 40000]) == "46B1E1"
+        @test byval("accent1", [:lumMod => 75000]) == "104862"
+        @test byval("tx1", [:lumMod => 65000, :lumOff => 35000]) == "595959"
+        @test byval("tx1", [:lumMod => 15000, :lumOff => 85000]) == "D9D9D9"
         SAVE_FILES && save_outfile(f)
     end
 
@@ -467,11 +502,13 @@ const _NSDECL = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main
         # Read and written back unchanged: a percentage was once written as points.
         wb = XLSX.get_workbook(XLSX.newxlsx())
         pp = XLSX.Charts.parse_drawing_paragraph_props(wb, pPr)
-        s  = XML.write(XLSX.Charts._para_props_node(pp, Dict(XLSX.NS_A => "a")))
+        s = XML.write(XLSX.Charts._para_props_node(pp, Dict(XLSX.NS_A => "a")))
         @test occursin("<a:spcPct val=\"150000\"/>", s)
         @test occursin("<a:spcPts val=\"1200\"/>", s)
-        bad = XLSX.Charts.DrawingParaProps(linespacing = (:frac, 1.5))
-        @test_throws XLSX.XLSXError XLSX.Charts._para_props_node(bad, Dict(XLSX.NS_A => "a"))
+        bad = XLSX.Charts.DrawingParaProps(linespacing=(:frac, 1.5))
+        @test_throws XLSX.XLSXError XLSX.Charts._para_props_node(
+            bad, Dict(XLSX.NS_A => "a")
+        )
     end
 
     # -----------------------------------------------------------------------
@@ -516,13 +553,15 @@ const _NSDECL = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main
             end
 
             @testset "uniform multi-run rich text" begin
-                node = _frag("""<c:rich xmlns:c="$(XLSX.Charts.NS_C)" $_NSDECL>
-                      <a:bodyPr/><a:lstStyle/>
-                      <a:p>
-                        <a:r><a:rPr lang="en-GB" sz="1400" b="1"/><a:t>Quarterly </a:t></a:r>
-                        <a:r><a:rPr lang="en-US" sz="1400" b="1"/><a:t>Revenue</a:t></a:r>
-                      </a:p>
-                    </c:rich>""")
+                node = _frag(
+                    """<c:rich xmlns:c="$(XLSX.Charts.NS_C)" $_NSDECL>
+             <a:bodyPr/><a:lstStyle/>
+             <a:p>
+               <a:r><a:rPr lang="en-GB" sz="1400" b="1"/><a:t>Quarterly </a:t></a:r>
+               <a:r><a:rPr lang="en-US" sz="1400" b="1"/><a:t>Revenue</a:t></a:r>
+             </a:p>
+           </c:rich>"""
+                )
 
                 t = XLSX.Charts.parse_drawing_text(wb, node; tag="rich")
                 @test length(XLSX.Charts.text_runs(t)) == 2
@@ -574,7 +613,8 @@ const _NSDECL = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main
 
             @testset "DrawingText show" begin
                 t = XLSX.Charts.DrawingText("Revenue\nby region")
-                @test sprint(show, t) == "DrawingText(\"Revenue\\nby region\", 2 paragraph(s), 2 run(s))"
+                @test sprint(show, t) ==
+                    "DrawingText(\"Revenue\\nby region\", 2 paragraph(s), 2 run(s))"
                 @test occursin("formatting only", sprint(show, XLSX.Charts.DrawingText("")))
             end
 
@@ -597,7 +637,8 @@ const _NSDECL = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main
                 @test kinds(P("a\rb")) == [:run, :br, :run]
                 # DrawingText still splits into paragraphs first, on every line ending
                 @test length(XLSX.Charts.DrawingText("a\r\nb").paragraphs) == 2
-                @test only(first(XLSX.Charts.DrawingText("a\r\nb").paragraphs).runs).text == "a"
+                @test only(first(XLSX.Charts.DrawingText("a\r\nb").paragraphs).runs).text ==
+                    "a"
             end
 
             @testset "indented XML (nodetype guard)" begin
@@ -628,7 +669,9 @@ const _NSDECL = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main
                 @test t !== nothing
                 @test XLSX.Charts.default_run_props(t).size == 10.0
 
-                bare = _frag("""<c:valAx xmlns:c="$(XLSX.Charts.NS_C)"><c:delete val="0"/></c:valAx>""")
+                bare = _frag(
+                    """<c:valAx xmlns:c="$(XLSX.Charts.NS_C)"><c:delete val="0"/></c:valAx>""",
+                )
                 @test XLSX.Charts.parse_drawing_text(wb, bare) === nothing
             end
 
@@ -751,7 +794,8 @@ const _NSDECL = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main
             end
         end
         @testset "text_content joins paragraphs and fields" begin
-            xml = """<c:rich xmlns:c="$(XLSX.Charts.NS_C)" xmlns:a="$(XLSX.NS_A)"><a:bodyPr/><a:lstStyle/>""" *
+            xml =
+                """<c:rich xmlns:c="$(XLSX.Charts.NS_C)" xmlns:a="$(XLSX.NS_A)"><a:bodyPr/><a:lstStyle/>""" *
                 """<a:p><a:r><a:t>One</a:t></a:r></a:p>""" *
                 """<a:p><a:r><a:t>Two</a:t></a:r><a:fld id="{0}" type="x"><a:t>!</a:t></a:fld></a:p></c:rich>"""
             node = XLSX.xml_root_element(parse(xml, XLSX.XML.Node))
@@ -780,7 +824,9 @@ const _NSDECL = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main
         wb = XLSX.Charts._wb(c)
 
         # Empty defRPr, formatting on the run: the run answers.
-        title = XLSX.Charts.parse_drawing_text(wb, first(XLSX.elements_with_tag(XLSX.Charts._cx_chart(c), "title")))
+        title = XLSX.Charts.parse_drawing_text(
+            wb, first(XLSX.elements_with_tag(XLSX.Charts._cx_chart(c), "title"))
+        )
         rp = XLSX.Charts.default_run_props(title)
         @test rp.size ≈ 18.0
         @test rp.fill.fgcolor.val == "8C8026"
@@ -808,7 +854,8 @@ const _NSDECL = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main
     end
 
     @testset "text_content reads a raw body as it reads a parsed one" begin
-        xml = """<c:tx xmlns:c="$(XLSX.Charts.NS_C)" xmlns:a="$(XLSX.NS_A)"><c:rich><a:bodyPr/><a:lstStyle/>""" *
+        xml =
+            """<c:tx xmlns:c="$(XLSX.Charts.NS_C)" xmlns:a="$(XLSX.NS_A)"><c:rich><a:bodyPr/><a:lstStyle/>""" *
             """<a:p><a:r><a:t>One</a:t></a:r><a:br/><a:r><a:t>Two</a:t></a:r></a:p>""" *
             """<a:p><a:r><a:t>Three</a:t></a:r><a:fld id="{0}" type="x"><a:t>!</a:t></a:fld></a:p>""" *
             """</c:rich></c:tx>"""
@@ -816,13 +863,12 @@ const _NSDECL = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main
         rich = XLSX.first_element_with_tag(tx, "rich")
         wb = XLSX.get_workbook(XLSX.newxlsx())
         @test XLSX.Charts.text_content(rich) == "One\nTwo\nThree!"
-        @test XLSX.Charts.text_content(rich) == XLSX.Charts.text_content(XLSX.Charts.parse_drawing_text(wb, tx; tag="rich"))
+        @test XLSX.Charts.text_content(rich) ==
+            XLSX.Charts.text_content(XLSX.Charts.parse_drawing_text(wb, tx; tag="rich"))
     end
-
 end
 
 @testset "shape properties" begin
-
     XLSX.openxlsx(joinpath(data_directory, "chart_basic.xlsx")) do xf
         wb = XLSX.get_workbook(xf)
 
@@ -885,7 +931,9 @@ end
             @test sp !== nothing
             @test sp.fill.fgcolor.rgb == "156082"   # accent1, as pinned elsewhere
 
-            bare = _frag("""<c:ser xmlns:c="$(XLSX.Charts.NS_C)"><c:idx val="0"/></c:ser>""")
+            bare = _frag(
+                """<c:ser xmlns:c="$(XLSX.Charts.NS_C)"><c:idx val="0"/></c:ser>"""
+            )
             @test XLSX.Charts.parse_drawing_shape_props(wb, bare) === nothing
 
             # chains without a guard
@@ -992,7 +1040,8 @@ end
         d[XLSX.Charts.SchemeColor(:bg1)] = 2
         @test length(d) == 1
         # aliases with matching transforms are still equal
-        @test XLSX.Charts.SchemeColor(:lt1; lumMod=50) == XLSX.Charts.SchemeColor(:bg1; lumMod=50)
+        @test XLSX.Charts.SchemeColor(:lt1; lumMod=50) ==
+            XLSX.Charts.SchemeColor(:bg1; lumMod=50)
         # different slots are not
         @test XLSX.Charts.SchemeColor(:accent1) != XLSX.Charts.SchemeColor(:accent2)
     end
@@ -1002,8 +1051,10 @@ end
         b = XLSX.Charts.SchemeColor(:accent1, [:lumOff => 25.0, :lumMod => 75.0])
         @test a.transforms != b.transforms
         @test a != b
-        @test XLSX.Charts.SchemeColor(:accent1; lumMod=75) != XLSX.Charts.SchemeColor(:accent1; lumMod=50)
-        @test XLSX.Charts.SchemeColor(:accent1) != XLSX.Charts.SchemeColor(:accent1; lumMod=75)
+        @test XLSX.Charts.SchemeColor(:accent1; lumMod=75) !=
+            XLSX.Charts.SchemeColor(:accent1; lumMod=50)
+        @test XLSX.Charts.SchemeColor(:accent1) !=
+            XLSX.Charts.SchemeColor(:accent1; lumMod=75)
     end
 
     xf = XLSX.openxlsx(joinpath(data_directory, "chart_appearance.xlsx"))
@@ -1012,9 +1063,12 @@ end
 
         # resolve_color_base does the theme lookup only; the transforms are applied
         # separately, so composing the two is what a reader effectively does.
-        resolved(wb, n) = first(XLSX.apply_drawingml_transforms(
-            XLSX.Charts.resolve_color_base(wb, n),
-            XLSX.Charts.parse_drawing_color(wb, n).transforms))
+        resolved(wb, n) = first(
+            XLSX.apply_drawingml_transforms(
+                XLSX.Charts.resolve_color_base(wb, n),
+                XLSX.Charts.parse_drawing_color(wb, n).transforms,
+            ),
+        )
 
         # accent1, untransformed
         n = XLSX.Charts._scheme_color_node(XLSX.Charts.SchemeColor(:accent1))
@@ -1030,44 +1084,70 @@ end
         @test XLSX.Charts.resolve_color_base(wb, n) == "156082"
 
         # tx1 + lumMod 65 / lumOff 35 — 595959, and order is preserved through the XML
-        n = XLSX.Charts._scheme_color_node(XLSX.Charts.SchemeColor(:tx1; lumMod=65, lumOff=35))
+        n = XLSX.Charts._scheme_color_node(
+            XLSX.Charts.SchemeColor(:tx1; lumMod=65, lumOff=35)
+        )
         @test XLSX.localname.(collect(XML.eachelement(n))) == ["lumMod", "lumOff"]
         @test XLSX.Charts.resolve_color_base(wb, n) == "000000"
 
         # what we build parses back to what we built
-        for sc in (XLSX.Charts.SchemeColor(:accent1), XLSX.Charts.SchemeColor(:accent1; lumMod=75),
+        for sc in (
+            XLSX.Charts.SchemeColor(:accent1),
+            XLSX.Charts.SchemeColor(:accent1; lumMod=75),
             XLSX.Charts.SchemeColor(:tx1; lumMod=65, lumOff=35),
-            XLSX.Charts.SchemeColor(:accent2, [:shade => 50.0, :alpha => 80.0]))
+            XLSX.Charts.SchemeColor(:accent2, [:shade => 50.0, :alpha => 80.0]),
+        )
             dc = XLSX.Charts.parse_drawing_color(wb, XLSX.Charts._scheme_color_node(sc))
             @test dc.val == String(sc.token)
             @test length(dc.transforms) == length(sc.transforms)
         end
 
-        @test XLSX.Charts.resolve_color_base(wb, XLSX.Charts._scheme_color_node(XLSX.Charts.SchemeColor(:accent1))) == "156082"
-        @test resolved(wb, XLSX.Charts._scheme_color_node(XLSX.Charts.SchemeColor(:accent1; lumMod=75))) == "104862"
-        @test resolved(wb, XLSX.Charts._scheme_color_node(XLSX.Charts.SchemeColor(:tx1; lumMod=65, lumOff=35))) == "595959"
+        @test XLSX.Charts.resolve_color_base(
+            wb, XLSX.Charts._scheme_color_node(XLSX.Charts.SchemeColor(:accent1))
+        ) == "156082"
+        @test resolved(
+            wb, XLSX.Charts._scheme_color_node(XLSX.Charts.SchemeColor(:accent1; lumMod=75))
+        ) == "104862"
+        @test resolved(
+            wb,
+            XLSX.Charts._scheme_color_node(
+                XLSX.Charts.SchemeColor(:tx1; lumMod=65, lumOff=35)
+            ),
+        ) == "595959"
 
         # solidFill wrapper
-        f = XLSX.Charts.parse_drawing_fill(wb, XLSX.Charts._solid_fill_node(XLSX.Charts._scheme_color_node(XLSX.Charts.SchemeColor(:accent1))))
+        f = XLSX.Charts.parse_drawing_fill(
+            wb,
+            XLSX.Charts._solid_fill_node(
+                XLSX.Charts._scheme_color_node(XLSX.Charts.SchemeColor(:accent1))
+            ),
+        )
         @test f.kind === :solid && f.fgcolor.val == "accent1"
 
         # alpha rides alongside the hex rather than altering it
         n = XLSX.Charts._scheme_color_node(XLSX.Charts.SchemeColor(:accent1; alpha=50))
         hex, alpha = XLSX.apply_drawingml_transforms(
-            XLSX.Charts.resolve_color_base(wb, n), XLSX.Charts.parse_drawing_color(wb, n).transforms)
+            XLSX.Charts.resolve_color_base(wb, n),
+            XLSX.Charts.parse_drawing_color(wb, n).transforms,
+        )
         @test hex == "156082"
         @test alpha ≈ 0.5
     end
 
     @testset "srgb color nodes" begin
         # 8-digit hex passes through, split into six digits plus alpha
-        @test XML.write(XLSX.Charts._srgb_color_node("FFFF0000")) == """<a:srgbClr val="FF0000"/>"""
-        @test XML.write(XLSX.Charts._srgb_color_node("ffff0000")) == """<a:srgbClr val="FF0000"/>"""   # case
+        @test XML.write(XLSX.Charts._srgb_color_node("FFFF0000")) ==
+            """<a:srgbClr val="FF0000"/>"""
+        @test XML.write(XLSX.Charts._srgb_color_node("ffff0000")) ==
+            """<a:srgbClr val="FF0000"/>"""   # case
 
         # Colors.jl names
-        @test XML.write(XLSX.Charts._srgb_color_node("red")) == """<a:srgbClr val="FF0000"/>"""
-        @test XML.write(XLSX.Charts._srgb_color_node(:red)) == """<a:srgbClr val="FF0000"/>"""
-        @test XML.write(XLSX.Charts._srgb_color_node("grey")) == XML.write(XLSX.Charts._srgb_color_node("gray"))
+        @test XML.write(XLSX.Charts._srgb_color_node("red")) ==
+            """<a:srgbClr val="FF0000"/>"""
+        @test XML.write(XLSX.Charts._srgb_color_node(:red)) ==
+            """<a:srgbClr val="FF0000"/>"""
+        @test XML.write(XLSX.Charts._srgb_color_node("grey")) ==
+            XML.write(XLSX.Charts._srgb_color_node("gray"))
 
         # opaque emits no alpha child
         @test isnothing(XLSX.Charts._srgb_color_node("FF0000FF").children) ||
@@ -1079,7 +1159,8 @@ end
         @test XLSX.get_attr(first(XML.eachelement(n)), "val") == "50196"   # 128/255
 
         # colorants, opaque and transparent
-        @test XML.write(XLSX.Charts._srgb_color_node(Colors.RGB(1, 0, 0))) == """<a:srgbClr val="FF0000"/>"""
+        @test XML.write(XLSX.Charts._srgb_color_node(Colors.RGB(1, 0, 0))) ==
+            """<a:srgbClr val="FF0000"/>"""
         n = XLSX.Charts._srgb_color_node(Colors.ARGB(1, 0, 0, 0.5))
         @test XLSX.get_attr(n, "val") == "FF0000"
         @test !isempty(XML.children(n))
@@ -1099,7 +1180,9 @@ end
         @test XLSX.get_attr(XLSX.Charts._ln_with_width(ln(), 2), "w") == "25400"
         @test_throws XLSX.XLSXError XLSX.Charts._ln_with_width(ln(), 2000)
         @test_throws XLSX.XLSXError XLSX.Charts._ln_with_width(ln(), -1)
-        @test XLSX.get_attr(XLSX.Charts._ln_with_width(XLSX.Charts._ln_with_width(ln(), 2), :inherit), "w") == ""
+        @test XLSX.get_attr(
+            XLSX.Charts._ln_with_width(XLSX.Charts._ln_with_width(ln(), 2), :inherit), "w"
+        ) == ""
 
         # Excel names and DrawingML names both work, and resolve to the same thing
         @test XML.write(XLSX.Charts._ln_with_dash(ln(), :roundDot, pfx)) ==
@@ -1113,17 +1196,35 @@ end
         # join, and the limit that depends on it
         l = XLSX.Charts._ln_with_join(ln(), :miter, pfx)
         @test XLSX.localname.(collect(XML.eachelement(l))) == ["miter"]
-        @test XLSX.get_attr(first(XML.eachelement(XLSX.Charts._ln_with_miter_limit(l, 8))), "lim") == "800000"
+        @test XLSX.get_attr(
+            first(XML.eachelement(XLSX.Charts._ln_with_miter_limit(l, 8))), "lim"
+        ) == "800000"
         @test_throws XLSX.XLSXError XLSX.Charts._ln_with_miter_limit(ln(), 8)
-        @test_throws XLSX.XLSXError XLSX.Charts._ln_with_miter_limit(XLSX.Charts._ln_with_join(ln(), :bevel, pfx), 8)
+        @test_throws XLSX.XLSXError XLSX.Charts._ln_with_miter_limit(
+            XLSX.Charts._ln_with_join(ln(), :bevel, pfx), 8
+        )
 
         # schema order: fill, dash, join
-        full = XLSX.Charts._ln_with_join(XLSX.Charts._ln_with_dash(XLSX.Charts._ln_with_color(ln(), "red", pfx), :dash, pfx), :round, pfx)
-        @test XLSX.localname.(collect(XML.eachelement(full))) == ["solidFill", "prstDash", "round"]
+        full = XLSX.Charts._ln_with_join(
+            XLSX.Charts._ln_with_dash(
+                XLSX.Charts._ln_with_color(ln(), "red", pfx), :dash, pfx
+            ),
+            :round,
+            pfx,
+        )
+        @test XLSX.localname.(collect(XML.eachelement(full))) ==
+            ["solidFill", "prstDash", "round"]
 
         # each choice group replaces rather than accumulates
-        @test XLSX.localname.(collect(XML.eachelement(
-            XLSX.Charts._ln_with_color(XLSX.Charts._ln_with_color(ln(), "red", pfx), :none, pfx)))) == ["noFill"]
+        @test XLSX.localname.(
+            collect(
+                XML.eachelement(
+                    XLSX.Charts._ln_with_color(
+                        XLSX.Charts._ln_with_color(ln(), "red", pfx), :none, pfx
+                    ),
+                ),
+            ),
+        ) == ["noFill"]
     end
 
     @testset "text body round trip" begin
@@ -1138,27 +1239,49 @@ end
         @test XLSX.Charts.text_content(g) == "Revenue by Region"
 
         # run properties survive, in both directions
-        t = XLSX.Charts.DrawingText(XLSX.Charts.DrawingParagraph(
-            XLSX.Charts.DrawingRun("Revenue", props=XLSX.Charts.DrawingRunProps(size=14.0, bold=true,
-                latin="Calibri"))))
+        t = XLSX.Charts.DrawingText(
+            XLSX.Charts.DrawingParagraph(
+                XLSX.Charts.DrawingRun(
+                    "Revenue",
+                    props=XLSX.Charts.DrawingRunProps(
+                        size=14.0, bold=true, latin="Calibri"
+                    ),
+                ),
+            ),
+        )
         g = rt(t)
         rp = XLSX.Charts.first_run_props(g)
         @test rp.size ≈ 14.0 && rp.bold === true && rp.latin == "Calibri"
         @test isnothing(rp.italic)          # absent stays absent
 
         # paragraph defaults
-        t = XLSX.Charts.DrawingText(XLSX.Charts.DrawingParagraph("x",
-            props=XLSX.Charts.DrawingParaProps(align="ctr",
-                defprops=XLSX.Charts.DrawingRunProps(size=10.5))))
+        t = XLSX.Charts.DrawingText(
+            XLSX.Charts.DrawingParagraph(
+                "x",
+                props=XLSX.Charts.DrawingParaProps(
+                    align="ctr", defprops=XLSX.Charts.DrawingRunProps(size=10.5)
+                ),
+            ),
+        )
         g = rt(t)
         @test g.paragraphs[1].props.align == :ctr
         @test g.paragraphs[1].props.defprops.size ≈ 10.5
 
         # a solid fill on a run, scheme and srgb
-        for color in (XLSX.Charts.DrawingColor(:srgb, "FF0000", Pair{Symbol,Int}[], "FF0000", 1.0),
-            XLSX.Charts.DrawingColor(:scheme, "accent1", [:lumMod => 75000], "104862", 1.0))
-            t = XLSX.Charts.DrawingText(XLSX.Charts.DrawingParagraph(XLSX.Charts.DrawingRun("x",
-                props=XLSX.Charts.DrawingRunProps(fill=XLSX.Charts.DrawingFill(:solid; fgcolor=color)))))
+        for color in (
+            XLSX.Charts.DrawingColor(:srgb, "FF0000", Pair{Symbol,Int}[], "FF0000", 1.0),
+            XLSX.Charts.DrawingColor(:scheme, "accent1", [:lumMod => 75000], "104862", 1.0),
+        )
+            t = XLSX.Charts.DrawingText(
+                XLSX.Charts.DrawingParagraph(
+                    XLSX.Charts.DrawingRun(
+                        "x",
+                        props=XLSX.Charts.DrawingRunProps(
+                            fill=XLSX.Charts.DrawingFill(:solid; fgcolor=color)
+                        ),
+                    ),
+                ),
+            )
             f = XLSX.Charts.first_run_props(rt(t)).fill
             @test f.kind === :solid
             @test f.fgcolor.val == color.val
@@ -1166,75 +1289,120 @@ end
         end
 
         # a text outline
-        t = XLSX.Charts.DrawingText(XLSX.Charts.DrawingParagraph(XLSX.Charts.DrawingRun("x",
-            props=XLSX.Charts.DrawingRunProps(line=XLSX.Charts.DrawingLine(width=1.5, dash="sysDot")))))
+        t = XLSX.Charts.DrawingText(
+            XLSX.Charts.DrawingParagraph(
+                XLSX.Charts.DrawingRun(
+                    "x",
+                    props=XLSX.Charts.DrawingRunProps(
+                        line=XLSX.Charts.DrawingLine(width=1.5, dash="sysDot")
+                    ),
+                ),
+            ),
+        )
         l = XLSX.Charts.first_run_props(rt(t)).line
         @test l.width ≈ 1.5 && l.dash == :sysDot
 
         # body properties, including the three-way autofit
-        for (af, extra) in ((:none, ()), (:shape, ()),
-            (:normal, (fontscale=0.9, linespacereduction=0.1)))
-            t = XLSX.Charts.DrawingText("x"; body=XLSX.Charts.DrawingBodyProps(; rotation=-45.0, anchor="ctr",
-                autofit=af, extra...))
+        for (af, extra) in
+            ((:none, ()), (:shape, ()), (:normal, (fontscale=0.9, linespacereduction=0.1)))
+            t = XLSX.Charts.DrawingText(
+                "x";
+                body=XLSX.Charts.DrawingBodyProps(;
+                    rotation=-45.0, anchor="ctr", autofit=af, extra...
+                ),
+            )
             b = rt(t).body
             @test b.rotation ≈ -45.0 && b.anchor == :ctr && b.autofit === af
         end
-        b = rt(XLSX.Charts.DrawingText("x"; body=XLSX.Charts.DrawingBodyProps(autofit=:normal, fontscale=0.9))).body
+        b = rt(
+            XLSX.Charts.DrawingText(
+                "x"; body=XLSX.Charts.DrawingBodyProps(autofit=:normal, fontscale=0.9)
+            ),
+        ).body
         @test b.fontscale ≈ 0.9
 
         # several runs keep document order
-        t = XLSX.Charts.DrawingText(XLSX.Charts.DrawingParagraph("one", XLSX.Charts.DrawingRun("\n", kind=:br), "two"))
+        t = XLSX.Charts.DrawingText(
+            XLSX.Charts.DrawingParagraph(
+                "one", XLSX.Charts.DrawingRun("\n", kind=:br), "two"
+            ),
+        )
         g = rt(t)
         @test [r.kind for r in g.paragraphs[1].runs] == [:run, :br, :run]
         @test XLSX.Charts.text_content(g) == "one\ntwo"
 
         # schema order inside a:p and a:defRPr
-        n = XLSX.Charts._text_from(XLSX.Charts.DrawingText(XLSX.Charts.DrawingParagraph("x",
-            props=XLSX.Charts.DrawingParaProps(defprops=XLSX.Charts.DrawingRunProps(size=10.0)))), "txPr", pfx)
+        n = XLSX.Charts._text_from(
+            XLSX.Charts.DrawingText(
+                XLSX.Charts.DrawingParagraph(
+                    "x",
+                    props=XLSX.Charts.DrawingParaProps(
+                        defprops=XLSX.Charts.DrawingRunProps(size=10.0)
+                    ),
+                ),
+            ),
+            "txPr",
+            pfx,
+        )
         p = XLSX.first_element_with_tag(n, "p")
         @test XLSX.localname.(collect(XML.eachelement(p))) == ["pPr", "r"]
 
         # what cannot be written says so
-        @test_throws XLSX.XLSXError XLSX.Charts._fill_node_from(XLSX.Charts.DrawingFill(:gradient), pfx)
+        @test_throws XLSX.XLSXError XLSX.Charts._fill_node_from(
+            XLSX.Charts.DrawingFill(:gradient), pfx
+        )
         @test_throws XLSX.XLSXError XLSX.Charts._color_node_from(
-            XLSX.Charts.DrawingColor(:scrgb, "", Pair{Symbol,Int}[], "000000", 1.0), pfx)
+            XLSX.Charts.DrawingColor(:scrgb, "", Pair{Symbol,Int}[], "000000", 1.0), pfx
+        )
     end
-
 end
 
 @testset "words from a fixed list are Symbols, built from either" begin
     C = XLSX.Charts
-    for (T, kws) in (C.DrawingLine      => (dash = "sysDot", cap = "rnd", compound = "dbl", join = "bevel"),
-                     C.DrawingRunProps  => (under = "sng", strike = "noStrike", caps = "small"),
-                     C.DrawingParaProps => (align = "ctr",),
-                     C.DrawingBodyProps => (vertical = "horz", wrap = "square", anchor = "b",
-                                            vertoverflow = "clip", horzoverflow = "overflow"))
+    for (T, kws) in (
+        C.DrawingLine => (dash="sysDot", cap="rnd", compound="dbl", join="bevel"),
+        C.DrawingRunProps => (under="sng", strike="noStrike", caps="small"),
+        C.DrawingParaProps => (align="ctr",),
+        C.DrawingBodyProps => (
+            vertical="horz",
+            wrap="square",
+            anchor="b",
+            vertoverflow="clip",
+            horzoverflow="overflow",
+        ),
+    )
         a = T(; kws...)
         @test a == T(; map(Symbol, kws)...)
         @test all(k -> getfield(a, k) === Symbol(kws[k]), keys(kws))
     end
-    @test C.DrawingFill(:pattern; preset = "pct25").preset === :pct25
-    @test C.DrawingRunProps(lang = "en-US", latin = "Arial").latin == "Arial"     # names stay text
+    @test C.DrawingFill(:pattern; preset="pct25").preset === :pct25
+    @test C.DrawingRunProps(lang="en-US", latin="Arial").latin == "Arial"     # names stay text
 
     # written, saved and read back
     xf = XLSX.newxlsx("S")
-    s  = xf["S"]
+    s = xf["S"]
     s["A1:B4"] = Any["k" "v"; "a" 3; "b" 2; "c" 1]
-    c  = C.addChart(s, :column; anchor = "D2:K15")
-    C.addSeries(c, "B2:B4"; categories = "A2:A4")
-    body = C.DrawingBodyProps(rotation = -45, vertical = :horz, anchor = "ctr")
-    para = C.DrawingParagraph(C.DrawingRun("T"; props = C.DrawingRunProps(under = :dbl, caps = "all"));
-                              props = C.DrawingParaProps(align = :r))
+    c = C.addChart(s, :column; anchor="D2:K15")
+    C.addSeries(c, "B2:B4"; categories="A2:A4")
+    body = C.DrawingBodyProps(rotation=-45, vertical=:horz, anchor="ctr")
+    para = C.DrawingParagraph(
+        C.DrawingRun("T"; props=C.DrawingRunProps(under=:dbl, caps="all"));
+        props=C.DrawingParaProps(align=:r),
+    )
     C.setChartTitleText(c, C.DrawingText(para; body))
-    io = IOBuffer(); XLSX.writexlsx(io, xf); seekstart(io)
-    t  = C.getChartTitleText(only(C.getCharts(XLSX.readxlsx(io))))
+    io = IOBuffer()
+    XLSX.writexlsx(io, xf)
+    seekstart(io)
+    t = C.getChartTitleText(only(C.getCharts(XLSX.readxlsx(io))))
     @test (t.body.vertical, t.body.anchor) == (:horz, :ctr)
-    p  = only(t.paragraphs)
-    @test p.props.align === :r && (p.runs[1].props.under, p.runs[1].props.caps) == (:dbl, :all)
+    p = only(t.paragraphs)
+    @test p.props.align === :r &&
+        (p.runs[1].props.under, p.runs[1].props.caps) == (:dbl, :all)
 
     # a Pareto chart's line has labels of its own
-    cx = C.addChartEx(s, :pareto, "B2:B4"; categories = "A2:A4", anchor = "D20:K35")
-    @test isnothing(C.getDataLabelPosition(cx, 1; pareto = true))
+    cx = C.addChartEx(s, :pareto, "B2:B4"; categories="A2:A4", anchor="D20:K35")
+    @test isnothing(C.getDataLabelPosition(cx, 1; pareto=true))
     C.setDataLabelPosition(cx, 1, :outEnd)
-    @test C.getDataLabelPosition(cx, 1) === :outEnd && isnothing(C.getDataLabelPosition(cx, 1; pareto = true))
+    @test C.getDataLabelPosition(cx, 1) === :outEnd &&
+        isnothing(C.getDataLabelPosition(cx, 1; pareto=true))
 end

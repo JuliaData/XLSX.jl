@@ -19,7 +19,8 @@
         XLSX.writexlsx(io, xf)
         return take!(io)
     end
-    entry(bytes, name) = XLSX.ZipArchives.zip_readentry(XLSX.ZipArchives.ZipReader(bytes), name, String)
+    entry(bytes, name) =
+        XLSX.ZipArchives.zip_readentry(XLSX.ZipArchives.ZipReader(bytes), name, String)
     formula(s, ref) = XLSX.getFormula(s, ref)
 
     @testset "cells move" begin
@@ -27,7 +28,11 @@
         XLSX.setRowHeight(s, 7; height=30)
         XLSX.setRowHidden(s, 8)
         @test isnothing(XLSX.insertRows(s, 5; count=2))
-        @test s[4, 1] == 4 && ismissing(s[5, 1]) && ismissing(s[6, 1]) && s[7, 1] == 5 && s[12, 1] == 10
+        @test s[4, 1] == 4 &&
+            ismissing(s[5, 1]) &&
+            ismissing(s[6, 1]) &&
+            s[7, 1] == 5 &&
+            s[12, 1] == 10
         @test s[7, 4] == 35
         @test XLSX.getcell(s, 7, 1).ref == XLSX.CellRef("A7")
         @test XLSX.get_dimension(s) == XLSX.CellRange("A1:D12")
@@ -124,7 +129,9 @@
         fs = XLSX.get_workbook(xf).formulas
         @test any(f -> f isa XLSX.ReferencedFormula, values(fs))
         XLSX.insertRows(s, 4)
-        @test !any(f -> f isa Union{XLSX.ReferencedFormula,XLSX.FormulaReference}, values(fs))
+        @test !any(
+            f -> f isa Union{XLSX.ReferencedFormula,XLSX.FormulaReference}, values(fs)
+        )
         @test formula(s, "F1") == "=A1*2"
         @test formula(s, "F3") == "=A3*2"
         @test ismissing(s["F4"])
@@ -150,7 +157,10 @@
     end
 
     @testset "shared formulas the edit moves alike stay shared" begin
-        shared(xf) = [(k, f) for (k, f) in XLSX.get_workbook(xf).formulas if f isa XLSX.ReferencedFormula]
+        shared(xf) = [
+            (k, f) for
+            (k, f) in XLSX.get_workbook(xf).formulas if f isa XLSX.ReferencedFormula
+        ]
 
         # a block below the insert: moves whole, master and all
         xf, s = fresh()
@@ -167,7 +177,9 @@
         XLSX.setFormula(s, "F1:F3", "=A1+\$B\$2")
         XLSX.insertRows(s, 8)
         k, f = only(shared(xf))
-        @test k == XLSX.SheetCellRef("Data!F1") && f.ref == "F1:F3" && f.formula == "=A1+\$B\$2"
+        @test k == XLSX.SheetCellRef("Data!F1") &&
+            f.ref == "F1:F3" &&
+            f.formula == "=A1+\$B\$2"
 
         # an absolute reference the insert moves: still the same for every cell
         xf, s = fresh()
@@ -182,7 +194,9 @@
         XLSX.setFormula(s, "F5:F10", "=A4")
         XLSX.insertRows(s, 5)
         @test isempty(shared(xf))
-        @test formula(s, "F6") == "=A4" && formula(s, "F7") == "=A6" && formula(s, "F11") == "=A10"
+        @test formula(s, "F6") == "=A4" &&
+            formula(s, "F7") == "=A6" &&
+            formula(s, "F11") == "=A10"
 
         # a delete inside the block changes its shape: expanded
         xf, s = fresh()
@@ -199,7 +213,9 @@
         o["A1:A5"] = 0
         fs = XLSX.get_workbook(xf).formulas
         id = XLSX.new_ReferencedFormula_Id(o)
-        fs[XLSX.SheetCellRef("Other!A1")] = XLSX.ReferencedFormula("=Data!A10+1", id, "A1:A5", nothing)
+        fs[XLSX.SheetCellRef("Other!A1")] = XLSX.ReferencedFormula(
+            "=Data!A10+1", id, "A1:A5", nothing
+        )
         for r in 2:5
             fs[XLSX.SheetCellRef("Other!A$r")] = XLSX.FormulaReference(id, nothing)
         end
@@ -207,7 +223,9 @@
         @test formula(o, "A3") == "=Data!A12+1"
         XLSX.insertRows(s, 2)
         k, f = only(shared(xf))
-        @test k == XLSX.SheetCellRef("Other!A1") && f.ref == "A1:A5" && f.formula == "=Data!A11+1"
+        @test k == XLSX.SheetCellRef("Other!A1") &&
+            f.ref == "A1:A5" &&
+            f.formula == "=Data!A11+1"
         @test formula(o, "A3") == "=Data!A13+1"
     end
 
@@ -228,7 +246,9 @@
 
     @testset "conditional formats and data validations" begin
         xf, s = fresh()
-        XLSX.setConditionalFormat(s, "B2:B9", :cellIs; operator="greaterThan", value="\$A\$5")
+        XLSX.setConditionalFormat(
+            s, "B2:B9", :cellIs; operator="greaterThan", value="\$A\$5"
+        )
         XLSX.addDataValidation(s, "C3:C8"; type=:whole, formula1="\$A\$5", formula2=100)
         XLSX.addDataValidation(s, "D9"; type=:list, values=["a", "b"])
         o = xf["Other"]
@@ -237,11 +257,16 @@
         XLSX.insertRows(s, 4; count=2)
         cf = only(XLSX.getConditionalFormats(s))
         @test string(first(cf)) == "B2:B11"
-        cfr = only(c for c in XLSX.xml_elements(element(xf, "conditionalFormatting")) if XLSX.localname(c) == "cfRule")
+        cfr = only(
+            c for c in XLSX.xml_elements(element(xf, "conditionalFormatting")) if
+            XLSX.localname(c) == "cfRule"
+        )
         @test XML.simple_value(only(XLSX.xml_elements(cfr))) == "\$A\$7"
         dvs = XLSX.getDataValidations(s)
-        @test Set(d.range for d in dvs) == Set([XLSX.CellRange("C3:C10"), XLSX.CellRange("D11:D11")])
-        @test only(d for d in dvs if d.range == XLSX.CellRange("C3:C10")).formula1 == "\$A\$7"
+        @test Set(d.range for d in dvs) ==
+            Set([XLSX.CellRange("C3:C10"), XLSX.CellRange("D11:D11")])
+        @test only(d for d in dvs if d.range == XLSX.CellRange("C3:C10")).formula1 ==
+            "\$A\$7"
         @test only(XLSX.getDataValidations(o)).formula1 == "Data!\$A\$1:\$A\$12"
 
         XLSX.deleteRows(s, 11)
@@ -256,7 +281,10 @@
     @testset "x14 data validations" begin
         xf, s = fresh()
         root = sheet_root(xf)
-        ext = XML.parse("""<extLst><ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:dataValidations count="2" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:dataValidation type="list"><x14:formula1><xm:f>Other!\$A\$1:\$A\$3</xm:f></x14:formula1><xm:sqref>B2:B5</xm:sqref></x14:dataValidation><x14:dataValidation type="list"><x14:formula1><xm:f>Data!\$D\$1:\$D\$9</xm:f></x14:formula1><xm:sqref>C7</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>""", XML.Node)
+        ext = XML.parse(
+            """<extLst><ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:dataValidations count="2" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:dataValidation type="list"><x14:formula1><xm:f>Other!\$A\$1:\$A\$3</xm:f></x14:formula1><xm:sqref>B2:B5</xm:sqref></x14:dataValidation><x14:dataValidation type="list"><x14:formula1><xm:f>Data!\$D\$1:\$D\$9</xm:f></x14:formula1><xm:sqref>C7</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>""",
+            XML.Node,
+        )
         push!(root.children, XLSX.xml_root_element(ext))
         XLSX.update_worksheets_xml!(xf)
         XLSX.deleteRows(s, 7)
@@ -265,11 +293,17 @@
         XLSX.insertRows(s, 1)
         dvs = XLSX.getDataValidations(s)
         @test [string(d.range) for d in dvs] == ["B3:B6"]
-        x14 = XLSX.first_element_with_tag(XLSX.first_element_with_tag(element(xf, "extLst"), "ext"), "dataValidations")
+        x14 = XLSX.first_element_with_tag(
+            XLSX.first_element_with_tag(element(xf, "extLst"), "ext"), "dataValidations"
+        )
         @test x14["count"] == "1"
         XLSX.deleteRows(s, 3:6)
         @test isempty(XLSX.getDataValidations(s))
-        @test isnothing(XLSX.first_element_with_tag(XLSX.first_element_with_tag(element(xf, "extLst"), "ext"), "dataValidations"))
+        @test isnothing(
+            XLSX.first_element_with_tag(
+                XLSX.first_element_with_tag(element(xf, "extLst"), "ext"), "dataValidations"
+            ),
+        )
     end
 
     @testset "hyperlinks" begin
@@ -295,14 +329,17 @@
         XLSX.insertColumns(s, "B")
         @test XLSX.getAutoFilter(s) == XLSX.CellRange("A1:E10")
         @test only(XLSX.xml_elements(element(xf, "autoFilter")))["colId"] == "3"   # was column C, now D
-        @test XLSX.get_workbook(xf).worksheet_names[(s.sheetId, "_xlnm._FilterDatabase")].value == XLSX.SheetCellRange("Data!A1:E10")
+        @test XLSX.get_workbook(xf).worksheet_names[(s.sheetId, "_xlnm._FilterDatabase")].value ==
+            XLSX.SheetCellRange("Data!A1:E10")
         XLSX.deleteColumns(s, "D")
         @test isempty(XLSX.xml_elements(element(xf, "autoFilter")))               # its column went
         XLSX.deleteRows(s, 4)
         @test XLSX.getAutoFilter(s) == XLSX.CellRange("A1:D9")
         XLSX.deleteColumns(s, "A:D")
         @test isnothing(XLSX.getAutoFilter(s))
-        @test !haskey(XLSX.get_workbook(xf).worksheet_names, (s.sheetId, "_xlnm._FilterDatabase"))
+        @test !haskey(
+            XLSX.get_workbook(xf).worksheet_names, (s.sheetId, "_xlnm._FilterDatabase")
+        )
     end
 
     @testset "defined names" begin
@@ -343,10 +380,14 @@
         XLSX.freezePanes(s, "C3")                          # two rows and two columns frozen
         XLSX.setColumnWidth(s, "C:D"; width=20)
         XLSX.insertRows(s, 1)
-        pane = XLSX.first_element_with_tag(XLSX.first_element_with_tag(element(xf, "sheetViews"), "sheetView"), "pane")
+        pane = XLSX.first_element_with_tag(
+            XLSX.first_element_with_tag(element(xf, "sheetViews"), "sheetView"), "pane"
+        )
         @test pane["ySplit"] == "3" && pane["topLeftCell"] == "C4"
         XLSX.insertColumns(s, "E")                          # right of the frozen columns: no change to them
-        pane = XLSX.first_element_with_tag(XLSX.first_element_with_tag(element(xf, "sheetViews"), "sheetView"), "pane")
+        pane = XLSX.first_element_with_tag(
+            XLSX.first_element_with_tag(element(xf, "sheetViews"), "sheetView"), "pane"
+        )
         @test pane["xSplit"] == "2"
         spans() = [(c["min"], c["max"]) for c in XLSX.xml_elements(element(xf, "cols"))]
         @test spans() == [("3", "5")]                       # the new column E takes D's width, as in Excel
@@ -359,7 +400,9 @@
     end
 
     @testset "deleting the frozen rows and columns" begin
-        pane(xf) = XLSX.first_element_with_tag(XLSX.first_element_with_tag(element(xf, "sheetViews"), "sheetView"), "pane")
+        pane(xf) = XLSX.first_element_with_tag(
+            XLSX.first_element_with_tag(element(xf, "sheetViews"), "sheetView"), "pane"
+        )
         xf, s = fresh()
         XLSX.freezePanes(s; nrows=2, ncols=1)
         XLSX.deleteRows(s, 1:3)                              # all the frozen rows, and one more
@@ -385,7 +428,11 @@
         brks = XML.Element("rowBreaks"; count="2", manualBreakCount="2")
         push!(brks, XML.Element("brk"; id="3", max="16383", man="1"))
         push!(brks, XML.Element("brk"; id="8", max="16383", man="1"))
-        insert!(root.children, XLSX.insert_index(root, "rowBreaks", XLSX.WORKSHEET_ORDER) + 1, brks)
+        insert!(
+            root.children,
+            XLSX.insert_index(root, "rowBreaks", XLSX.WORKSHEET_ORDER) + 1,
+            brks,
+        )
         XLSX.update_worksheets_xml!(xf)
         XLSX.insertRows(s, 5; count=2)
         @test [b["id"] for b in XLSX.xml_elements(element(xf, "rowBreaks"))] == ["3", "10"]
@@ -401,7 +448,9 @@
         XLSX.insertRows(s, 3; count=2)
         chart = only(XLSX.parts_with_content_type(xf, XLSX.MIME_CHART))
         fs = String[]
-        XLSX._rewrite_chart_formulas!(x -> (push!(fs, x); x), XLSX.xml_root_element(XLSX.get_xml_data(xf, chart)))
+        XLSX._rewrite_chart_formulas!(
+            x -> (push!(fs, x); x), XLSX.xml_root_element(XLSX.get_xml_data(xf, chart))
+        )
         @test any(==("Data!\$A\$1:\$A\$12"), fs)
         @test !any(occursin("A\$10", f) for f in fs)
     end
@@ -411,8 +460,16 @@
         path = XLSX._drawing_path_for_sheet(xf, "xl/worksheets/sheet$n.xml")
         out = []
         for a in XLSX.xml_elements(XLSX.xml_root_element(XLSX.get_xml_data(xf, path)))
-            m(tag) = (el = XLSX.first_element_with_tag(a, tag); isnothing(el) ? nothing :
-                      Tuple(parse(Int, XML.simple_value(XLSX.first_element_with_tag(el, t))) for t in ("row", "rowOff", "col", "colOff")))
+            m(tag) = (
+                el=XLSX.first_element_with_tag(a, tag);
+                if isnothing(el)
+                    nothing
+                else
+                    Tuple(
+                        parse(Int, XML.simple_value(XLSX.first_element_with_tag(el, t))) for t in ("row", "rowOff", "col", "colOff")
+                    )
+                end
+            )
             push!(out, (XLSX.localname(a), get(a, "editAs", ""), m("from"), m("to")))
         end
         return out
@@ -486,11 +543,19 @@
         wb = XLSX.get_workbook(xf)
         ws = xf[sheet]
         isnothing(ws.cache) && foreach(_ -> nothing, XLSX.eachrow(ws))
-        fonts, fills, borders = XLSX.get_fonts_nodes(wb), XLSX.get_fills_nodes(wb), XLSX.get_borders_nodes(wb)
+        fonts, fills, borders = XLSX.get_fonts_nodes(wb),
+        XLSX.get_fills_nodes(wb),
+        XLSX.get_borders_nodes(wb)
         node(v, k) = XLSX.XML.write(v[parse(Int, k) + 1])
-        style(s) = (x = XLSX.styles_cell_xf(wb, Int(s));
-                    (get(x, "numFmtId", "0"), node(fonts, get(x, "fontId", "0")),
-                     node(fills, get(x, "fillId", "0")), node(borders, get(x, "borderId", "0"))))
+        style(s) = (
+            x=XLSX.styles_cell_xf(wb, Int(s));
+            (
+                get(x, "numFmtId", "0"),
+                node(fonts, get(x, "fontId", "0")),
+                node(fills, get(x, "fillId", "0")),
+                node(borders, get(x, "borderId", "0")),
+            )
+        )
         plain = style(0)
         cells = Dict{String,Any}()
         rows = Dict{Int,Any}()
@@ -499,18 +564,41 @@
                 st = style(cell.style)
                 st == plain || (cells[string(cell.ref)] = st)
             end
-            uh = something(get(something(ws.unhandled_attributes, Dict()), r, nothing), Dict())
-            a = (get(ws.cache.row_ht, r, nothing), haskey(uh, "s") ? style(parse(Int, uh["s"])) : nothing,
-                 get(uh, "outlineLevel", nothing), get(uh, "hidden", nothing))
+            uh = something(
+                get(something(ws.unhandled_attributes, Dict()), r, nothing), Dict()
+            )
+            a = (
+                get(ws.cache.row_ht, r, nothing),
+                haskey(uh, "s") ? style(parse(Int, uh["s"])) : nothing,
+                get(uh, "outlineLevel", nothing),
+                get(uh, "hidden", nothing),
+            )
             all(isnothing, a) || (rows[r] = a)
         end
         root = XLSX._sheet_root(ws)
-        cols = [(d["min"], get(d, "max", d["min"]), get(d, "width", nothing), get(d, "hidden", nothing),
-                 get(d, "outlineLevel", nothing), haskey(d, "style") ? style(parse(Int, d["style"])) : nothing)
-                for c in XLSX.xml_elements(root) if XLSX.localname(c) == "cols" for d in XLSX.xml_elements(c)]
-        ranges = sort([(XLSX.localname(n), get(n, "sqref", get(n, "ref", ""))) for c in XLSX.xml_elements(root)
-                       for n in (XLSX.localname(c) == "conditionalFormatting" ? [c] :
-                                 XLSX.localname(c) in ("mergeCells", "dataValidations") ? XLSX.xml_elements(c) : [])])
+        cols = [
+            (
+                d["min"],
+                get(d, "max", d["min"]),
+                get(d, "width", nothing),
+                get(d, "hidden", nothing),
+                get(d, "outlineLevel", nothing),
+                haskey(d, "style") ? style(parse(Int, d["style"])) : nothing,
+            ) for c in XLSX.xml_elements(root) if XLSX.localname(c) == "cols" for
+            d in XLSX.xml_elements(c)
+        ]
+        ranges = sort([
+            (XLSX.localname(n), get(n, "sqref", get(n, "ref", ""))) for
+            c in XLSX.xml_elements(root) for n in (
+                if XLSX.localname(c) == "conditionalFormatting"
+                    [c]
+                elseif XLSX.localname(c) in ("mergeCells", "dataValidations")
+                    XLSX.xml_elements(c)
+                else
+                    []
+                end
+            )
+        ])
         return (; cells, rows, cols, ranges)
     end
 
@@ -518,17 +606,41 @@
         # Excel's own before and after (made in Excel 365 through its automation): the
         # same inserts, bottom up and right to left.
         for (name, edits) in (
-                ("rowcol_inherit", s -> begin
+            (
+                "rowcol_inherit",
+                s -> begin
                     foreach(c -> XLSX.insertColumns(s, c), ("U", "Q", "K", "G"))
-                    for (r, n) in ((56, 1), (51, 1), (41, 1), (31, 1), (21, 3), (15, 1), (10, 1), (6, 1), (1, 1))
-                        XLSX.insertRows(s, r; count = n)
+                    for (r, n) in (
+                        (56, 1),
+                        (51, 1),
+                        (41, 1),
+                        (31, 1),
+                        (21, 3),
+                        (15, 1),
+                        (10, 1),
+                        (6, 1),
+                        (1, 1),
+                    )
+                        XLSX.insertRows(s, r; count=n)
                     end
-                end),
-                ("rowcol_style", s -> (XLSX.insertColumns(s, "J"); XLSX.insertColumns(s, "E"); XLSX.insertRows(s, 6))))
+                end,
+            ),
+            (
+                "rowcol_style",
+                s -> (
+                    XLSX.insertColumns(s, "J");
+                    XLSX.insertColumns(s, "E");
+                    XLSX.insertRows(s, 6)
+                ),
+            ),
+        )
             xf = XLSX.opentemplate(joinpath(data_directory, "$(name)_before.xlsx"))
             sheet = XLSX.sheetnames(xf)[1]
             edits(xf[sheet])
-            ours, excel = formatting(xf, sheet), formatting(XLSX.opentemplate(joinpath(data_directory, "$(name)_after.xlsx")), sheet)
+            ours, excel = formatting(xf, sheet),
+            formatting(
+                XLSX.opentemplate(joinpath(data_directory, "$(name)_after.xlsx")), sheet
+            )
             @test ours.cells == excel.cells
             @test ours.rows == excel.rows
             @test ours.cols == excel.cols
@@ -538,12 +650,13 @@
 
         # A range ending just before the insert grows over it; whole rows and columns don't.
         E(axis, at, n=1) = XLSX.RowColEdit("Data", axis, at, n)
-        @test XLSX._grow_sqref("B2:D9 M50 A:A F1:F3", E(:row, 10, 2)) == "B2:D11 M50 A:A F1:F3"
+        @test XLSX._grow_sqref("B2:D9 M50 A:A F1:F3", E(:row, 10, 2)) ==
+            "B2:D11 M50 A:A F1:F3"
         @test XLSX._grow_sqref("M50", E(:row, 51)) == "M50:M51"
         @test XLSX._grow_sqref("B2:D9 2:4", E(:column, 5)) == "B2:E9 2:4"
         # At row 1 or column A there is nothing to take formatting from.
         xf, s = fresh()
-        XLSX.setFill(s, "A1"; pattern = "solid", fgColor = "FFFF0000")
+        XLSX.setFill(s, "A1"; pattern="solid", fgColor="FFFF0000")
         XLSX.insertRows(s, 1)
         XLSX.insertColumns(s, "A")
         @test isnothing(XLSX.getFill(s, "A1")) && isnothing(XLSX.getFill(s, "B1"))
@@ -563,10 +676,17 @@
         end
         function placed(xf, sheet)
             path = XLSX._drawing_path_for_sheet(xf, XLSX._sheet_path(xf[sheet]))
-            marker(a, t) = (m = XLSX.first_element_with_tag(a, t);
-                            Tuple(XLSX.XML.is_simple_value(XLSX.first_element_with_tag(m, k)) for k in ("col", "colOff", "row", "rowOff")))
-            return sort([(find_name(a), marker(a, "from"), marker(a, "to"))
-                         for a in XLSX.xml_elements(XLSX.xml_root_element(XLSX.get_xml_data(xf, path)))])
+            marker(a, t) = (
+                m=XLSX.first_element_with_tag(a, t);
+                Tuple(
+                    XLSX.XML.is_simple_value(XLSX.first_element_with_tag(m, k)) for
+                    k in ("col", "colOff", "row", "rowOff")
+                )
+            )
+            return sort([
+                (find_name(a), marker(a, "from"), marker(a, "to")) for
+                a in XLSX.xml_elements(XLSX.xml_root_element(XLSX.get_xml_data(xf, path)))
+            ])
         end
         xf = XLSX.opentemplate(joinpath(data_directory, "rowcol_objects_before.xlsx"))
         XLSX.deleteRows(xf["Rows"], 3:18)
@@ -579,7 +699,8 @@
         @test length(XLSX.Charts.getCharts(xf)) == 2                                # with their chart parts
         @test count(k -> startswith(k, "xl/charts/chart"), keys(xf.data)) == 2
         r = roundtrip(xf)
-        @test length(XLSX.Charts.getCharts(r)) == 2 && length(XLSX.getImages(r["Rows"])) == 2
+        @test length(XLSX.Charts.getCharts(r)) == 2 &&
+            length(XLSX.getImages(r["Rows"])) == 2
         SAVE_FILES && save_outfile(xf)
     end
 
@@ -590,7 +711,7 @@
         XLSX.addComment(s, "D5", "on D5")
         XLSX.insertRows(s, 4; count=2)
         @test Set((string(c.ref), c.text) for c in XLSX.getComments(s)) ==
-              Set([("B3", "on B3"), ("C10", "on C8"), ("D7", "on D5")])
+            Set([("B3", "on B3"), ("C10", "on C8"), ("D7", "on D5")])
 
         vml_path = XLSX._legacy_vml_path(xf, "xl/worksheets/sheet1.xml")
         vml = XLSX._vml_string(xf, vml_path)
@@ -607,7 +728,9 @@
         XLSX.insertColumns(s, "A")
         @test Set(string(c.ref) for c in XLSX.getComments(s)) == Set(["C3", "D9"])
         vml = XLSX._vml_string(xf, vml_path)
-        @test sort([parse(Int, m[1]) for m in eachmatch(r"<x:Column>(\d+)</x:Column>", vml)]) == [2, 3]
+        @test sort([
+            parse(Int, m[1]) for m in eachmatch(r"<x:Column>(\d+)</x:Column>", vml)
+        ]) == [2, 3]
 
         r = roundtrip(xf)["Data"]
         @test XLSX.getComment(r, "D9").text == "on C8"
@@ -624,11 +747,16 @@
         XLSX.addComment(s, "B3", "legacy")
         # A threaded comment as Excel 365 writes it, by hand.
         path = "xl/threadedComments/threadedComment1.xml"
-        xf.data[path] = XML.parse("""<ThreadedComments xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"><threadedComment ref="B3" dT="2026-01-01T00:00:00.00" personId="{00000000-0000-0000-0000-000000000001}" id="{00000000-0000-0000-0000-000000000002}"><text>threaded</text></threadedComment></ThreadedComments>""", XML.Node)
+        xf.data[path] = XML.parse(
+            """<ThreadedComments xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"><threadedComment ref="B3" dT="2026-01-01T00:00:00.00" personId="{00000000-0000-0000-0000-000000000001}" id="{00000000-0000-0000-0000-000000000002}"><text>threaded</text></threadedComment></ThreadedComments>""",
+            XML.Node,
+        )
         xf.files[path] = true
         XLSX.add_part_rel!(xf, "xl/worksheets/sheet1.xml", path, XLSX.REL_THREADED_COMMENT)
         XLSX.insertRows(s, 1)
-        tc = only(XLSX.elements_with_tag(XLSX.xml_root_element(xf.data[path]), "threadedComment"))
+        tc = only(
+            XLSX.elements_with_tag(XLSX.xml_root_element(xf.data[path]), "threadedComment")
+        )
         @test tc["ref"] == "B4"
         @test_throws XLSX.XLSXError XLSX.deleteRows(s, 4)  # can't delete a threaded comment
         @test tc["ref"] == "B4" && s[5, 1] == 4           # nothing changed
@@ -647,7 +775,8 @@
         return xf, s
     end
     tbl(s) = XLSX.table(s, "Sales")
-    table_root(xf, s) = XLSX.xml_root_element(XLSX.get_xml_data(xf, XLSX._table_part_path(s, "Sales")))
+    table_root(xf, s) =
+        XLSX.xml_root_element(XLSX.get_xml_data(xf, XLSX._table_part_path(s, "Sales")))
     table_filter(xf, s) = XLSX.first_element_with_tag(table_root(xf, s), "autoFilter")
 
     @testset "tables: rows" begin
@@ -666,7 +795,9 @@
         @test tbl(s).ref == XLSX.CellRange("A2:D11") && s[2, 1] == "A"   # nothing changed
         r = roundtrip(xf)["Data"]
         @test XLSX.table(r, "Sales").ref == XLSX.CellRange("A2:D11")
-        @test isequal(XLSX.gettable(XLSX.table(r, "Sales")).data[1][1:4], [1, missing, missing, 4])   # with the inserted rows
+        @test isequal(
+            XLSX.gettable(XLSX.table(r, "Sales")).data[1][1:4], [1, missing, missing, 4]
+        )   # with the inserted rows
         SAVE_FILES && save_outfile(xf)
     end
 
@@ -679,7 +810,7 @@
         @test table_filter(xf, s)["ref"] == "A1:D11"
         @test_throws XLSX.XLSXError XLSX.deleteRows(s, 12)   # the totals row
         SAVE_FILES && save_outfile(xf)                     # the table with its totals row
-        XLSX.removetotals!(s, "Sales")
+        XLSX.deletetotals!(s, "Sales")
         XLSX.deleteRows(s, 12)
         @test tbl(s).ref == XLSX.CellRange("A1:D11")
     end
@@ -710,8 +841,12 @@
         XLSX.setFormula(o, "A4", "=\"Sales[B]\"&COUNT(Sales[#Data])")
         root = table_root(xf, s)
         i = findfirst(c -> XLSX.localname(c) == "autoFilter", root.children)
-        root.children[i] = XML.Element("autoFilter", XML.Element("filterColumn"; colId="2"),   # on column C
-                                       XML.Element("filterColumn"; colId="1"); ref="A1:D10")   # on column B
+        root.children[i] = XML.Element(
+            "autoFilter",
+            XML.Element("filterColumn"; colId="2"),   # on column C
+            XML.Element("filterColumn"; colId="1");
+            ref="A1:D10",
+        )   # on column B
 
         XLSX.insertColumns(s, "C"; count=2)                  # inside: new table columns
         t = tbl(s)
@@ -738,26 +873,39 @@
         @test formula(o, "A3") == "=SUM(#REF!)"
         @test formula(o, "A4") == "=\"Sales[B]\"&COUNT(Sales[#Data])"   # a string, and the whole data
         r = roundtrip(xf)
-        @test XLSX.table(r["Data"], "Sales").columns == ["A", "Column1", "Column2", "C", "D"]
+        @test XLSX.table(r["Data"], "Sales").columns ==
+            ["A", "Column1", "Column2", "C", "D"]
         SAVE_FILES && save_outfile(xf)
     end
 
     @testset "tables: formulas in them" begin
         xf, s = tfresh()
         cols = XLSX.first_element_with_tag(table_root(xf, s), "tableColumns")
-        cols.children[end] = XML.Element("tableColumn", XML.Element("calculatedColumnFormula", XML.Text("Other!\$A\$5*2")); id="4", name="D")
+        cols.children[end] = XML.Element(
+            "tableColumn",
+            XML.Element("calculatedColumnFormula", XML.Text("Other!\$A\$5*2"));
+            id="4",
+            name="D",
+        )
         o = xf["Other"]
         XLSX.insertRows(o, 1)                                # a table on another sheet refers to it
-        d = last(XLSX.xml_elements(XLSX.first_element_with_tag(table_root(xf, s), "tableColumns")))
+        d = last(
+            XLSX.xml_elements(
+                XLSX.first_element_with_tag(table_root(xf, s), "tableColumns")
+            ),
+        )
         @test XML.simple_value(only(XLSX.xml_elements(d))) == "Other!\$A\$6*2"
     end
 
     @testset "structured references" begin
-        dead = Dict{String,Union{Nothing,Set{String}}}("SALES" => Set(["B"]), "GONE" => nothing)
+        dead = Dict{String,Union{Nothing,Set{String}}}(
+            "SALES" => Set(["B"]), "GONE" => nothing
+        )
         k(f) = XLSX._kill_structured_refs(f, dead)
         @test k("=SUM(Sales[B])") == "=SUM(#REF!)"
         @test k("=SUM(sales[b])") == "=SUM(#REF!)"                       # names ignore case
-        @test k("=Sales[[#This Row],[B]]+Sales[[#This Row],[C]]") == "=#REF!+Sales[[#This Row],[C]]"
+        @test k("=Sales[[#This Row],[B]]+Sales[[#This Row],[C]]") ==
+            "=#REF!+Sales[[#This Row],[C]]"
         @test k("=SUM(Sales[[A]:[B]])") == "=SUM(#REF!)"
         @test k("=Sales[@B]") == "=#REF!"
         @test k("=Sales[C]+Gone[X]+Gone[#All]") == "=Sales[C]+#REF!+#REF!"
@@ -778,7 +926,6 @@
         @test_throws XLSX.XLSXError XLSX.deleteRows(s, "B:C")
         @test_throws XLSX.XLSXError XLSX.insertColumns(s, XLSX.EXCEL_MAX_COLS + 1)
 
-
         xf, s = fresh()
         r = roundtrip(xf)["Data"]
         @test_throws XLSX.XLSXError XLSX.insertRows(r, 1)                 # read-only
@@ -793,7 +940,8 @@
 end
 
 @testset "a one-cell shared formula" begin
-    xf = XLSX.newxlsx(); s = xf[1]
+    xf = XLSX.newxlsx()
+    s = xf[1]
     s["A1:A3"] = [1, 2, 3]
     XLSX.setFormula(s, "B1:B2", "=A1")
     m = XLSX.get_formula_from_cache(s, XLSX.CellRef("B1"))

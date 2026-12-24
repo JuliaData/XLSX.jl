@@ -5,38 +5,33 @@ first two digits, transparency, Excel ignores), the name of a [Colors.jl](https:
 color as a String or Symbol, a Colors.jl `Colorant`, or a theme color (`"accent1"`, `:tx1`
 or a [`XLSX.SchemeColor`](@ref)). See [Specifying colors](@ref)."""
 
-# Check if a string is a valid named color in Colors.jl and convert to "FFRRGGBB" if it is.
-get_colorant(color_symb::Symbol) = get_colorant(String(color_symb))
-function get_colorant(color_string::String)
-    try
-        c = parse(Colors.Colorant, color_string)
-        rgb = Colors.hex(c, :RRGGBB)
-        return "FF" * rgb
+# A color as "AARRGGBB", as the shared core reads it. A color it doesn't know is an error that
+# offers what this package takes too: Excel's theme colors.
+get_color(c::Colors.Colorant)::String = SheetCore.get_color(c)
+function get_color(c::Union{Symbol,AbstractString})::String
+    argb = try
+        SheetCore.get_color(c)
     catch e
-        e isa ArgumentError || rethrow()   # Colors.jl's error for an unrecognised color
-        return nothing
+        e isa XLSXError || rethrow()
+        nothing
     end
+    isnothing(argb) && throw(
+        XLSXError(
+            "Invalid color specified: $c. Give a color name from Colors.jl, a hex " *
+            "color as RRGGBB or AARRGGBB (with or without a leading #), a theme color " *
+            "name such as `accent1`, a Colors.jl `Colorant` or a `SchemeColor`.",
+        ),
+    )
+    return argb
 end
-get_color(s::Symbol)::String = get_color(String(s))
-function get_color(str::AbstractString)::String
-    h = lstrip(str, '#')
-    occursin(r"^[0-9A-F]{8}$"i, h) && return uppercase(h)          # AARRGGBB
-    occursin(r"^[0-9A-F]{6}$"i, h) && return "FF" * uppercase(h)   # RRGGBB, opaque
-    s = replace(lowercase(str), "grey" => "gray")
-    c = get_colorant(s)
-    isnothing(c) && throw(XLSXError(
-        "Invalid color specified: $str. Give a color name from Colors.jl, a hex " *
-        "color as RRGGBB or AARRGGBB (with or without a leading #), a theme color " *
-        "name such as `accent1`, a Colors.jl `Colorant` or a `SchemeColor`."))
-    return c
-end
-get_color(c::Colors.Colorant)::String = uppercase(Colors.hex(c, :AARRGGBB))
 
 # Spreadsheet theme-index slot for each SchemeColor token spelling.
 const _THEME_SLOT = Dict(:bg1 => "lt1", :tx1 => "dk1", :bg2 => "lt2", :tx2 => "dk2")
 
 _theme_index(token::Symbol)::Int =
-    findfirst(==(get(_THEME_SLOT, canonical_token(token), String(token))), THEME_COLOR_ORDER) - 1
+    findfirst(
+        ==(get(_THEME_SLOT, canonical_token(token), String(token))), THEME_COLOR_ORDER
+    ) - 1
 
 # The `tint` that gives `sc` in a spreadsheet `<color theme="N" tint="t"/>`. Only
 # the lighter/darker shades of Excel's palette have one: Excel's tint lightens
@@ -47,8 +42,11 @@ function _theme_tint_or_nothing(sc::SchemeColor)::Union{Nothing,Float64}
     isempty(t) && return 0.0
     if length(t) == 1 && first(t[1]) === :lumMod && 0 <= last(t[1]) <= 100
         return last(t[1]) / 100 - 1
-    elseif length(t) == 2 && first(t[1]) === :lumMod && first(t[2]) === :lumOff &&
-           0 <= last(t[2]) <= 100 && isapprox(last(t[1]) + last(t[2]), 100)
+    elseif length(t) == 2 &&
+        first(t[1]) === :lumMod &&
+        first(t[2]) === :lumOff &&
+        0 <= last(t[2]) <= 100 &&
+        isapprox(last(t[1]) + last(t[2]), 100)
         return last(t[2]) / 100
     end
     return nothing
@@ -57,10 +55,13 @@ end
 function _theme_tint(sc::SchemeColor)::Float64
     t = _theme_tint_or_nothing(sc)
     isnothing(t) || return t
-    throw(XLSXError(
-        "$(sprint(show, sc)) cannot be used here. A theme color in a cell, conditional " *
-        "format or rich text can only be made darker, with `lumMod` alone (0 to 100), or " *
-        "lighter, with `lumMod` and `lumOff` adding to 100. Give an RGB color instead."))
+    return throw(
+        XLSXError(
+            "$(sprint(show, sc)) cannot be used here. A theme color in a cell, conditional " *
+            "format or rich text can only be made darker, with `lumMod` alone (0 to 100), or " *
+            "lighter, with `lumMod` and `lumOff` adding to 100. Give an RGB color instead.",
+        ),
+    )
 end
 
 """
@@ -72,21 +73,32 @@ A `SchemeColor`, or a theme token as a String or Symbol (`"accent2"`, `:tx1`),
 is a theme color, as in charts.
 """
 function _color_atts(c::SchemeColor)::Vector{Pair{String,String}}
-    idx  = string(_theme_index(c.token))
+    idx = string(_theme_index(c.token))
     tint = _theme_tint(c)
     return iszero(tint) ? ["theme" => idx] : ["theme" => idx, "tint" => string(tint)]
 end
-_color_atts(c::Union{AbstractString,Symbol}) =
-    Symbol(c) in SCHEME_TOKENS ? _color_atts(SchemeColor(Symbol(c))) : ["rgb" => get_color(c)]
+function _color_atts(c::Union{AbstractString,Symbol})
+    return if Symbol(c) in SCHEME_TOKENS
+        _color_atts(SchemeColor(Symbol(c)))
+    else
+        ["rgb" => get_color(c)]
+    end
+end
 _color_atts(c::Colors.Colorant) = ["rgb" => get_color(c)]
-_color_atts(c) = throw(XLSXError(
-    "Invalid color specified: $(repr(c)). Give a color name from Colors.jl, a hex color " *
-    "as RRGGBB or AARRGGBB, a theme color name such as `accent1`, a Colors.jl " *
-    "`Colorant` or a `SchemeColor`."))
+function _color_atts(c)
+    return throw(
+        XLSXError(
+            "Invalid color specified: $(repr(c)). Give a color name from Colors.jl, a hex color " *
+            "as RRGGBB or AARRGGBB, a theme color name such as `accent1`, a Colors.jl " *
+            "`Colorant` or a `SchemeColor`.",
+        ),
+    )
+end
 
 # A spreadsheet color element, e.g. `<color theme="4" tint="0.4"/>`, for any `CellColor`.
-_color_element(tag::AbstractString, c) =
-    XML.Element(tag; (Symbol(k) => v for (k, v) in _color_atts(c))...)
+function _color_element(tag::AbstractString, c)
+    return XML.Element(tag; (Symbol(k) => v for (k, v) in _color_atts(c))...)
+end
 
 # Canonical form of a color for comparing and hashing: its `<color>` attributes, so
 # "red", :red and colorant"red" are one color. A SchemeColor a cell cannot express
@@ -94,22 +106,80 @@ _color_element(tag::AbstractString, c) =
 _cell_color_key(c::SchemeColor) = isnothing(_theme_tint_or_nothing(c)) ? c : _color_atts(c)
 _cell_color_key(c) = _color_atts(c)
 
-_is_theme_color(c) = c isa SchemeColor ||
-    (c isa Union{AbstractString,Symbol} && Symbol(c) in SCHEME_TOKENS)
+function _is_theme_color(c)
+    return c isa SchemeColor ||
+           (c isa Union{AbstractString,Symbol} && Symbol(c) in SCHEME_TOKENS)
+end
 
 # Throws if `c` is not a color in any form XLSX.jl accepts.
 _check_color(c) = (_cell_color_key(c); nothing)
 
 # This is Excel's 64-entry legacy indexed color palette
 const INDEXED_PALETTE = [
-    "000000", "FFFFFF", "FF0000", "00FF00", "0000FF", "FFFF00", "FF00FF", "00FFFF",
-    "000000", "FFFFFF", "FF0000", "00FF00", "0000FF", "FFFF00", "FF00FF", "00FFFF",
-    "800000", "008000", "000080", "808000", "800080", "008080", "C0C0C0", "808080",
-    "9999FF", "993366", "FFFFCC", "CCFFFF", "660066", "FF8080", "0066CC", "CCCCFF",
-    "000080", "FF00FF", "FFFF00", "00FFFF", "800080", "800000", "008080", "0000FF",
-    "00CCFF", "CCFFFF", "CCFFCC", "FFFF99", "99CCFF", "FF99CC", "CC99FF", "FFCC99",
-    "3366FF", "33CCCC", "99CC00", "FFCC00", "FF9900", "FF6600", "666699", "969696",
-    "003366", "339966", "003300", "333300", "993300", "993366", "333399", "333333"
+    "000000",
+    "FFFFFF",
+    "FF0000",
+    "00FF00",
+    "0000FF",
+    "FFFF00",
+    "FF00FF",
+    "00FFFF",
+    "000000",
+    "FFFFFF",
+    "FF0000",
+    "00FF00",
+    "0000FF",
+    "FFFF00",
+    "FF00FF",
+    "00FFFF",
+    "800000",
+    "008000",
+    "000080",
+    "808000",
+    "800080",
+    "008080",
+    "C0C0C0",
+    "808080",
+    "9999FF",
+    "993366",
+    "FFFFCC",
+    "CCFFFF",
+    "660066",
+    "FF8080",
+    "0066CC",
+    "CCCCFF",
+    "000080",
+    "FF00FF",
+    "FFFF00",
+    "00FFFF",
+    "800080",
+    "800000",
+    "008080",
+    "0000FF",
+    "00CCFF",
+    "CCFFFF",
+    "CCFFCC",
+    "FFFF99",
+    "99CCFF",
+    "FF99CC",
+    "CC99FF",
+    "FFCC99",
+    "3366FF",
+    "33CCCC",
+    "99CC00",
+    "FFCC00",
+    "FF9900",
+    "FF6600",
+    "666699",
+    "969696",
+    "003366",
+    "339966",
+    "003300",
+    "333300",
+    "993300",
+    "993366",
+    "333399",
+    "333333",
 ]
 
 # Order required by the `theme` attribute on OOXML <color> elements.
@@ -120,9 +190,18 @@ const INDEXED_PALETTE = [
 # actually round-trips themes (e.g. ClosedXML maps Light1Color -> Background1 (index 0) and
 # Dark1Color -> Text1 (index 1) in XLWorkbook_Load.cs).
 const THEME_COLOR_ORDER = [
-    "lt1", "dk1", "lt2", "dk2",
-    "accent1", "accent2", "accent3", "accent4", "accent5", "accent6",
-    "hlink", "folHlink"
+    "lt1",
+    "dk1",
+    "lt2",
+    "dk2",
+    "accent1",
+    "accent2",
+    "accent3",
+    "accent4",
+    "accent5",
+    "accent6",
+    "hlink",
+    "folHlink",
 ]
 
 # Pull the RGB hex value out of a <a:dk1>/<a:lt1>/.../<a:accent6> element, which wraps
@@ -167,8 +246,9 @@ end
 # Unlike `clrScheme`, a missing `fontScheme` is not fatal: nothing downstream
 # needs a font the way `resolveColor` needs a palette, and `get_theme_fonts`
 # reads an absent scheme as "no theme fonts" rather than a broken workbook.
-_fontscheme_element(wb::Workbook) =
-    first_element_with_tag(_themeelements_element(wb), "fontScheme")
+function _fontscheme_element(wb::Workbook)
+    return first_element_with_tag(_themeelements_element(wb), "fontScheme")
+end
 
 """
     theme_fill_style(wb::Workbook, idx) -> Union{Nothing,XML.Node}
@@ -179,12 +259,19 @@ theme's `fmtScheme/fillStyleLst` for 1 to 999, entry `idx - 1000` of its
 theme does not have, or for a workbook without a theme. The entry is a fill
 element such as `a:solidFill`, whose colour is usually the `phClr` placeholder.
 """
-function theme_fill_style(wb::Workbook, idx::Union{Nothing,Integer})::Union{Nothing,XML.Node}
+function theme_fill_style(
+    wb::Workbook, idx::Union{Nothing,Integer}
+)::Union{Nothing,XML.Node}
     isnothing(idx) && return nothing
     has_relationship_by_type(wb, THEME_RELATIONSHIP_TYPE) || return nothing
     fmt = first_element_with_tag(_themeelements_element(wb), "fmtScheme")
-    list, k = 1 <= idx <= 999 ? ("fillStyleLst", idx) :
-              idx >= 1001     ? ("bgFillStyleLst", idx - 1000) : (nothing, 0)
+    list, k = if 1 <= idx <= 999
+        ("fillStyleLst", idx)
+    elseif idx >= 1001
+        ("bgFillStyleLst", idx - 1000)
+    else
+        (nothing, 0)
+    end
     lst = isnothing(list) ? nothing : first_element_with_tag(fmt, list)
     isnothing(lst) && return nothing
     els = collect(XML.eachelement(lst))
@@ -228,7 +315,11 @@ end
 # Convert theme + tint to RGB, using the workbook's actual theme colors.
 function resolve_theme_color(wb::Workbook, theme_index::Int, tint::Float64)
     colors = get_theme_colors(wb)
-    (theme_index < 0 || theme_index >= length(colors)) && throw(XLSXError("Invalid theme color index: $theme_index (expected 0..$(length(colors)-1))"))
+    (theme_index < 0 || theme_index >= length(colors)) && throw(
+        XLSXError(
+            "Invalid theme color index: $theme_index (expected 0..$(length(colors)-1))"
+        ),
+    )
     base = parse(UInt32, colors[theme_index + 1]; base=16)
 
     r = apply_tint(UInt8(base >> 16), tint)
@@ -237,9 +328,9 @@ function resolve_theme_color(wb::Workbook, theme_index::Int, tint::Float64)
 
     buf = IOBuffer()
     print(buf, "FF")
-    print(buf, uppercase(string(r, base=16, pad=2)))
-    print(buf, uppercase(string(g, base=16, pad=2)))
-    print(buf, uppercase(string(b, base=16, pad=2)))
+    print(buf, uppercase(string(r; base=16, pad=2)))
+    print(buf, uppercase(string(g; base=16, pad=2)))
+    print(buf, uppercase(string(b; base=16, pad=2)))
     return String(take!(buf))
 end
 
@@ -265,12 +356,18 @@ const DEFAULT_THEME = """
 function theme_xmlroot(workbook::Workbook)
     if workbook.theme_xroot === nothing
         if has_relationship_by_type(workbook, THEME_RELATIONSHIP_TYPE)
-            theme_target = get_relationship_target_by_type("xl", workbook, THEME_RELATIONSHIP_TYPE)
+            theme_target = get_relationship_target_by_type(
+                "xl", workbook, THEME_RELATIONSHIP_TYPE
+            )
             theme_root = xmlroot(get_xlsxfile(workbook), theme_target)
 
             ns = _own_namespace(xml_root_element(theme_root))
             ns == NS_A || throw(XLSXError("Unsupported theme XML namespace $ns."))
-            localname(xml_root_element(theme_root)) != "theme" && throw(XLSXError("Malformed package. Expected root node named `theme` in `theme1.xml`."))
+            localname(xml_root_element(theme_root)) != "theme" && throw(
+                XLSXError(
+                    "Malformed package. Expected root node named `theme` in `theme1.xml`.",
+                ),
+            )
             workbook.theme_xroot = theme_root
         else
             workbook.theme_xroot = parse(DEFAULT_THEME, XML.Node)
@@ -316,11 +413,15 @@ julia> resolveColor(sh, getFill(sh, "D17").fill["patternFill"]; prefix="fg")
 ```
 """
 function resolveColor end
-resolveColor(ws::Worksheet, atts::AbstractDict; prefix::AbstractString="") = resolveColor(get_workbook(ws), atts; prefix)
-resolveColor(xl::XLSXFile, atts::AbstractDict; prefix::AbstractString="") = resolveColor(get_workbook(xl), atts; prefix)
+function resolveColor(ws::Worksheet, atts::AbstractDict; prefix::AbstractString="")
+    return resolveColor(get_workbook(ws), atts; prefix)
+end
+function resolveColor(xl::XLSXFile, atts::AbstractDict; prefix::AbstractString="")
+    return resolveColor(get_workbook(xl), atts; prefix)
+end
 function resolveColor(wb::Workbook, atts::AbstractDict; prefix::AbstractString="")::String
-    if haskey(atts, prefix*"rgb")
-        raw = uppercase(strip(atts[prefix*"rgb"]))
+    if haskey(atts, prefix * "rgb")
+        raw = uppercase(strip(atts[prefix * "rgb"]))
         if length(raw) == 6
             return "FF" * raw
         elseif length(raw) == 8
@@ -329,14 +430,14 @@ function resolveColor(wb::Workbook, atts::AbstractDict; prefix::AbstractString="
             throw(XLSXError("Invalid rgb color format: $raw"))
         end
 
-    elseif haskey(atts, prefix*"theme")
-        rawtheme = strip(atts[prefix*"theme"])
+    elseif haskey(atts, prefix * "theme")
+        rawtheme = strip(atts[prefix * "theme"])
         theme = tryparse(Int, rawtheme)
         isnothing(theme) && throw(XLSXError("Invalid theme index: $rawtheme"))
 
         tint = 0.0
-        if haskey(atts, prefix*"tint")
-            rawt = strip(atts[prefix*"tint"])
+        if haskey(atts, prefix * "tint")
+            rawt = strip(atts[prefix * "tint"])
             tint = tryparse(Float64, rawt)
             if isnothing(tint) || !isfinite(tint)
                 throw(XLSXError("Invalid tint value: $rawt. Must be between -1.0 and 1.0."))
@@ -346,18 +447,26 @@ function resolveColor(wb::Workbook, atts::AbstractDict; prefix::AbstractString="
 
         return resolve_theme_color(wb, theme, tint)
 
-    elseif haskey(atts, prefix*"indexed")
-        rawidx = strip(atts[prefix*"indexed"])
+    elseif haskey(atts, prefix * "indexed")
+        rawidx = strip(atts[prefix * "indexed"])
         idx = tryparse(Int, rawidx)
-        isnothing(idx) && throw(XLSXError("Invalid indexed color index: $rawidx. Must be an integer between 0 and $(length(INDEXED_PALETTE)-1)."))
+        isnothing(idx) && throw(
+            XLSXError(
+                "Invalid indexed color index: $rawidx. Must be an integer between 0 and $(length(INDEXED_PALETTE)-1).",
+            ),
+        )
         idx == 64 && return "FF000000"   # system foreground, which Excel writes for default borders and text
         idx == 65 && return "FFFFFFFF"   # system background
         if idx < 0 || idx >= length(INDEXED_PALETTE)
-            throw(XLSXError("Invalid indexed color index: $idx. Must be between 0 and $(length(INDEXED_PALETTE)-1)."))
+            throw(
+                XLSXError(
+                    "Invalid indexed color index: $idx. Must be between 0 and $(length(INDEXED_PALETTE)-1).",
+                ),
+            )
         end
-        return "FF" * INDEXED_PALETTE[idx+1]
+        return "FF" * INDEXED_PALETTE[idx + 1]
 
-    elseif haskey(atts, prefix*"auto")
+    elseif haskey(atts, prefix * "auto")
         return "FF000000"
     else
         return "FF000000"
@@ -388,7 +497,6 @@ function get_theme_color_map(wb::Workbook)::Dict{String,String}
     end
     return wb.theme_color_map
 end
-
 
 """
     get_theme_fonts(wb::Workbook) -> Dict{String,String}
@@ -435,8 +543,13 @@ the same as the caller's font being unset — check `startswith(tf, '+')` first
 if the distinction matters.
 """
 resolve_theme_font(::Workbook, ::Nothing) = nothing
-resolve_theme_font(wb::Workbook, typeface::AbstractString) =
-    startswith(typeface, '+') ? get(get_theme_fonts(wb), typeface, nothing) : typeface
+function resolve_theme_font(wb::Workbook, typeface::AbstractString)
+    return if startswith(typeface, '+')
+        get(get_theme_fonts(wb), typeface, nothing)
+    else
+        typeface
+    end
+end
 
 """
 Apply the DrawingML color transforms to an "RRGGBB" hex string, in document
@@ -447,8 +560,9 @@ via Colors.jl rather than with the spreadsheet `apply_tint` algorithm: Excel's
 `<color tint="...">` and DrawingML's transforms are different operations and
 give different results.
 """
-function apply_drawingml_transforms(hex::AbstractString,
-                                    transforms::Vector{Pair{Symbol,Int}})
+function apply_drawingml_transforms(
+    hex::AbstractString, transforms::Vector{Pair{Symbol,Int}}
+)
     c = Colors.RGB{Float64}(parse(Colors.Colorant, "#" * hex))
     alpha = 1.0
 
@@ -462,8 +576,10 @@ function apply_drawingml_transforms(hex::AbstractString,
             kind === :lumMod && (l *= p)
             kind === :lumOff && (l += p)
             kind === :satMod && (s *= p)
-            c = convert(Colors.RGB{Float64},
-                        Colors.HSL{Float64}(h.h, clamp(s, 0.0, 1.0), clamp(l, 0.0, 1.0)))
+            c = convert(
+                Colors.RGB{Float64},
+                Colors.HSL{Float64}(h.h, clamp(s, 0.0, 1.0), clamp(l, 0.0, 1.0)),
+            )
         elseif kind === :shade
             c = _linear_map(c, x -> x * p)
         elseif kind === :tint
@@ -474,13 +590,14 @@ function apply_drawingml_transforms(hex::AbstractString,
         # silently applied wrongly. The raw element is preserved regardless.
     end
 
-    return Colors.hex(Colors.RGB{Float64}(clamp(c.r, 0, 1),
-                                          clamp(c.g, 0, 1),
-                                          clamp(c.b, 0, 1)), :RRGGBB), alpha
+    return Colors.hex(
+        Colors.RGB{Float64}(clamp(c.r, 0, 1), clamp(c.g, 0, 1), clamp(c.b, 0, 1)), :RRGGBB
+    ),
+    alpha
 end
 
 @inline _srgb_to_linear(x) = x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055)^2.4
-@inline _linear_to_srgb(x) = x <= 0.0031308 ? x * 12.92 : 1.055 * x^(1/2.4) - 0.055
+@inline _linear_to_srgb(x) = x <= 0.0031308 ? x * 12.92 : 1.055 * x^(1 / 2.4) - 0.055
 
 function _linear_map(c::Colors.RGB{Float64}, f)
     r = _linear_to_srgb(clamp(f(_srgb_to_linear(c.r)), 0.0, 1.0))
@@ -488,5 +605,4 @@ function _linear_map(c::Colors.RGB{Float64}, f)
     b = _linear_to_srgb(clamp(f(_srgb_to_linear(c.b)), 0.0, 1.0))
     return Colors.RGB{Float64}(r, g, b)
 end
-
 

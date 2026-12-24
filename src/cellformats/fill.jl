@@ -63,26 +63,30 @@ julia> getFill(xf, "Sheet1!A1")
 ```
 """
 function getFill end
-getFill(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,CellFill} = process_get_sheetcell(getFill, xl, sheetcell)
-getFill(ws::Worksheet, cellref::CellRef)::Union{Nothing,CellFill} = process_get_cellref(getFill, ws, cellref)
+getFill(xl::XLSXFile, sheetcell::AbstractString)::Union{Nothing,CellFill} =
+    process_get_sheetcell(getFill, xl, sheetcell)
+getFill(ws::Worksheet, cellref::CellRef)::Union{Nothing,CellFill} =
+    process_get_cellref(getFill, ws, cellref)
 getFill(ws::Worksheet, cr::AbstractString) = process_get_cellname(getFill, ws, cr)
 getFill(ws::Worksheet, row::Integer, col::Integer) = getFill(ws, CellRef(row, col))
-getDefaultFill(ws::Worksheet) = getFill(get_workbook(ws), styles_cell_xf(get_workbook(ws), 0))
+function getDefaultFill(ws::Worksheet)
+    return getFill(get_workbook(ws), styles_cell_xf(get_workbook(ws), 0))
+end
 
 function getFill(wb::Workbook, cell_style::XML.Node)::Union{Nothing,CellFill}
     _require_cache(wb, "get fill")
 
     haskey(cell_style, "fillId") || return nothing
 
-    fillid_int  = parse(Int, cell_style["fillId"])
+    fillid_int = parse(Int, cell_style["fillId"])
     applyfill = haskey(cell_style, "applyFill") ? cell_style["applyFill"] : "0"
     fill_nodes = get_fills_nodes(wb)
     current_fill = fill_nodes[fillid_int + 1]  # fillId is zero-based
-    fill_atts    = Dict{String,Union{Dict{String,String},Nothing}}()
+    fill_atts = Dict{String,Union{Dict{String,String},Nothing}}()
 
     for pattern in xml_elements(current_fill)
         tag = localname(pattern)
-        a   = XML.attributes(pattern)
+        a = XML.attributes(pattern)
         if isnothing(a) || isempty(a)
             fill_atts[tag] = nothing
         else
@@ -145,25 +149,34 @@ function _setFill(sh::Worksheet, cellref::CellRef; spec::FillSpec)::Int
     _require_writable(sh, "set fill")
 
     # Validate before any work
-    !isnothing(pattern) && pattern ∉ VALID_FILL_PATTERNS &&
-        throw(XLSXError("Invalid pattern: $pattern. Must be one of: $(join(VALID_FILL_PATTERNS, ", "))."))
+    !isnothing(pattern) &&
+        pattern ∉ VALID_FILL_PATTERNS &&
+        throw(
+            XLSXError(
+                "Invalid pattern: $pattern. Must be one of: $(join(VALID_FILL_PATTERNS, ", ")).",
+            ),
+        )
 
     cell, allXfNodes = _format_target(sh, cellref, "fill")
     # Worked out once for each starting style in the call (see `StyleMemo`).
-    new_fillid, newstyle = get!(() -> _restyle_fill(sh, allXfNodes, cell.style, spec), spec.memo, cell.style)
+    new_fillid, newstyle = get!(
+        () -> _restyle_fill(sh, allXfNodes, cell.style, spec), spec.memo, cell.style
+    )
     _updatecell!(sh, cell; style=newstyle)
 
     return new_fillid
 end
 
 # The fill id, and the style, that `setFill` gives a cell of style `style`.
-function _restyle_fill(sh::Worksheet, allXfNodes::Vector{XML.Node}, style::UInt32, spec::FillSpec)::Tuple{Int,UInt32}
+function _restyle_fill(
+    sh::Worksheet, allXfNodes::Vector{XML.Node}, style::UInt32, spec::FillSpec
+)::Tuple{Int,UInt32}
     (; pattern, fgColor, bgColor) = spec
-    wb   = get_workbook(sh)
+    wb = get_workbook(sh)
     pfx = _styles_prefix(sh)
 
-    cell_style   = styles_cell_xf(allXfNodes, style)
-    cell_fill    = getFill(wb, cell_style)
+    cell_style = styles_cell_xf(allXfNodes, style)
+    cell_fill = getFill(wb, cell_style)
     old_fill_atts = something(cell_fill.fill["patternFill"], Dict{String,String}())   # openpyxl's `<patternFill/>` has none
 
     patternFill = Dict{String,String}()
@@ -187,11 +200,19 @@ function _restyle_fill(sh::Worksheet, allXfNodes::Vector{XML.Node}, style::UInt3
         end
     end
 
-    new_fill_atts = Dict{String,Union{Dict{String,String},Nothing}}("patternFill" => patternFill)
-    fill_node  = buildNode("fill", new_fill_atts, pfx)
+    new_fill_atts = Dict{String,Union{Dict{String,String},Nothing}}(
+        "patternFill" => patternFill
+    )
+    fill_node = buildNode("fill", new_fill_atts, pfx)
     new_fillid = styles_add_cell_attribute(wb, fill_node, "fills")
 
-    newstyle   = update_template_xf(sh, allXfNodes, CellDataFormat(style), ["fillId", "applyFill"], [string(new_fillid), "1"]).id
+    newstyle = update_template_xf(
+        sh,
+        allXfNodes,
+        CellDataFormat(style),
+        ["fillId", "applyFill"],
+        [string(new_fillid), "1"],
+    ).id
     return new_fillid, newstyle
 end
 
@@ -243,4 +264,6 @@ julia> setUniformFill(sh, "B2,A5:D22")               # Copy `Fill` from B2 to ce
 ```
 """
 function setUniformFill end
-define_uniform_spec_methods(:setUniformFill, :_setUniformFill, :_setFill, :FillSpec, ["fillId", "applyFill"])
+define_uniform_spec_methods(
+    :setUniformFill, :_setUniformFill, :_setFill, :FillSpec, ["fillId", "applyFill"]
+)

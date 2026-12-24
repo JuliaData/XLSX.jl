@@ -72,6 +72,8 @@ makedocs(
         "Migration Guide" => "migration.md",
     ],
     checkdocs = :public,
+    # The shared core has docstrings of its own. The manual shows this package's names for it.
+    checkdocs_ignored_modules = [XLSX.SheetCore],
     # External links are checked only when asked, as they depend on other sites being up:
     # the CI job "Documentation links" sets DOCUMENTER_LINKCHECK=true.
     linkcheck = get(ENV, "DOCUMENTER_LINKCHECK", "false") == "true",

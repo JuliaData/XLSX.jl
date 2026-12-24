@@ -10,7 +10,7 @@
 # - A table all of whose rows (columns) are deleted is deleted.
 # - Deleting a table's header row, its totals row or all its data rows, without
 #   the rest of it, is refused: a table must keep them. (Excel turns off the
-#   totals row; here, use `removetotals!` first.)
+#   totals row; here, use `deletetotals!` first.)
 #
 # References to a deleted table, or to its deleted columns (`Sales[Amount]`),
 # become #REF! in every formula, name, conditional format, validation and chart.
@@ -21,8 +21,11 @@
 function _plan_table_edits(ws::Worksheet, e::RowColEdit)::Vector{Tuple{Table,Symbol}}
     plan = Tuple{Table,Symbol}[]
     for t in tables(ws)
-        lo, hi = e.axis === :row ? (row_number(t.ref.start), row_number(t.ref.stop)) :
-                                   (column_number(t.ref.start), column_number(t.ref.stop))
+        lo, hi = if e.axis === :row
+            (row_number(t.ref.start), row_number(t.ref.stop))
+        else
+            (column_number(t.ref.start), column_number(t.ref.stop))
+        end
         if e.count < 0
             last = _edit_last_deleted(e)
             if e.at <= lo && hi <= last
@@ -31,13 +34,26 @@ function _plan_table_edits(ws::Worksheet, e::RowColEdit)::Vector{Tuple{Table,Sym
             end
             if e.axis === :row && !(hi < e.at || lo > last)
                 gone(r) = e.at <= r <= last
-                t.has_header_row && gone(lo) &&
-                    throw(XLSXError("Cannot delete row $lo: it is the header row of table `$(t.name)`. Delete the whole table's rows, or the table, instead."))
-                t.has_totals_row && gone(hi) &&
-                    throw(XLSXError("Cannot delete row $hi: it is the totals row of table `$(t.name)`. Remove it with `removetotals!` first."))
+                t.has_header_row &&
+                    gone(lo) &&
+                    throw(
+                        XLSXError(
+                            "Cannot delete row $lo: it is the header row of table `$(t.name)`. Delete the whole table's rows, or the table, instead.",
+                        ),
+                    )
+                t.has_totals_row &&
+                    gone(hi) &&
+                    throw(
+                        XLSXError(
+                            "Cannot delete row $hi: it is the totals row of table `$(t.name)`. Remove it with `deletetotals!` first.",
+                        ),
+                    )
                 first_data, last_data = lo + t.has_header_row, hi - t.has_totals_row
-                all(gone, first_data:last_data) &&
-                    throw(XLSXError("Cannot delete rows $first_data to $last_data: they are all the data rows of table `$(t.name)`, which must keep at least one."))
+                all(gone, first_data:last_data) && throw(
+                    XLSXError(
+                        "Cannot delete rows $first_data to $last_data: they are all the data rows of table `$(t.name)`, which must keep at least one.",
+                    ),
+                )
             end
         end
         push!(plan, (t, :move))
@@ -50,14 +66,16 @@ function _delete_tables!(plan, dead::Dict{String,Union{Nothing,Set{String}}})
     for (t, action) in plan
         action === :delete || continue
         dead[uppercase(t.name)] = nothing
-        _deletetable!(t; convert_refs = false)   # its references become #REF!, as in Excel
+        _deletetable!(t; convert_refs=false)   # its references become #REF!, as in Excel
     end
     return nothing
 end
 
 # Move the other tables' parts for edit `e`, after the cells have moved. Columns
 # deleted from a table are noted in `dead`.
-function _move_tables!(ws::Worksheet, plan, e::RowColEdit, dead::Dict{String,Union{Nothing,Set{String}}})
+function _move_tables!(
+    ws::Worksheet, plan, e::RowColEdit, dead::Dict{String,Union{Nothing,Set{String}}}
+)
     xf = get_xlsxfile(ws)
     for (t, action) in plan
         action === :move || continue
@@ -69,7 +87,14 @@ function _move_tables!(ws::Worksheet, plan, e::RowColEdit, dead::Dict{String,Uni
             n in ("autoFilter", "sortState") || continue
             if n == "autoFilter"   # the table's header and data rows: all but a totals row
                 rng = CellRange(root["ref"])
-                el["ref"] = string(CellRange(rng.start, CellRef(row_number(rng.stop) - t.has_totals_row, column_number(rng.stop))))
+                el["ref"] = string(
+                    CellRange(
+                        rng.start,
+                        CellRef(
+                            row_number(rng.stop) - t.has_totals_row, column_number(rng.stop)
+                        ),
+                    ),
+                )
             else
                 _shift_attr!(el, "ref", e)
             end
@@ -106,13 +131,19 @@ function _edit_table_columns!(ws::Worksheet, t::Table, root::XML.Node, e::RowCol
             end
             name = "Column$k"
             push!(names, uppercase(name))
-            push!(new, _xml_element(pfx * "tableColumn", ["id" => string(next_id), "name" => name]))
-            t.has_header_row && (ws[CellRef(row_number(t.ref.start), e.at + length(new) - 1)] = name)
+            push!(
+                new,
+                _xml_element(
+                    pfx * "tableColumn", ["id" => string(next_id), "name" => name]
+                ),
+            )
+            t.has_header_row &&
+                (ws[CellRef(row_number(t.ref.start), e.at + length(new) - 1)] = name)
             next_id += 1
         end
         kids = XML.children(cols_el)
         pos = findall(c -> XML.nodetype(c) == XML.Element, kids)
-        insert_at = j < length(pos) ? pos[j+1] : length(kids) + 1
+        insert_at = j < length(pos) ? pos[j + 1] : length(kids) + 1
         for (i, c) in enumerate(new)
             _insert_child!(cols_el, insert_at + i - 1, c)
         end
@@ -121,7 +152,7 @@ function _edit_table_columns!(ws::Worksheet, t::Table, root::XML.Node, e::RowCol
         last = _edit_last_deleted(e)
         gone = [left + i - 1 for i in eachindex(tcs) if e.at <= left + i - 1 <= last]
         isempty(gone) && return nothing
-        names = Set(uppercase(get(tcs[c-left+1], "name", "")) for c in gone)
+        names = Set(uppercase(get(tcs[c - left + 1], "name", "")) for c in gone)
         union!(get!(() -> Set{String}(), dead, uppercase(t.name)), names)
         _filter_elements!(cols_el, c -> uppercase(get(c, "name", "")) ∉ names)
         before(i) = count(c -> c - left < i, gone)
@@ -155,8 +186,14 @@ function _rewrite_table_formulas!(g::Function, xf::XLSXFile)
     wb = get_workbook(xf)
     for s in wb.sheets
         is_chartsheet(wb, s.name) && continue
-        for t in tables(s), c in xml_elements(first_element_with_tag(
-                xml_root_element(get_xml_data(xf, _table_part_path(s, t.name))), "tableColumns"))
+        for t in tables(s),
+            c in xml_elements(
+                first_element_with_tag(
+                    xml_root_element(get_xml_data(xf, _table_part_path(s, t.name))),
+                    "tableColumns",
+                ),
+            )
+
             for f in xml_elements(c)
                 localname(f) in _TABLE_FORMULA_ELEMENTS || continue
                 v = text_value(f)   # array formulas have an attribute
@@ -185,8 +222,16 @@ function _shift_table_formulas!(xf::XLSXFile, plan, e::RowColEdit)
         end
     end
     _rewrite_table_formulas!(xf) do f, own, t, element
-        rows = element == "calculatedColumnFormula" ? get(kept, uppercase(t.name), nothing) : nothing
-        return isnothing(rows) ? _shift_formula(f, e; own_sheet=own) : shift_excel_references(f, (rows, 0))
+        rows = if element == "calculatedColumnFormula"
+            get(kept, uppercase(t.name), nothing)
+        else
+            nothing
+        end
+        return if isnothing(rows)
+            _shift_formula(f, e; own_sheet=own)
+        else
+            shift_excel_references(f, (rows, 0))
+        end
     end
     return nothing
 end
@@ -194,12 +239,15 @@ end
 # `formula` with each structured reference to a dead table, or to a dead column of
 # one, made #REF!. `dead` maps a table's name (upper case) to its dead columns (upper
 # case), or `nothing` if the whole table is gone.
-function _kill_structured_refs(formula::AbstractString, dead::Dict{String,Union{Nothing,Set{String}}})::String
+function _kill_structured_refs(
+    formula::AbstractString, dead::Dict{String,Union{Nothing,Set{String}}}
+)::String
     isempty(dead) && return String(formula)
     return _map_structured_refs(formula) do name, spec
         haskey(dead, uppercase(name)) || return nothing   # another table
         cols = dead[uppercase(name)]
-        killed = isnothing(cols) || any(c -> uppercase(c) in cols, _structured_ref_columns(spec))
+        killed =
+            isnothing(cols) || any(c -> uppercase(c) in cols, _structured_ref_columns(spec))
         return killed ? "#REF!" : nothing
     end
 end
@@ -223,7 +271,8 @@ end
 # A string literal, or a table name followed by its bracketed specifier.
 const _RX_STRUCTURED_REF = Regex(
     "\"(?:[^\"]|\"\")*\"" *
-    "|(?<![\\p{L}\\p{N}_.\\\\])(?<table>[\\p{L}_\\\\][\\p{L}\\p{N}_.]*)(?<spec>(?<br>\\[(?:[^\\[\\]']|'.|(?&br))*\\]))")
+    "|(?<![\\p{L}\\p{N}_.\\\\])(?<table>[\\p{L}_\\\\][\\p{L}\\p{N}_.]*)(?<spec>(?<br>\\[(?:[^\\[\\]']|'.|(?&br))*\\]))",
+)
 
 # The column names in a structured reference's specifier: `[Col]`, `[[#This Row],[Col]]`,
 # `[[Col1]:[Col3]]`, with `'` escaping `[`, `]`, `#` and `'`. Special items (`#All`,
@@ -256,7 +305,9 @@ function _rewrite_structured_refs!(g::Function, xf::XLSXFile)
         is_chartsheet(wb, s.name) || _repoint_sheet_xml_formulas!(s, r"(?s)\A.+\z" => g)
     end
     for names in (wb.workbook_names, wb.worksheet_names), (k, v) in collect(names)
-        v.value isa String && startswith(v.value, '=') && (names[k] = DefinedNameValue(g(v.value), v.isabs, v.hidden))
+        v.value isa String &&
+            startswith(v.value, '=') &&
+            (names[k] = DefinedNameValue(g(v.value), v.isabs, v.hidden))
     end
     for mime in (MIME_CHART, MIME_CHARTEX), path in parts_with_content_type(xf, mime)
         _rewrite_chart_formulas!(g, xml_root_element(get_xml_data(xf, path)))

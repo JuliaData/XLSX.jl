@@ -259,7 +259,7 @@ julia> XLSX.setConditionalFormat(s, "C2:C5", :top10;
 0
 
 julia> XLSX.getConditionalFormats(s)
-3-element Vector{Pair{XLSX.CellRange, NamedTuple}}:
+3-element Vector{Pair{XLSX.SheetCore.CellRange, NamedTuple}}:
  C2:C5 => (type = "top10", priority = 3)
  B2:B5 => (type = "containsText", priority = 2)
  A2:A5 => (type = "cellIs", priority = 1)
@@ -902,7 +902,7 @@ julia> XLSX.setConditionalFormat(s, "A2:A5", :cellIs;
 0
 
 julia> XLSX.getConditionalFormats(s)
-3-element Vector{Pair{XLSX.CellRange, NamedTuple}}:
+3-element Vector{Pair{XLSX.SheetCore.CellRange, NamedTuple}}:
  A2:A5 => (type = "cellIs", priority = 3)
  A2:C5 => (type = "colorScale", priority = 1)
  A2:C5 => (type = "top10", priority = 2)
@@ -995,24 +995,24 @@ julia> XLSX.setConditionalFormat(s, "B1:B10", :cellIs; operator="greaterThan", v
 julia> XLSX.setConditionalFormat(s, "B1:B10", :containsBlanks);
 
 julia> XLSX.getConditionalFormats(s)
-3-element Vector{Pair{Union{XLSX.CellRange, XLSX.NonContiguousRange}, @NamedTuple{type::String, priority::Int64}}}:
+3-element Vector{Pair{Union{XLSX.SheetCore.CellRange, XLSX.SheetCore.NonContiguousRange{XLSX.SheetCore.ExcelStyle}}, @NamedTuple{type::String, priority::Int64}}}:
  A1:A10 => (type = "dataBar", priority = 1)
  B1:B10 => (type = "cellIs", priority = 2)
  B1:B10 => (type = "containsBlanks", priority = 3)
 ```
 
-[`XLSX.clearConditionalFormats`](@ref) removes every rule that lies entirely inside a
+[`XLSX.deleteConditionalFormats`](@ref) removes every rule that lies entirely inside a
 cell range, and returns how many it removed. A rule that reaches outside the range is
 left alone:
 
 ```jldoctest cfclear
-julia> XLSX.clearConditionalFormats(s, "B1:B10")
+julia> XLSX.deleteConditionalFormats(s, "B1:B10")
 2
 
-julia> XLSX.clearConditionalFormats(s, "A1:A5")      # the data bar covers A1:A10
+julia> XLSX.deleteConditionalFormats(s, "A1:A5")      # the data bar covers A1:A10
 0
 
-julia> XLSX.clearConditionalFormats(s, "A1:A10")
+julia> XLSX.deleteConditionalFormats(s, "A1:A10")
 1
 ```
 
@@ -1021,11 +1021,11 @@ height or width of the sheet, or several ranges separated by commas. `:` removes
 rule on the sheet:
 
 ```julia
-julia> XLSX.clearConditionalFormats(s, :)
+julia> XLSX.deleteConditionalFormats(s, :)
 ```
 
-`clearConditionalFormats` is public but not exported: call it as
-`XLSX.clearConditionalFormats`.
+`deleteConditionalFormats` is public but not exported: call it as
+`XLSX.deleteConditionalFormats`.
 
 ## See also
 

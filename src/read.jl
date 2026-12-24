@@ -19,94 +19,57 @@ options selected, as follows:
 # Name space conversion map for converting Strict OOXML files (ISO/IEC 29500) to Transitional format (ECMA-376)
 const STRICT_TO_TRANSITIONAL = Dict(
     # core markup
-    "http://purl.oclc.org/ooxml/spreadsheetml/main" =>
-        "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
-    "http://purl.oclc.org/ooxml/wordprocessingml/main" =>
-        "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
-    "http://purl.oclc.org/ooxml/presentationml/main" =>
-        "http://schemas.openxmlformats.org/presentationml/2006/main",
-    "http://purl.oclc.org/ooxml/drawingml/main" =>
-        "http://schemas.openxmlformats.org/drawingml/2006/main",
+    "http://purl.oclc.org/ooxml/spreadsheetml/main" => "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+    "http://purl.oclc.org/ooxml/wordprocessingml/main" => "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+    "http://purl.oclc.org/ooxml/presentationml/main" => "http://schemas.openxmlformats.org/presentationml/2006/main",
+    "http://purl.oclc.org/ooxml/drawingml/main" => "http://schemas.openxmlformats.org/drawingml/2006/main",
 
     # drawingml sub-namespaces
-    "http://purl.oclc.org/ooxml/drawingml/chartDrawing" =>
-        "http://schemas.openxmlformats.org/drawingml/2006/chartDrawing",
-    "http://purl.oclc.org/ooxml/drawingml/picture" =>
-        "http://schemas.openxmlformats.org/drawingml/2006/picture",
-    "http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing" =>
-        "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",
-    "http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing" =>
-        "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing",
-    "http://purl.oclc.org/ooxml/drawingml/diagram" =>
-        "http://schemas.openxmlformats.org/drawingml/2006/diagram",
-    "http://purl.oclc.org/ooxml/drawingml/lockedCanvas" =>
-        "http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas",
-    "http://purl.oclc.org/ooxml/schemaLibrary/main" =>
-        "http://schemas.openxmlformats.org/schemaLibrary/2006/main",
+    "http://purl.oclc.org/ooxml/drawingml/chartDrawing" => "http://schemas.openxmlformats.org/drawingml/2006/chartDrawing",
+    "http://purl.oclc.org/ooxml/drawingml/picture" => "http://schemas.openxmlformats.org/drawingml/2006/picture",
+    "http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing" => "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",
+    "http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing" => "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing",
+    "http://purl.oclc.org/ooxml/drawingml/diagram" => "http://schemas.openxmlformats.org/drawingml/2006/diagram",
+    "http://purl.oclc.org/ooxml/drawingml/lockedCanvas" => "http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas",
+    "http://purl.oclc.org/ooxml/schemaLibrary/main" => "http://schemas.openxmlformats.org/schemaLibrary/2006/main",
 
     # officeDocument and relationships
-    "http://purl.oclc.org/ooxml/officeDocument/relationships" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/worksheet" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/sharedStrings" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/styles" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/theme" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/chartsheet" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/drawing" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/extendedProperties" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/customProperties" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/printerSettings" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/printerSettings",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/calcChain" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/worksheet" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/sharedStrings" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/styles" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/theme" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/chartsheet" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/drawing" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/extendedProperties" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/customProperties" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/printerSettings" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/printerSettings",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/calcChain" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain",
 
     # docProps and vTypes
-    "http://purl.oclc.org/ooxml/officeDocument/extendedProperties" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties",
-    "http://purl.oclc.org/ooxml/officeDocument/docPropsVTypes" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes",
-    "http://purl.oclc.org/ooxml/officeDocument/customProperties" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties",
+    "http://purl.oclc.org/ooxml/officeDocument/extendedProperties" => "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties",
+    "http://purl.oclc.org/ooxml/officeDocument/docPropsVTypes" => "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes",
+    "http://purl.oclc.org/ooxml/officeDocument/customProperties" => "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties",
 
     # customXml, math, bibliography
-    "http://purl.oclc.org/ooxml/officeDocument/customXml" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/customXml",
-    "http://purl.oclc.org/ooxml/officeDocument/math" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/math",
-    "http://purl.oclc.org/ooxml/officeDocument/bibliography" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/bibliography",
+    "http://purl.oclc.org/ooxml/officeDocument/customXml" => "http://schemas.openxmlformats.org/officeDocument/2006/customXml",
+    "http://purl.oclc.org/ooxml/officeDocument/math" => "http://schemas.openxmlformats.org/officeDocument/2006/math",
+    "http://purl.oclc.org/ooxml/officeDocument/bibliography" => "http://schemas.openxmlformats.org/officeDocument/2006/bibliography",
 
-     # chart relationships
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/chart" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/image" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/hyperlink" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/table" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/pivotTable" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/pivotCacheDefinition" =>
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition",
+    # chart relationships
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/chart" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/image" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/hyperlink" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/table" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/pivotTable" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/pivotCacheDefinition" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition",
 
     # chart namespace
-    "http://purl.oclc.org/ooxml/drawingml/chart" =>
-        "http://schemas.openxmlformats.org/drawingml/2006/chart",
+    "http://purl.oclc.org/ooxml/drawingml/chart" => "http://schemas.openxmlformats.org/drawingml/2006/chart",
 
     # markup compatibility
-    "http://purl.oclc.org/ooxml/markup-compatibility/2006" =>
-        "http://schemas.openxmlformats.org/markup-compatibility/2006",
+    "http://purl.oclc.org/ooxml/markup-compatibility/2006" => "http://schemas.openxmlformats.org/markup-compatibility/2006",
 )
 
 # Apply _strict_to_transitional_node! to `node` and every element beneath it.
@@ -124,12 +87,11 @@ end
 @inline get_workbook(ws::Worksheet)::Workbook = get_xlsxfile(ws).workbook
 @inline get_workbook(xl::XLSXFile)::Workbook = xl.workbook
 
-
 function check_for_xlsx_file_format(filepath::AbstractString)
     !isfile(filepath) && throw(XLSXError("File $filepath not found."))
 
     open(filepath, "r") do io
-        check_for_xlsx_file_format(io, filepath)
+        return check_for_xlsx_file_format(io, filepath)
     end
 end
 
@@ -143,7 +105,7 @@ end
 @inline function _localname(t::AbstractString)
     n = ncodeunits(t)
     @inbounds for i in 1:n
-        codeunit(t, i) == 0x3a && return SubString(t, i+1)
+        codeunit(t, i) == 0x3a && return SubString(t, i + 1)
     end
     return t
 end
@@ -180,8 +142,10 @@ function _get_ns_prefix_from_string(xml_str::Union{String,Nothing})::Union{Strin
         # Found root element — scan its attributes for spreadsheet namespace
         for (k, v) in XML.eachattribute!(c)
             # Transitional, or Strict before it is converted (see STRICT_TO_TRANSITIONAL)
-            (v == "http://schemas.openxmlformats.org/spreadsheetml/2006/main" ||
-             v == "http://purl.oclc.org/ooxml/spreadsheetml/main") || continue
+            (
+                v == "http://schemas.openxmlformats.org/spreadsheetml/2006/main" ||
+                v == "http://purl.oclc.org/ooxml/spreadsheetml/main"
+            ) || continue
             # k is either "xmlns" (default ns) or "xmlns:prefix"
             k == "xmlns" && return nothing  # default namespace, no prefix
             return String(k)[7:end]  # strip "xmlns:" prefix
@@ -192,9 +156,11 @@ function _get_ns_prefix_from_string(xml_str::Union{String,Nothing})::Union{Strin
 end
 
 function get_prefix(ws::Worksheet)
-        internal_file_name = get_relationship_target_by_id("xl", get_workbook(ws), ws.relationship_id)
-        pfx = get_prefix(internal_file_name, get_xlsxfile(ws))
-        return something(pfx, "")
+    internal_file_name = get_relationship_target_by_id(
+        "xl", get_workbook(ws), ws.relationship_id
+    )
+    pfx = get_prefix(internal_file_name, get_xlsxfile(ws))
+    return something(pfx, "")
 end
 function get_prefix(file_name::String, xf::XLSXFile)::Union{Nothing,AbstractString}
     ns = get(xf.namespace, file_name, nothing)
@@ -240,13 +206,15 @@ function get_default_namespace(r::XML.Node)::String
         end
     end
 
-    throw(XLSXError("No default namespace found."))
+    return throw(XLSXError("No default namespace found."))
 end
 # The namespace of element `r` itself, from its own prefix and declarations, or "".
 function _own_namespace(r::XML.Node)::String
     t = XML.tag(r)
     i = findfirst(':', t)
-    return get(get_namespaces(r), isnothing(i) ? "" : String(SubString(t, 1, prevind(t, i))), "")
+    return get(
+        get_namespaces(r), isnothing(i) ? "" : String(SubString(t, 1, prevind(t, i))), ""
+    )
 end
 function get_namespaces(r::XML.Node)::Dict{String,String}
     nss = Dict{String,String}()
@@ -255,7 +223,7 @@ function get_namespaces(r::XML.Node)::Dict{String,String}
     for (key, value) in atts
         if startswith(key, "xmlns")
             colon_idx = findfirst(':', key)
-            nss[isnothing(colon_idx) ? "" : SubString(key, colon_idx+1)] = value
+            nss[isnothing(colon_idx) ? "" : SubString(key, colon_idx + 1)] = value
         end
     end
     return nss
@@ -265,11 +233,10 @@ function get_sst_prefix(ws::Worksheet)::String
     if isnothing(sst_pfx) || sst_pfx == ""
         sst_pfx = ""
     else
-        sst_pfx = sst_pfx*":"
+        sst_pfx = sst_pfx * ":"
     end
     return sst_pfx
 end
-
 
 # Determine if the file is a Strict OOXML file.
 function is_strict_ooxml(xf::XLSXFile)::Bool
@@ -297,7 +264,8 @@ function is_strict_ooxml(xf::XLSXFile)::Bool
         for el in xml_elements(rels)
             if localname(el) == "Relationship"
                 relattrs = XML.attributes(el)
-                if !isnothing(relattrs) && occursin("purl.oclc.org/ooxml", get(relattrs, "Type", ""))
+                if !isnothing(relattrs) &&
+                    occursin("purl.oclc.org/ooxml", get(relattrs, "Type", ""))
                     return true
                 end
             end
@@ -321,9 +289,11 @@ julia> xf = opentemplate("myExcelFile.xlsx")
 ```
 
 """
-opentemplate(source::Union{AbstractString,IO})::XLSXFile = open_or_read_xlsx(source, true, true, true)
+opentemplate(source::Union{AbstractString,IO})::XLSXFile =
+    open_or_read_xlsx(source, true, true, true)
 
-@inline open_xlsx_template(source::Union{AbstractString,IO})::XLSXFile = open_or_read_xlsx(source, true, true, true)
+@inline open_xlsx_template(source::Union{AbstractString,IO})::XLSXFile =
+    open_or_read_xlsx(source, true, true, true)
 
 """
     newxlsx([sheetname::AbstractString]; update_timestamp::Bool) :: XLSXFile
@@ -345,7 +315,8 @@ julia> xf = XLSX.newxlsx("MySheet")
 ```
 
 """
-newxlsx(sheetname::AbstractString=""; update_timestamp::Bool=true)::XLSXFile = open_empty_template(sheetname; update_timestamp)
+newxlsx(sheetname::AbstractString=""; update_timestamp::Bool=true)::XLSXFile =
+    open_empty_template(sheetname; update_timestamp)
 
 function fix_datestamp!(xf::XLSXFile)
     # Fix datestamp in blank.xlsx. It is specified in the file `docProps/core.xml`.
@@ -354,12 +325,13 @@ function fix_datestamp!(xf::XLSXFile)
     # The values in the file are `2018-05-22T02:41:32Z` and `2018-05-22T02:42:04Z` respectively.
     # Reset them to current date/time.
     f = "docProps/core.xml"
-    time_now=Dates.now(Dates.UTC)
+    time_now = Dates.now(Dates.UTC)
     date_format = Dates.dateformat"yyyy-mm-ddTHH:MM:SSZ"
     i, j = get_idces(xf.data[f], "cp:coreProperties", "dcterms:created")
-    any(isnothing, [i, j]) || (xf.data[f][i][j][1]=Dates.format(time_now, date_format))
+    any(isnothing, [i, j]) || (xf.data[f][i][j][1] = Dates.format(time_now, date_format))
     i, j = get_idces(xf.data[f], "cp:coreProperties", "dcterms:modified")
-    any(isnothing, [i, j]) || (xf.data[f][i][j][1]=Dates.format(time_now+Dates.Second(1), date_format))
+    any(isnothing, [i, j]) ||
+        (xf.data[f][i][j][1] = Dates.format(time_now + Dates.Second(1), date_format))
     return nothing
 end
 
@@ -369,7 +341,7 @@ const BLANK_XLSX_DATA = read(joinpath(@__DIR__, "data", "blank.xlsx"))
 function open_empty_template(
     sheetname::AbstractString="";
     empty_template_data::Vector{UInt8}=BLANK_XLSX_DATA,
-    update_timestamp::Bool=true
+    update_timestamp::Bool=true,
 )::XLSXFile
     xf = open_xlsx_template(IOBuffer(empty_template_data))
     xf[1].cache.is_full = true
@@ -393,7 +365,8 @@ Functionally equivalent to ``openxlsx(source; mode="r", enable_cache=true)`
 
 Consider using [`XLSX.openxlsx`](@ref) for lazy loading of Excel file contents.
 """
-@inline readxlsx(source::Union{AbstractString,IO})::XLSXFile = open_or_read_xlsx(source, true, true, false)
+@inline readxlsx(source::Union{AbstractString,IO})::XLSXFile =
+    open_or_read_xlsx(source, true, true, false)
 
 """
     openxlsx(f::F, source::Union{AbstractString, IO}; mode::AbstractString="r", enable_cache::Bool=true) where {F<:Function}
@@ -436,7 +409,6 @@ The `mode` argument controls how the file is opened. The following modes are all
 
     If `source` is an `IO`, its content is replaced in the same way, so it must be writable and seekable
     (e.g. `IOBuffer(bytes; read=true, write=true)`).
-
 
 !!! note
 
@@ -508,9 +480,12 @@ end
 
 See also [`XLSX.readxlsx`](@ref).
 """
-function openxlsx(f::F, source::Union{AbstractString,IO};
-    mode::AbstractString="r", enable_cache::Bool=true) where {F<:Function}
-
+function openxlsx(
+    f::F,
+    source::Union{AbstractString,IO};
+    mode::AbstractString="r",
+    enable_cache::Bool=true,
+) where {F<:Function}
     _read, _write = parse_file_mode(mode)
 
     if _read
@@ -528,14 +503,7 @@ function openxlsx(f::F, source::Union{AbstractString,IO};
     result = f(xf)
 
     if _write
-        if xf.template_type != NotATemplate
-            if isa(xf.source, AbstractString)
-                ext = xf.template_type == XLTMTemplate ? ".xlsm" : ".xlsx"
-                xf.source = splitext(xf.source)[1] * ext
-            end
-        end
-        xf.source isa IO && _reset_io_for_save!(xf.source)
-        writexlsx(xf.source, xf, overwrite=true)
+        _save_to_source!(xf)
     end
     return result
 end
@@ -561,10 +529,9 @@ XLSX.savexlsx(xf)
 
 ```
 """
-function openxlsx(source::Union{AbstractString,IO};
-    mode::AbstractString="r",
-    enable_cache::Bool=true)::XLSXFile
-
+function openxlsx(
+    source::Union{AbstractString,IO}; mode::AbstractString="r", enable_cache::Bool=true
+)::XLSXFile
     _read, _write = parse_file_mode(mode)
 
     if _read
@@ -608,7 +575,11 @@ function _strict_to_transitional_node!(node::XML.Node, filename::AbstractString)
             if haskey(STRICT_TO_TRANSITIONAL, v)
                 node[k] = STRICT_TO_TRANSITIONAL[v]
             else
-                throw(XLSXError("Unsupported strict OOXML namespace or relationship type: \"$v\" in $filename. Please open an issue at https://github.com/JuliaData/XLSX.jl/issues"))
+                throw(
+                    XLSXError(
+                        "Unsupported strict OOXML namespace or relationship type: \"$v\" in $filename. Please open an issue at https://github.com/JuliaData/XLSX.jl/issues",
+                    ),
+                )
             end
         end
     end
@@ -620,7 +591,7 @@ function _strict_ns_to_transitional(xml::String)::String
     for (strict_ns, transitional_ns) in STRICT_TO_TRANSITIONAL
         xml = replace(xml, strict_ns => transitional_ns)
     end
-    return replace(xml, r"\s+conformance\s*=\s*\"strict\""=>"")
+    return replace(xml, r"\s+conformance\s*=\s*\"strict\"" => "")
 end
 
 function convert_strict_to_transitional!(xf::XLSXFile, pass::Int)
@@ -647,7 +618,9 @@ function convert_strict_to_transitional!(xf::XLSXFile, pass::Int)
                 end
                 # The stub kept for `eachrow` (read-only, cache-on) needs the same fix.
                 if haskey(xf.sheet_stubs, filename)
-                    xf.sheet_stubs[filename] = _strict_ns_to_transitional(xf.sheet_stubs[filename])
+                    xf.sheet_stubs[filename] = _strict_ns_to_transitional(
+                        xf.sheet_stubs[filename]
+                    )
                 end
                 continue
             end
@@ -665,16 +638,21 @@ function convert_strict_to_transitional!(xf::XLSXFile, pass::Int)
     return nothing
 end
 
-function open_or_read_xlsx(source::Union{IO,AbstractString}, _read::Bool, enable_cache::Bool, _write::Bool;
-                            target_sheet::Union{Nothing,AbstractString,Integer}=nothing,
-                            load_formulas::Bool=true,
-                            split_sheets::Bool=true)::XLSXFile
-
+function open_or_read_xlsx(
+    source::Union{IO,AbstractString},
+    _read::Bool,
+    enable_cache::Bool,
+    _write::Bool;
+    target_sheet::Union{Nothing,AbstractString,Integer}=nothing,
+    load_formulas::Bool=true,
+    split_sheets::Bool=true,
+)::XLSXFile
     if _write
-        !(_read && enable_cache) && throw(XLSXError("Cache must be enabled for files in `write` mode."))
+        !(_read && enable_cache) &&
+            throw(XLSXError("Cache must be enabled for files in `write` mode."))
     end
     xf = XLSXFile(source, enable_cache, _write, load_formulas)
-    
+
     if source isa IO
         zip_io = ZipArchives.ZipReader(read(source))
     else
@@ -703,14 +681,21 @@ function open_or_read_xlsx(source::Union{IO,AbstractString}, _read::Bool, enable
     target_file = if !isnothing(target_sheet) && !_write
         wb = get_workbook(xf)
         ws = if target_sheet isa Integer
-            1 <= target_sheet <= length(wb.sheets) ||
-                throw(XLSXError("Sheet $target_sheet not found: $(xf.source) has $(length(wb.sheets)) sheet(s)."))
+            1 <= target_sheet <= length(wb.sheets) || throw(
+                XLSXError(
+                    "Sheet $target_sheet not found: $(xf.source) has $(length(wb.sheets)) sheet(s).",
+                ),
+            )
             wb.sheets[target_sheet]
         else
             s = _sheet_index(wb, target_sheet)
             isnothing(s) ? nothing : wb.sheets[s]
         end
-        isnothing(ws) ? nothing : get_relationship_target_by_id("xl", wb, ws.relationship_id)
+        if isnothing(ws)
+            nothing
+        else
+            get_relationship_target_by_id("xl", wb, ws.relationship_id)
+        end
     else
         nothing
     end
@@ -723,9 +708,13 @@ function open_or_read_xlsx(source::Union{IO,AbstractString}, _read::Bool, enable
     for sheet in get_workbook(xf).sheets
         if isnothing(sheet.dimension)
             # Only compute dimension for sheets that were loaded
-            if isnothing(target_file) || 
-                get_relationship_target_by_id("xl", get_workbook(xf), sheet.relationship_id) == target_file
-                sheet.dimension = read_worksheet_dimension(xf, sheet.relationship_id, sheet.name)
+            if isnothing(target_file) ||
+                get_relationship_target_by_id(
+                "xl", get_workbook(xf), sheet.relationship_id
+            ) == target_file
+                sheet.dimension = read_worksheet_dimension(
+                    xf, sheet.relationship_id, sheet.name
+                )
             end
         end
     end
@@ -749,7 +738,7 @@ function ensure_workbook_is_xlsx!(xf::XLSXFile)
     workbook_override = nothing
     default_xml_type = nothing
 
-     for child in XML.children(root)
+    for child in XML.children(root)
         name = localname(child)
 
         if name == "Override" && lowercase(child["PartName"]) == "/xl/workbook.xml"
@@ -760,19 +749,26 @@ function ensure_workbook_is_xlsx!(xf::XLSXFile)
         end
     end
 
-    ctype =
-        !isnothing(workbook_override) ? workbook_override["ContentType"] :
-        !isnothing(default_xml_type) ? default_xml_type :
+    ctype = if !isnothing(workbook_override)
+        workbook_override["ContentType"]
+    elseif !isnothing(default_xml_type)
+        default_xml_type
+    else
         throw(XLSXError("Malformed XLSX: workbook.xml content type not found."))
+    end
 
     # Passthrough types — no conversion needed
-    ctype == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml" && return nothing
-    ctype == "application/vnd.ms-excel.sheet.macroEnabled.main+xml"                       && return nothing
+    ctype == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml" &&
+        return nothing
+    ctype == "application/vnd.ms-excel.sheet.macroEnabled.main+xml" && return nothing
 
-   # Template types — convert to their workbook equivalent
+    # Template types — convert to their workbook equivalent
     template_conversions = (
         "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml" =>
-            ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", XLTXTemplate),
+            (
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+                XLTXTemplate,
+            ),
         "application/vnd.ms-excel.template.macroEnabled.main+xml" =>
             ("application/vnd.ms-excel.sheet.macroEnabled.main+xml", XLTMTemplate),
     )
@@ -795,20 +791,21 @@ function ensure_workbook_is_xlsx!(xf::XLSXFile)
     end
 
     # Unknown workbook type
-    throw(XLSXError("Unknown workbook content type: $ctype"))
+    return throw(XLSXError("Unknown workbook content type: $ctype"))
 end
-
 
 # See section 12.2 - Package Structure
 function check_minimum_requirements(xf::XLSXFile)
-    mandatory_files = ["_rels/.rels",
+    mandatory_files = [
+        "_rels/.rels",
         "xl/workbook.xml",
         "[Content_Types].xml",
-        "xl/_rels/workbook.xml.rels"
+        "xl/_rels/workbook.xml.rels",
     ]
 
     for f in mandatory_files
-        !in(f, filenames(xf)) && throw(XLSXError("Malformed XLSX File. Couldn't find file $f in the package."))
+        !in(f, filenames(xf)) &&
+            throw(XLSXError("Malformed XLSX File. Couldn't find file $f in the package."))
     end
 
     # Further check if this is a valid `.xlsx` file.
@@ -834,9 +831,10 @@ function parse_relationships!(xf::XLSXFile)
     for el in xml_elements(xroot)
         push!(wb.relationships, Relationship(wb, el))
     end
-    isempty(wb.relationships) && throw(XLSXError("Relationships not found in xl/_rels/workbook.xml.rels"))
+    isempty(wb.relationships) &&
+        throw(XLSXError("Relationships not found in xl/_rels/workbook.xml.rels"))
 
-    nothing
+    return nothing
 end
 
 # Updates xf.workbook from xf.data[\"xl/workbook.xml\"]
@@ -844,7 +842,11 @@ function parse_workbook!(xf::XLSXFile)
     xroot = xml_root_element(xmlroot(xf, "xl/workbook.xml"))
     wb = get_workbook(xf)
 
-    localname(xroot) != "workbook" && throw(XLSXError("Malformed xl/workbook.xml. Root node name should be 'workbook'. Got '$(localname(xroot))'."))
+    localname(xroot) != "workbook" && throw(
+        XLSXError(
+            "Malformed xl/workbook.xml. Root node name should be 'workbook'. Got '$(localname(xroot))'.",
+        ),
+    )
 
     # date1904
     wb.date1904 = false
@@ -856,7 +858,9 @@ function parse_workbook!(xf::XLSXFile)
             if v ∈ ("1", "true")
                 wb.date1904 = true
             elseif v ∉ ("0", "false")
-                throw(XLSXError("Could not parse xl/workbook -> workbookPr -> date1904 = $v."))
+                throw(
+                    XLSXError("Could not parse xl/workbook -> workbookPr -> date1904 = $v.")
+                )
             end
         end
         break
@@ -867,7 +871,11 @@ function parse_workbook!(xf::XLSXFile)
     for node in xml_elements(xroot)
         localname(node) != "sheets" && continue
         for sheet_node in xml_elements(node)
-            localname(sheet_node) != "sheet" && throw(XLSXError("Unsupported node $(localname(sheet_node)) in node $(localname(node)) in 'xl/workbook.xml'."))
+            localname(sheet_node) != "sheet" && throw(
+                XLSXError(
+                    "Unsupported node $(localname(sheet_node)) in node $(localname(node)) in 'xl/workbook.xml'.",
+                ),
+            )
             push!(wb.sheets, Worksheet(xf, sheet_node))
         end
         break
@@ -889,9 +897,14 @@ function parse_workbook!(xf::XLSXFile)
             hidden = get(attrs, "hidden", "") in ("1", "true")
             if haskey(attrs, "localSheetId")
                 ordinal = parse(Int, attrs["localSheetId"]) + 1   # localSheetId is 0-based
-                (ordinal < 1 || ordinal > length(wb.sheets)) &&
-                    throw(XLSXError("Defined name `$name` has localSheetId $(ordinal - 1), but the workbook has $(length(wb.sheets)) sheets."))
-                wb.worksheet_names[(wb.sheets[ordinal].sheetId, name)] = DefinedNameValue(defined_value, isabs, hidden)
+                (ordinal < 1 || ordinal > length(wb.sheets)) && throw(
+                    XLSXError(
+                        "Defined name `$name` has localSheetId $(ordinal - 1), but the workbook has $(length(wb.sheets)) sheets.",
+                    ),
+                )
+                wb.worksheet_names[(wb.sheets[ordinal].sheetId, name)] = DefinedNameValue(
+                    defined_value, isabs, hidden
+                )
             else
                 wb.workbook_names[name] = DefinedNameValue(defined_value, isabs, hidden)
             end
@@ -900,18 +913,23 @@ function parse_workbook!(xf::XLSXFile)
     end
 end
 
-function parse_defined_name_value(s::String)::Tuple{DefinedNameValueTypes, Any}
+function parse_defined_name_value(s::String)::Tuple{DefinedNameValueTypes,Any}
     # The sheet name may itself contain `!` (`'a!b'!$A$1`): the reference follows the last.
-    unquote_sheet(str) = let i = findlast('!', str)
-        unquoteit(str[1:prevind(str, i)]) * str[i:end]
-    end
+    unquote_sheet(str) =
+        let i = findlast('!', str)
+            unquoteit(str[1:prevind(str, i)]) * str[i:end]
+        end
 
     if is_valid_non_contiguous_range(s)
         parts = _split_refs(s)
         rng = [String(unquote_sheet(r)) for r in parts]
         defined_value = NonContiguousRange(join(rng, ','))
-        isabs = [is_valid_fixed_sheet_cellname(d) || is_valid_fixed_sheet_cellrange(d) for d in parts]
-        length(isabs) != length(defined_value.rng) && throw(XLSXError("Error parsing absolute references in non-contiguous range."))
+        isabs = [
+            is_valid_fixed_sheet_cellname(d) || is_valid_fixed_sheet_cellrange(d) for
+            d in parts
+        ]
+        length(isabs) != length(defined_value.rng) &&
+            throw(XLSXError("Error parsing absolute references in non-contiguous range."))
     elseif is_valid_fixed_sheet_cellname(s)
         defined_value, isabs = SheetCellRef(unquote_sheet(s)), true
     elseif is_valid_sheet_cellname(s)
@@ -920,9 +938,11 @@ function parse_defined_name_value(s::String)::Tuple{DefinedNameValueTypes, Any}
         defined_value, isabs = SheetCellRange(unquote_sheet(s)), true
     elseif is_valid_sheet_cellrange(s)
         defined_value, isabs = SheetCellRange(unquote_sheet(s)), false
-    elseif length(s) >= 2 && startswith(s, '"') && endswith(s, '"') &&
-           !occursin('"', replace(chop(s, head=1, tail=1), "\"\"" => ""))   # not `"a"&"b"`
-        inner = replace(String(chop(s, head=1, tail=1)), "\"\"" => "\"")
+    elseif length(s) >= 2 &&
+        startswith(s, '"') &&
+        endswith(s, '"') &&
+        !occursin('"', replace(chop(s; head=1, tail=1), "\"\"" => ""))   # not `"a"&"b"`
+        inner = replace(String(chop(s; head=1, tail=1)), "\"\"" => "\"")
         defined_value, isabs = (isempty(inner) ? missing : inner), false
     elseif (n = tryparse(Int64, s)) !== nothing
         defined_value, isabs = n, false
@@ -943,13 +963,17 @@ end
 # Returns a Dict mapping Workbook <externalReferences>: index => relationship id.
 function get_wb_ext_refs(xf::XLSXFile)
     wb = get_workbook(xf)
-    ext_refs = Dict{Int, String}()
+    ext_refs = Dict{Int,String}()
     xroot = xmlroot(xf, "xl/workbook.xml")
     i, j = get_idces(xroot, "workbook", "externalReferences")
     if !isnothing(j)
         for (i, ref) in enumerate(xml_elements(xroot[i][j]))
             rid = get_prefixed_attr(ref, "id")
-            isnothing(rid) && throw(XLSXError("Malformed xl/workbook.xml: an externalReference has no relationship id (`r:id`)."))
+            isnothing(rid) && throw(
+                XLSXError(
+                    "Malformed xl/workbook.xml: an externalReference has no relationship id (`r:id`).",
+                ),
+            )
             ext_refs[i] = rid
         end
     end
@@ -960,7 +984,9 @@ end
 function remove_calcChain!(xf::XLSXFile)
     ctype_root = xml_root_element(xmlroot(xf, "[Content_Types].xml"))
     for (i, c) in enumerate(XML.children(ctype_root))
-        if XML.tag(c) == "Override" && haskey(c, "PartName") && c["PartName"]=="/xl/calcChain.xml"
+        if XML.tag(c) == "Override" &&
+            haskey(c, "PartName") &&
+            c["PartName"] == "/xl/calcChain.xml"
             _delete_child!(ctype_root, i)
             break
         end
@@ -973,13 +999,17 @@ end
 @inline function internal_xml_file_isread(xl::XLSXFile, filename::String)::Bool
     return xl.files[filename]
 end
-@inline internal_xml_file_exists(xl::XLSXFile, filename::String)::Bool = haskey(xl.files, filename)
+@inline internal_xml_file_exists(xl::XLSXFile, filename::String)::Bool =
+    haskey(xl.files, filename)
 
 function internal_xml_file_add!(xl::XLSXFile, filename::String)
-    !(endswith(filename, ".xml") || endswith(filename, ".rels")) &&
-        throw(XLSXError("Internal error: `$filename` is not an XML part (`.xml` or `.rels`), so can't be registered as one."))
+    !(endswith(filename, ".xml") || endswith(filename, ".rels")) && throw(
+        XLSXError(
+            "Internal error: `$filename` is not an XML part (`.xml` or `.rels`), so can't be registered as one.",
+        ),
+    )
     xl.files[filename] = false
-    nothing
+    return nothing
 end
 
 """
@@ -1035,7 +1065,9 @@ function splitNode(xml_str::String, skipnode::String)
     replacement = if isnothing(attrs) || isempty(attrs)
         "<$(target_tag)/>"
     else
-        attr_str = join(("$(k)=\"$(XML.escape(v; attribute = true))\"" for (k,v) in attrs), " ")
+        attr_str = join(
+            ("$(k)=\"$(XML.escape(v; attribute = true))\"" for (k, v) in attrs), " "
+        )
         "<$(target_tag) $(attr_str)/>"
     end
 
@@ -1044,23 +1076,26 @@ end
 
 # A worksheet part. Not only `sheetN.xml`: the part name is the producer's choice
 # (`Sheet1.xml`, `data.xml`), and every stage of reading must agree on it.
-_is_worksheet_part(filename::AbstractString) = occursin(r"^xl/worksheets/[^/]+\.xml$", filename)
+function _is_worksheet_part(filename::AbstractString)
+    return occursin(r"^xl/worksheets/[^/]+\.xml$", filename)
+end
 
 const BINARY_PREFIXES = ["customxml"] # must be lowercase
 is_binary_path(filename) = any(p -> startswith(lowercase(filename), p), BINARY_PREFIXES)
 
-function stream_files(xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int,
-                      channel_size::Int=1 << 8)
-
-        Channel{String}(channel_size) do out
+function stream_files(
+    xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int, channel_size::Int=1 << 8
+)
+    Channel{String}(channel_size) do out
         for f in ZipArchives.zip_names(zip_io)
 
             # ignore xl/calcChain.xml in any case (#31), and directory entries
             # (such as "xl/", written by openpyxl), which hold no part and which
             # ZipArchives won't write back as files
             if f != "xl/calcChain.xml" && !endswith(f, "/")
-
-                if pass==1 && !is_binary_path(f) && (endswith(f, ".xml") || endswith(f, ".rels"))
+                if pass == 1 &&
+                    !is_binary_path(f) &&
+                    (endswith(f, ".xml") || endswith(f, ".rels"))
                     # Identify usable xml files in XLSXFile
                     internal_xml_file_add!(xf, f)
                 end
@@ -1090,14 +1125,106 @@ end
 # The exception that failed a task, through the wrappers `@sync` and `wait` add.
 function _task_root_exception(e)
     e isa CompositeException && !isempty(e) && return _task_root_exception(first(e))
-    e isa TaskFailedException && return _task_root_exception(last(current_exceptions(e.task)).exception)
+    e isa TaskFailedException &&
+        return _task_root_exception(last(current_exceptions(e.task)).exception)
     return e
 end
 
-function _load_files!(xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int,
-                      target_file::Union{Nothing,String}=nothing,
-                      split_sheets::Bool=true)
+# Whether `file` is read in this pass: 1 is all but the shared strings and the worksheets,
+# 2 the shared strings, and 3 the worksheets, or only `target_file`.
+function _read_in_pass(file::String, pass::Int, target_file::Union{Nothing,String})::Bool
+    is_sst = occursin(r"^xl/sharedStrings\.xml$", file)
+    is_worksheet = _is_worksheet_part(file)
+    pass == 1 && return !is_sst && !is_worksheet
+    pass == 2 && return is_sst
+    return is_worksheet && (isnothing(target_file) || file == target_file)
+end
 
+# Keep what was read of one part in `xf`. A worksheet whose cells are to be cached now is
+# added to `pending`, with its raw XML, for `_fill_sheets!`.
+function _store_part!(
+    xf::XLSXFile, file::ReadFile, pass::Int, pending::Vector{Tuple{Worksheet,Any}}
+)
+    wb = get_workbook(xf)
+    if !isnothing(file.node)
+        xf.data[file.name] = file.node
+        xf.files[file.name] = true
+    end
+    if xf.is_writable || pass == 2
+        if occursin("xl/sharedStrings.xml", file.name)
+            if has_sst(wb)
+                xf.namespace[file.name] = _get_ns_prefix_from_string(file.raw)
+                if xf.is_writable
+                    sst_load!(wb)
+                else
+                    get_sst(wb).raw = file.raw   # loaded from this when a string is first read
+                end
+            end
+        end
+    end
+    if !isnothing(file.raw) && occursin(r"xl/worksheets/", file.name)
+        xf.namespace[file.name] = _get_ns_prefix_from_string(file.raw)
+        will_eager_fill = xf.use_cache_for_sheet_data && xf.is_writable
+        if will_eager_fill
+            # store stub now; full raw only needed transiently for the fill below
+            xf.data[file.name] = something(file.node, splitNode(file.raw, "sheetData"))
+            xf.files[file.name] = true
+            for sheet in wb.sheets
+                get_relationship_target_by_id("xl", wb, sheet.relationship_id) ==
+                file.name && push!(pending, (sheet, file.raw))
+            end
+        elseif xf.use_cache_for_sheet_data
+            # cache-on, read-only: keep full raw resident so streaming/lazy-fill/
+            # dimension lookups can use it without re-reading from ZIP. Keep the
+            # stub too, for `eachrow` to swap in once the cache is filled.
+            xf.data[file.name] = file.raw
+            isnothing(file.node) || (xf.sheet_stubs[file.name] = file.node)
+            xf.files[file.name] = true
+        else
+            # enable_cache=false: do NOT retain worksheet XML in memory.
+            # Mark the file as known-present (internal_xml_file_exists checks
+            # xf.files) but leave it out of xf.data entirely, so consumers
+            # (SheetRowStreamIterator, match_rows, read_worksheet_dimension)
+            # fall through to on-demand reads via open_internal_file_stream,
+            # which re-decompresses+reparses straight from the FileArray-backed
+            # ZipReader each time, and never retains the parsed tree afterward.
+            xf.files[file.name] = true
+        end
+    end
+    if !isnothing(file.bin)
+        xf.binary_data[file.name] = file.bin
+    end
+    return nothing
+end
+
+# Fill the caches of the sheets in `pending`, on several threads.
+function _fill_sheets!(wb::Workbook, pending::Vector{Tuple{Worksheet,Any}})
+    # Every write to xf's Dicts is done; the fills now only read them. That
+    # includes the style lookups each cell makes: fill them for every cell
+    # format now, since a Dict must not be read on one thread while written on another.
+    isempty(pending) || _prefill_style_buffers!(wb)
+    fill_tasks = [
+        Threads.@spawn(
+            first_cache_fill!(sheet, parse(raw, XML.LazyNode); defer_strings=true)
+        ) for (sheet, raw) in pending
+    ]
+    strings = fetch.(fill_tasks)
+    # The strings each sheet found that the table doesn't hold, added in workbook
+    # order (`pending` is in the order the parts were read), so that their indices,
+    # and the saved file, don't depend on which fill finished first.
+    for i in sortperm([findfirst(s -> s === sheet, wb.sheets) for (sheet, _) in pending])
+        _commit_pending_strings!(wb, strings[i])
+    end
+    return nothing
+end
+
+function _load_files!(
+    xf::XLSXFile,
+    zip_io::ZipArchives.ZipReader;
+    pass::Int,
+    target_file::Union{Nothing,String}=nothing,
+    split_sheets::Bool=true,
+)
     (pass < 1 || pass > 3) && throw(XLSXError("Unknown pass to read files."))
     wb = get_workbook(xf)
 
@@ -1106,22 +1233,7 @@ function _load_files!(xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int,
 
     filtered_files = Channel{String}(1 << 20) do out
         for file in all_files
-            is_sst = occursin(r"^xl/sharedStrings\.xml$", file)
-            is_worksheet = _is_worksheet_part(file)
-            should_process = if pass == 1
-                !is_sst && !is_worksheet
-            elseif pass == 2
-                is_sst
-            else  # pass == 3
-                if !isnothing(target_file)
-                    is_worksheet && file == target_file  # single sheet only
-                else
-                    is_worksheet  # all sheets
-                end
-            end
-            if should_process
-                put!(out, file)
-            end
+            _read_in_pass(file, pass, target_file) && put!(out, file)
         end
     end
 
@@ -1133,69 +1245,9 @@ function _load_files!(xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int,
         pending = Tuple{Worksheet,Any}[]
 
         for file in read_files
-            if !isnothing(file.node)
-                xf.data[file.name] = file.node
-                xf.files[file.name] = true
-            end
-            if xf.is_writable || pass == 2
-                if occursin("xl/sharedStrings.xml", file.name)
-                    if has_sst(wb)
-                        xf.namespace[file.name] = _get_ns_prefix_from_string(file.raw)
-                        if xf.is_writable
-                            sst_load!(wb)
-                        else
-                            get_sst(wb).raw = file.raw   # loaded from this when a string is first read
-                        end
-                    end
-                end
-            end
-            if !isnothing(file.raw) && occursin(r"xl/worksheets/", file.name)
-                xf.namespace[file.name] = _get_ns_prefix_from_string(file.raw)
-                will_eager_fill = xf.use_cache_for_sheet_data && xf.is_writable
-                if will_eager_fill
-                    # store stub now; full raw only needed transiently for the fill below
-                    xf.data[file.name] = something(file.node, splitNode(file.raw, "sheetData"))
-                    xf.files[file.name] = true
-                    for sheet in wb.sheets
-                        get_relationship_target_by_id("xl", wb, sheet.relationship_id) == file.name &&
-                            push!(pending, (sheet, file.raw))
-                    end
-                elseif xf.use_cache_for_sheet_data
-                    # cache-on, read-only: keep full raw resident so streaming/lazy-fill/
-                    # dimension lookups can use it without re-reading from ZIP. Keep the
-                    # stub too, for `eachrow` to swap in once the cache is filled.
-                    xf.data[file.name] = file.raw
-                    isnothing(file.node) || (xf.sheet_stubs[file.name] = file.node)
-                    xf.files[file.name] = true
-                else
-                    # enable_cache=false: do NOT retain worksheet XML in memory.
-                    # Mark the file as known-present (internal_xml_file_exists checks
-                    # xf.files) but leave it out of xf.data entirely, so consumers
-                    # (SheetRowStreamIterator, match_rows, read_worksheet_dimension)
-                    # fall through to on-demand reads via open_internal_file_stream,
-                    # which re-decompresses+reparses straight from the FileArray-backed
-                    # ZipReader each time, and never retains the parsed tree afterward.
-                    xf.files[file.name] = true
-                end
-            end
-            if !isnothing(file.bin)
-                xf.binary_data[file.name] = file.bin
-            end
+            _store_part!(xf, file, pass, pending)
         end
-
-        # Every write to xf's Dicts is done; the fills now only read them. That
-        # includes the style lookups each cell makes: fill them for every cell
-        # format now, since a Dict must not be read on one thread while written on another.
-        isempty(pending) || _prefill_style_buffers!(wb)
-        fill_tasks = [Threads.@spawn(first_cache_fill!(sheet, parse(raw, XML.LazyNode); defer_strings = true))
-                      for (sheet, raw) in pending]
-        strings = fetch.(fill_tasks)
-        # The strings each sheet found that the table doesn't hold, added in workbook
-        # order (`pending` is in the order the parts were read), so that their indices,
-        # and the saved file, don't depend on which fill finished first.
-        for i in sortperm([findfirst(s -> s === sheet, wb.sheets) for (sheet, _) in pending])
-            _commit_pending_strings!(wb, strings[i])
-        end
+        _fill_sheets!(wb, pending)
     end
 
     nworkers = min(max_threads(), length(ZipArchives.zip_names(zip_io)))
@@ -1221,52 +1273,28 @@ function _load_files!(xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int,
             end
         end
     end
-    wait(consumer)
-end
-
-# Decompress an XML part straight into a String. `String(take!(buf))` takes over
-# the buffer's memory instead of copying it (#482).
-function _readentry_string(zip_io::ZipArchives.ZipReader, filename::String)::String
-    i = ZipArchives.zip_findlast_entry(zip_io, filename)
-    isnothing(i) && throw(ArgumentError("entry with name $(repr(filename)) not found"))
-    n = Int(ZipArchives.zip_uncompressed_size(zip_io, i))
-    buf = IOBuffer(; sizehint = n)
-    chunk = Vector{UInt8}(undef, clamp(n, 1, 1 << 16))
-    crc = UInt32(0)
-    io = ZipArchives.zip_openentry(zip_io, i)
-    try
-        while !eof(io)
-            nr = readbytes!(io, chunk)
-            position(buf) + nr <= n || throw(ArgumentError("`$filename` is longer than the zip directory says"))
-            block = view(chunk, 1:nr)
-            crc = ZipArchives.zip_crc32(block, crc)
-            write(buf, block)
-        end
-    finally
-        close(io)
-    end
-    position(buf) == n || throw(ArgumentError("`$filename` is shorter than the zip directory says"))
-    crc == ZipArchives.zip_stored_crc32(zip_io, i) || throw(ArgumentError("CRC mismatch in `$filename`"))
-    return String(take!(buf))
+    return wait(consumer)
 end
 
 # `split_sheets=false` (readtable's value rows, src/valuerows.jl) keeps a worksheet whole:
 # no `<sheetData>` stub is made, as nothing will use it.
-function process_file(zip_io::ZipArchives.ZipReader, filename::String, split_sheets::Bool=true)
-
+function process_file(
+    zip_io::ZipArchives.ZipReader, filename::String, split_sheets::Bool=true
+)
     node = nothing
-    raw  = nothing
-    bin  = nothing
+    raw = nothing
+    bin = nothing
 
     try
-        if !is_binary_path(filename) && (endswith(filename, ".xml") || endswith(filename, ".rels"))
-            xml_str = strip_bom_and_lf(_readentry_string(zip_io, filename))
+        if !is_binary_path(filename) &&
+            (endswith(filename, ".xml") || endswith(filename, ".rels"))
+            xml_str = strip_bom_and_lf(readentry_string(zip_io, filename))
             if filename == "xl/sharedStrings.xml"
                 node = XML.Element("sst")  # placeholder; SST is loaded via sst_load!
-                raw  = xml_str
+                raw = xml_str
             elseif _is_worksheet_part(filename)
                 node = split_sheets ? splitNode(xml_str, "sheetData") : nothing
-                raw  = xml_str      # full worksheet for LazyNode construction
+                raw = xml_str      # full worksheet for LazyNode construction
             else
                 node = parse(xml_str, XML.Node)
             end
@@ -1275,7 +1303,11 @@ function process_file(zip_io::ZipArchives.ZipReader, filename::String, split_she
         end
     catch err
         err isa InterruptException && rethrow()
-        throw(XLSXError("Failed to parse internal XML file `$filename`: $(sprint(showerror, err))"))
+        throw(
+            XLSXError(
+                "Failed to parse internal XML file `$filename`: $(sprint(showerror, err))"
+            ),
+        )
     end
 
     return ReadFile(node, raw, bin, filename)
@@ -1295,15 +1327,18 @@ function get_xml_data(xf::XLSXFile, filename::String)::XML.Node
     return val::XML.Node
 end
 function internal_xml_file_read(xf::XLSXFile, filename::String)
-    !internal_xml_file_exists(xf, filename) && throw(XLSXError("Couldn't find $filename in $(xf.source)."))
-    !internal_xml_file_isread(xf, filename) && throw(XLSXError("$filename in $(xf.source) has not been read."))
-    val = get_xml_data(xf,filename)
+    !internal_xml_file_exists(xf, filename) &&
+        throw(XLSXError("Couldn't find $filename in $(xf.source)."))
+    !internal_xml_file_isread(xf, filename) &&
+        throw(XLSXError("$filename in $(xf.source) has not been read."))
+    val = get_xml_data(xf, filename)
     return val::XML.Node
 end
 
 # Utility method to find the XMLDocument associated with a given package filename.
 # Returns xl.data[filename] if it exists. Throws an error if it doesn't.
-@inline xmldocument(xl::XLSXFile, filename::String)::XML.Node = internal_xml_file_read(xl, filename)
+@inline xmldocument(xl::XLSXFile, filename::String)::XML.Node =
+    internal_xml_file_read(xl, filename)
 
 # Utility method to return the root element of a given XMLDocument from the package.
 @inline xmlroot(xl::XLSXFile, filename::String)::XML.Node = xmldocument(xl, filename)
@@ -1323,7 +1358,6 @@ end
 Return a scalar, vector or matrix with values from a spreadsheet file.
 `ref`` can be a defined name, a cell reference or a cell, column, row 
 or non-contiguous range.
-
 
 See also [`XLSX.getdata`](@ref).
 
@@ -1369,15 +1403,15 @@ each column, use [`XLSX.readtable`](@ref):
 `DataFrame(XLSX.readtable("myfile.xlsx", "mysheet", "A1:B4"))`.
 """
 function readdata(source::Union{AbstractString,IO}, sheet::Union{AbstractString,Int}, ref)
-    c = openxlsx(source, enable_cache=false) do xf
-        getdata(getsheet(xf, sheet), ref)
+    c = openxlsx(source; enable_cache=false) do xf
+        return getdata(getsheet(xf, sheet), ref)
     end
     return c
 end
 
 function readdata(source::Union{AbstractString,IO}, sheetref::AbstractString)
-    c = openxlsx(source, enable_cache=false) do xf
-        getdata(xf, sheetref)
+    c = openxlsx(source; enable_cache=false) do xf
+        return getdata(xf, sheetref)
     end
     return c
 end
@@ -1483,24 +1517,53 @@ julia> df = DataFrame(XLSX.readtable("myfile.xlsx", "mysheet"; table_name="Sales
 
 See also: [`XLSX.gettable`](@ref), [`XLSX.readto`](@ref), [`XLSX.table`](@ref).
 """
-readtable(source::Union{AbstractString,IO}; kw...) = _readtable(source, nothing, nothing; kw...)
-readtable(source::Union{AbstractString,IO}, sheet::Union{AbstractString,Int}; kw...) = _readtable(source, sheet, nothing; kw...)
-readtable(source::Union{AbstractString,IO}, sheet::Union{AbstractString,Int}, columns::Union{ColumnRange,CellRange}; kw...) =
-    _readtable(source, sheet, columns; kw...)
-function readtable(source::Union{AbstractString,IO}, sheet::Union{AbstractString,Int}, range::AbstractString;
-                   table_name::Union{Nothing,AbstractString}=nothing, kw...)
+function readtable(source::Union{AbstractString,IO}; kw...)
+    return _readtable(source, nothing, nothing; kw...)
+end
+function readtable(
+    source::Union{AbstractString,IO}, sheet::Union{AbstractString,Int}; kw...
+)
+    return _readtable(source, sheet, nothing; kw...)
+end
+function readtable(
+    source::Union{AbstractString,IO},
+    sheet::Union{AbstractString,Int},
+    columns::Union{ColumnRange,CellRange};
+    kw...,
+)
+    return _readtable(source, sheet, columns; kw...)
+end
+function readtable(
+    source::Union{AbstractString,IO},
+    sheet::Union{AbstractString,Int},
+    range::AbstractString;
+    table_name::Union{Nothing,AbstractString}=nothing,
+    kw...,
+)
     _check_no_table_name(table_name)
     is_valid_cellrange(range) && return _readtable(source, sheet, CellRange(range); kw...)
-    is_valid_column_range(range) || throw(XLSXError("The columns argument must be a valid column range, such as `\"B:D\"`, or a cell range, such as `\"B5:D20\"`."))
+    is_valid_column_range(range) || throw(
+        XLSXError(
+            "The columns argument must be a valid column range, such as `\"B:D\"`, or a cell range, such as `\"B5:D20\"`.",
+        ),
+    )
     return _readtable(source, sheet, ColumnRange(range); kw...)
 end
 
-_check_no_table_name(table_name) = isnothing(table_name) ||
-    throw(XLSXError("`table_name` cannot be combined with a `columns` range — an Excel Table's own range is authoritative. Drop the `columns` argument to read the table."))
+function _check_no_table_name(table_name)
+    return isnothing(table_name) || throw(
+        XLSXError(
+            "`table_name` cannot be combined with a `columns` range — an Excel Table's own range is authoritative. Drop the `columns` argument to read the table.",
+        ),
+    )
+end
 
 # `readtable` from `sheet` (`nothing` for the first, or with `table_name`, any) and
 # `columns` (`nothing` to find them from the data; a `CellRange` gives the rows too).
-function _readtable(source::Union{AbstractString,IO}, sheet::Union{Nothing,AbstractString,Int}, columns::Union{Nothing,ColumnRange,CellRange};
+function _readtable(
+    source::Union{AbstractString,IO},
+    sheet::Union{Nothing,AbstractString,Int},
+    columns::Union{Nothing,ColumnRange,CellRange};
     table_name::Union{Nothing,AbstractString}=nothing,
     first_row::Union{Nothing,Int}=nothing,
     column_labels=nothing,
@@ -1511,7 +1574,7 @@ function _readtable(source::Union{AbstractString,IO}, sheet::Union{Nothing,Abstr
     enable_cache::Bool=true,
     keep_empty_rows::Bool=false,
     normalizenames::Bool=false,
-    missing_strings::Union{AbstractString, AbstractVector{<:AbstractString}, Nothing}=nothing
+    missing_strings::Union{AbstractString,AbstractVector{<:AbstractString},Nothing}=nothing,
 )
     isnothing(columns) || _check_no_table_name(table_name)
     if !(source isa IO || isfile(source))
@@ -1530,17 +1593,40 @@ function _readtable(source::Union{AbstractString,IO}, sheet::Union{Nothing,Abstr
             isnothing(idx) && continue
             return gettable(tables(ws)[idx]; infer_eltypes, normalizenames, missing_strings)
         end
-        throw(XLSXError("No Excel Table named `$table_name` found in any worksheet of $(xf.source)."))
+        throw(
+            XLSXError(
+                "No Excel Table named `$table_name` found in any worksheet of $(xf.source)."
+            ),
+        )
     end
     sheet = something(sheet, 1)
-    kw = (; first_row, column_labels, header, infer_eltypes, stop_in_empty_row, stop_in_row_function, keep_empty_rows, normalizenames, missing_strings)
-    isnothing(table_name) && _READTABLE_VALUE_ROWS[] && return _readtable_value_rows(source, sheet, columns; kw...)
-    xf = open_or_read_xlsx(source, true, enable_cache, false; target_sheet=sheet, load_formulas=false)
+    kw = (;
+        first_row,
+        column_labels,
+        header,
+        infer_eltypes,
+        stop_in_empty_row,
+        stop_in_row_function,
+        keep_empty_rows,
+        normalizenames,
+        missing_strings,
+    )
+    isnothing(table_name) &&
+        _READTABLE_VALUE_ROWS[] &&
+        return _readtable_value_rows(source, sheet, columns; kw...)
+    xf = open_or_read_xlsx(
+        source, true, enable_cache, false; target_sheet=sheet, load_formulas=false
+    )
     if !isnothing(table_name)
         # target_sheet applies as normal: only this worksheet is decompressed.
         # Table parts (xl/tables/tableN.xml) are loaded in pass 1 regardless
         # of target_sheet, so this is as cheap as a normal single-sheet read.
-        return gettable(table(getsheet(xf, sheet), table_name); infer_eltypes, normalizenames, missing_strings)
+        return gettable(
+            table(getsheet(xf, sheet), table_name);
+            infer_eltypes,
+            normalizenames,
+            missing_strings,
+        )
     end
     ws = getsheet(xf, sheet)
     return isnothing(columns) ? gettable(ws; kw...) : gettable(ws, columns; kw...)
@@ -1601,23 +1687,43 @@ julia> df = XLSX.readto("myfile.xlsx", DataFrame; table_name="Sales")
 
 See also: [`XLSX.gettable`](@ref), [`XLSX.readtable`](@ref), [`XLSX.table`](@ref).
 """
-function readto(source::Union{AbstractString,IO}, sheet::Union{AbstractString,Int}, range::AbstractString, sink=nothing; kw...)
+function readto(
+    source::Union{AbstractString,IO},
+    sheet::Union{AbstractString,Int},
+    range::AbstractString,
+    sink=nothing;
+    kw...,
+)
     if sink === nothing
-        throw(XLSXError("provide a valid sink argument, like `using DataFrames; XLSX.readto(source, sheet, columns, DataFrame)`"))
+        throw(
+            XLSXError(
+                "provide a valid sink argument, like `using DataFrames; XLSX.readto(source, sheet, columns, DataFrame)`",
+            ),
+        )
     end
     return Tables.CopiedColumns(readtable(source, sheet, range; kw...)) |> sink
 end
 
-function readto(source::Union{AbstractString,IO}, sheet::Union{AbstractString,Int}, sink=nothing; kw...)
+function readto(
+    source::Union{AbstractString,IO}, sheet::Union{AbstractString,Int}, sink=nothing; kw...
+)
     if sink === nothing
-        throw(XLSXError("provide a valid sink argument, like `using DataFrames; XLSX.readto(source, sheet, DataFrame)`"))
+        throw(
+            XLSXError(
+                "provide a valid sink argument, like `using DataFrames; XLSX.readto(source, sheet, DataFrame)`",
+            ),
+        )
     end
     return Tables.CopiedColumns(readtable(source, sheet; kw...)) |> sink
 end
 
 function readto(source::Union{AbstractString,IO}, sink=nothing; kw...)
     if sink === nothing
-        throw(XLSXError("provide a valid sink argument, like `using DataFrames; XLSX.readto(source, DataFrame)`"))
+        throw(
+            XLSXError(
+                "provide a valid sink argument, like `using DataFrames; XLSX.readto(source, DataFrame)`",
+            ),
+        )
     end
     return Tables.CopiedColumns(readtable(source; kw...)) |> sink
 end
@@ -1712,34 +1818,23 @@ julia> PrettyTable(readtransposedtable("HTable.xlsx", "Multiple", "2:7"; first_c
 
 See also: [`XLSX.gettransposedtable`](@ref), [`XLSX.readtable`](@ref).
 """
-function readtransposedtable(filename::AbstractString, sheetname::AbstractString, rows::AbstractString; first_column=nothing, column_labels=nothing, header::Bool=true, normalizenames::Bool=false)
-    if !isfile(filename)
-        throw(XLSXError("File $filename not found."))
-    end
-    xf = open_or_read_xlsx(filename, true, true, false; load_formulas=false, target_sheet=sheetname)
-    hassheet(xf, sheetname) || throw(XLSX.XLSXError("Sheet $sheetname not found in file $filename"))
-    return gettransposedtable(xf[sheetname], rows; first_column, column_labels, header, normalizenames)
+function readtransposedtable(
+    source::Union{AbstractString,IO},
+    sheet::Union{AbstractString,Integer}=1,
+    rows::Union{AbstractString,Nothing}=nothing;
+    first_column=nothing,
+    column_labels=nothing,
+    header::Bool=true,
+    normalizenames::Bool=false,
+)
+    source isa IO || isfile(source) || throw(XLSXError("File $source not found."))
+    xf = open_or_read_xlsx(
+        source, true, true, false; load_formulas=false, target_sheet=sheet
+    )
+    return gettransposedtable(
+        getsheet(xf, sheet), rows; first_column, column_labels, header, normalizenames
+    )
 end
-
-function readtransposedtable(filename::AbstractString, sheetname::AbstractString; first_column=nothing, column_labels=nothing, header::Bool=true, normalizenames::Bool=false)
-    if !isfile(filename)
-        throw(XLSXError("File $filename not found."))
-    end
-    xf = open_or_read_xlsx(filename, true, true, false; load_formulas=false, target_sheet=sheetname)
-    hassheet(xf, sheetname) || throw(XLSX.XLSXError("Sheet $sheetname not found in file $filename"))
-    dim = get_dimension(xf[sheetname])
-    return gettransposedtable(xf[sheetname], "$(dim.start.row_number):$(dim.stop.row_number)"; first_column, column_labels, header, normalizenames)
-end
-
-function readtransposedtable(filename::AbstractString; first_column=nothing, column_labels=nothing, header::Bool=true, normalizenames::Bool=false)
-    if !isfile(filename)
-        throw(XLSXError("File $filename not found."))
-    end
-    xf = open_or_read_xlsx(filename, true, true, false; target_sheet=1, load_formulas=false)
-    dim = get_dimension(xf[1])
-    return gettransposedtable(xf[1], "$(dim.start.row_number):$(dim.stop.row_number)"; first_column, column_labels, header, normalizenames)
-end
-
 
 # Hooks for FileIOExt.jl
 
@@ -1795,19 +1890,17 @@ julia> df = DataFrame(load("HTable.xlsx"; normalizenames=true, transpose=true, c
 ```
 """
 function load(args...; kwargs...)
-    throw(XLSXError(
-        """
-        load requires the FileIO.jl package.
+    throw(XLSXError("""
+                    load requires the FileIO.jl package.
 
-        Please install and load it with:
+                    Please install and load it with:
 
-            using Pkg
-            Pkg.add("FileIO")
-            using FileIO
+                        using Pkg
+                        Pkg.add("FileIO")
+                        using FileIO
 
-        Then retry FileIO.load.
-        """
-    ))
+                    Then retry FileIO.load.
+                    """))
 
     return nothing
 end
@@ -1849,19 +1942,17 @@ julia> save("myfile.xlsx", myTable; sheetname="myname", overwrite=true)
 ```
 """
 function save(args...; kwargs...)
-    throw(XLSXError(
-        """
-        save requires the FileIO.jl package.
+    throw(XLSXError("""
+                    save requires the FileIO.jl package.
 
-        Please install and load it with:
+                    Please install and load it with:
 
-            using Pkg
-            Pkg.add("FileIO")
-            using FileIO
+                        using Pkg
+                        Pkg.add("FileIO")
+                        using FileIO
 
-        Then retry FileIO.save.
-        """
-    ))
+                    Then retry FileIO.save.
+                    """))
 
     return nothing
 end

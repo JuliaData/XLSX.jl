@@ -17,14 +17,40 @@ const WORKBOOK_ORDER = String[
     "webPublishing",
     "fileRecoveryPr",
     "webPublishObjects",
-    "extLst"
+    "extLst",
 ]
 
-EmptyWorkbook() = Workbook(EmptyMSOfficePackage(), Vector{Worksheet}(), false,
-    Vector{Relationship}(), Dict{SheetCellRef, AbstractFormula}(), SharedStringTable(), Dict{Int,Bool}(), Dict{Int,Bool}(), Dict{Int,Bool}(),
-    ReentrantLock(), ReentrantLock(), ReentrantLock(), Dict{String,DefinedNameValueTypes}(), Dict{Tuple{Int,String},DefinedNameValueTypes}(),
-    nothing, Dict{Int, CellDataFormat}(), nothing, nothing, nothing, nothing, nothing, nothing, Dict{String, Vector{XML.Node}}(), Dict{String, Dict{XML.Node, Int}}(), nothing, nothing)
-    
+function EmptyWorkbook()
+    return Workbook(
+        EmptyMSOfficePackage(),
+        Vector{Worksheet}(),
+        false,
+        Vector{Relationship}(),
+        Dict{SheetCellRef,AbstractFormula}(),
+        SharedStringTable(),
+        Dict{Int,Bool}(),
+        Dict{Int,Bool}(),
+        Dict{Int,Bool}(),
+        ReentrantLock(),
+        ReentrantLock(),
+        ReentrantLock(),
+        Dict{String,DefinedNameValueTypes}(),
+        Dict{Tuple{Int,String},DefinedNameValueTypes}(),
+        nothing,
+        Dict{Int,CellDataFormat}(),
+        nothing,
+        nothing,
+        nothing,
+        nothing,
+        nothing,
+        nothing,
+        Dict{String,Vector{XML.Node}}(),
+        Dict{String,Dict{XML.Node,Int}}(),
+        nothing,
+        nothing,
+    )
+end
+
 #=
 Indicates whether this XLSX file can be edited.
 This controls if assignment to worksheet cells is allowed.
@@ -36,14 +62,20 @@ is_writable(xl::XLSXFile) = xl.is_writable
 # `x` is an `XLSXFile`, `Workbook` or `Worksheet`; `action` completes "Cannot ...",
 # e.g. `_require_writable(ws, "set font")`.
 function _require_writable(x, action::AbstractString)
-    is_writable(get_xlsxfile(x)) ||
-        throw(XLSXError("Cannot $action: the XLSXFile is not writable. Open it with `mode=\"rw\"`."))
+    is_writable(get_xlsxfile(x)) || throw(
+        XLSXError(
+            "Cannot $action: the XLSXFile is not writable. Open it with `mode=\"rw\"`."
+        ),
+    )
     return nothing
 end
 
 function _require_cache(x, action::AbstractString)
-    is_cache_enabled(get_xlsxfile(x)) ||
-        throw(XLSXError("Cannot $action: the XLSXFile's cell cache is not enabled. Open it with `enable_cache=true`."))
+    is_cache_enabled(get_xlsxfile(x)) || throw(
+        XLSXError(
+            "Cannot $action: the XLSXFile's cell cache is not enabled. Open it with `enable_cache=true`.",
+        ),
+    )
     return nothing
 end
 
@@ -68,7 +100,8 @@ can't hold two sheets whose names differ only in case, so `hassheet(xf, "data")`
 finds a sheet named `Data`.
 
 """
-hassheet(wb::Workbook, sheetname::AbstractString)::Bool = !isnothing(_sheet_index(wb, sheetname))
+hassheet(wb::Workbook, sheetname::AbstractString)::Bool =
+    !isnothing(_sheet_index(wb, sheetname))
 
 # The position of the sheet named `sheetname`, matched without regard to case as Excel
 # does, or `nothing`. A quoted name (`'My Sheet'`) is unquoted first. Any AbstractString
@@ -95,17 +128,26 @@ Count the number of sheets in the Workbook.
 
 function getsheet(wb::Workbook, sheetname::AbstractString)::Worksheet
     i = _sheet_index(wb, sheetname)
-    isnothing(i) && throw(XLSXError("$(get_xlsxfile(wb).source) does not have a Worksheet named `$sheetname`."))
+    isnothing(i) && throw(
+        XLSXError(
+            "$(get_xlsxfile(wb).source) does not have a Worksheet named `$sheetname`."
+        ),
+    )
     return wb.sheets[i]
 end
 
 function getsheet(wb::Workbook, sheet_index::Int)::Worksheet
-    1 <= sheet_index <= length(wb.sheets) ||
-        throw(XLSXError("$(get_xlsxfile(wb).source) has no sheet $sheet_index: it has $(length(wb.sheets)) sheet(s)."))
+    1 <= sheet_index <= length(wb.sheets) || throw(
+        XLSXError(
+            "$(get_xlsxfile(wb).source) has no sheet $sheet_index: it has $(length(wb.sheets)) sheet(s).",
+        ),
+    )
     return wb.sheets[sheet_index]
 end
-@inline getsheet(xl::XLSXFile, sheetname::AbstractString)::Worksheet = getsheet(xl.workbook, sheetname)
-@inline getsheet(xl::XLSXFile, sheet_index::Int)::Worksheet = getsheet(xl.workbook, sheet_index)
+@inline getsheet(xl::XLSXFile, sheetname::AbstractString)::Worksheet =
+    getsheet(xl.workbook, sheetname)
+@inline getsheet(xl::XLSXFile, sheet_index::Int)::Worksheet =
+    getsheet(xl.workbook, sheet_index)
 
 function _print_sheet_table(io::IO, wb::Workbook)
     @printf(io, "%21s %-13s %-13s\n", "sheetname", "size", "range")
@@ -126,7 +168,6 @@ function _print_sheet_table(io::IO, wb::Workbook)
 end
 
 function Base.show(io::IO, xf::XLSXFile)
-
     function sheetcountstr(workbook)
         sc = sheetcount(workbook)
         if sc == 1
@@ -141,21 +182,20 @@ function Base.show(io::IO, xf::XLSXFile)
     end
 
     wb = xf.workbook
-    print(io, "XLSXFile($(source(xf))) ",
-        "containing $(sheetcountstr(wb))\n")
-    _print_sheet_table(io, wb)
+    print(io, "XLSXFile($(source(xf))) ", "containing $(sheetcountstr(wb))\n")
+    return _print_sheet_table(io, wb)
 end
 
 function Base.show(io::IO, wb::Workbook)
     if !isdefined(wb, :package)
         print(io, "XLSX.Workbook(<uninitialised>)")
-        return
+        return nothing
     end
     xf = get_xlsxfile(wb)
     sc = sheetcount(wb)
     src = xf.source isa IOBuffer ? "IOBuffer" : "\"$(xf.source)\""
     print(io, "Workbook($src) containing ", sc, sc == 1 ? " Worksheet\n" : " Worksheets\n")
-    _print_sheet_table(io, wb)
+    return _print_sheet_table(io, wb)
 end
 
 @inline Base.getindex(xl::XLSXFile, i::Integer) = getsheet(xl, i)
@@ -190,7 +230,7 @@ function ref_chooser(f::Function, xl::XLSXFile, ref_str::AbstractString)
     elseif is_valid_non_contiguous_sheetcellrange(ref_str)
         return f(xl, NonContiguousRange(ref_str))
     end
-    throw(XLSXError("`$ref_str` is not a valid SheetCellRef."))
+    return throw(XLSXError("`$ref_str` is not a valid SheetCellRef."))
 end
 
 function getdata(xl::XLSXFile, ref::SheetCellRef)
@@ -224,8 +264,12 @@ end
 
 getcell(xl::XLSXFile, rng::SheetCellRange) = getcellrange(xl::XLSXFile, rng::SheetCellRange)
 getcell(xl::XLSXFile, rng::SheetRowRange) = getcellrange(xl::XLSXFile, rng::SheetRowRange)
-getcell(xl::XLSXFile, rng::SheetColumnRange) = getcellrange(xl::XLSXFile, rng::SheetColumnRange)
-getcell(xl::XLSXFile, rng::NonContiguousRange) = getcellrange(xl::XLSXFile, rng::NonContiguousRange)
+function getcell(xl::XLSXFile, rng::SheetColumnRange)
+    return getcellrange(xl::XLSXFile, rng::SheetColumnRange)
+end
+function getcell(xl::XLSXFile, rng::NonContiguousRange)
+    return getcellrange(xl::XLSXFile, rng::NonContiguousRange)
+end
 
 function getcell(xl::XLSXFile, ref::SheetCellRef)
     !hassheet(xl, ref.sheet) && throw(XLSXError("Sheet `$(ref.sheet)` not found."))
@@ -261,24 +305,41 @@ function getcellrange(xl::XLSXFile, rng_str::AbstractString)
 end
 
 # the only constructor the accessors use — keeps value and absolute paired
-DefinedName(name::AbstractString, scope::Union{Nothing,AbstractString}, dnv::DefinedNameValue) =
-    DefinedName(String(name), isnothing(scope) ? nothing : String(scope),
-                dnv.value, dnv.isabs, dnv.hidden)
+function DefinedName(
+    name::AbstractString, scope::Union{Nothing,AbstractString}, dnv::DefinedNameValue
+)
+    return DefinedName(
+        String(name),
+        isnothing(scope) ? nothing : String(scope),
+        dnv.value,
+        dnv.isabs,
+        dnv.hidden,
+    )
+end
 
 # ... and back, for the write path and for make_absolute
 DefinedNameValue(dn::DefinedName) = DefinedNameValue(dn.value, dn.absolute, dn.hidden)
 
 DefinedNameValue(value, isabs) = DefinedNameValue(value, isabs, false)
 
-@inline is_workbook_scoped(dn::DefinedName)::Bool = isnothing(dn.scope)
-Base.:(==)(a::DefinedName, b::DefinedName) =
-    a.name == b.name && a.scope == b.scope && a.value == b.value && a.absolute == b.absolute
-Base.hash(dn::DefinedName, h::UInt) = hash(dn.absolute, hash(dn.value, hash(dn.scope, hash(dn.name, h))))
+function Base.:(==)(a::DefinedName, b::DefinedName)
+    return a.name == b.name &&
+           a.scope == b.scope &&
+           a.value == b.value &&
+           a.absolute == b.absolute
+end
+function Base.hash(dn::DefinedName, h::UInt)
+    return hash(dn.absolute, hash(dn.value, hash(dn.scope, hash(dn.name, h))))
+end
 
 # make_absolute already does exactly this for the writer; reusing it means the
 # displayed form cannot drift from the written form.
 @inline _show_value(dn::DefinedName) =
-    is_defined_name_value_a_reference(dn.value) ? make_absolute(DefinedNameValue(dn)) : repr(dn.value)
+    if is_defined_name_value_a_reference(dn.value)
+        make_absolute(DefinedNameValue(dn))
+    else
+        repr(dn.value)
+    end
 @inline _show_scope(dn::DefinedName) =
     isnothing(dn.scope) ? "Workbook" : "Worksheet: \"$(dn.scope)\""
 
@@ -287,61 +348,45 @@ Base.show(io::IO, dn::DefinedName) = print(io, dn.name, " = ", _show_value(dn))
 function Base.show(io::IO, ::MIME"text/plain", dn::DefinedName)
     println(io, "DefinedName: ", dn.name)
     println(io, "  scope: ", _show_scope(dn))
-    print(io, "  value: ", _show_value(dn))
+    return print(io, "  value: ", _show_value(dn))
 end
-
 
 function Base.show(io::IO, ::MIME"text/plain", v::AbstractVector{DefinedName})
     if isempty(v)
         print(io, "0-element Vector{DefinedName}")
-        return
+        return nothing
     end
- 
+
     # Field widths: names and values are quoted or bracketed by the row format,
     # so the +2 on the name column leaves room for the quotes.
     namewidth, valwidth, scopewidth = 24, 24, 32
- 
+
     mixed = !allequal(dn.scope for dn in v)
- 
+
     println(io, length(v), "-element Vector{DefinedName}:")
     if mixed
         @printf(io, " %-26s %-24s %-32s\n", "Name", "Value", "[Scope]")
         println(io, " ", "-"^26, " ", "-"^24, " ", "-"^32)
         for dn in v
-            @printf(io, " %-26s %-24s %-32s\n",
-                    "\"" * truncate_len(dn.name, namewidth) * "\"",
-                    truncate_len(_show_value(dn), valwidth),
-                    "[" * truncate_len(_show_scope(dn), scopewidth) * "]")
+            @printf(
+                io,
+                " %-26s %-24s %-32s\n",
+                "\"" * truncate_len(dn.name, namewidth) * "\"",
+                truncate_len(_show_value(dn), valwidth),
+                "[" * truncate_len(_show_scope(dn), scopewidth) * "]"
+            )
         end
     else
         @printf(io, " %-26s %-24s\n", "Name", "Value")
         println(io, " ", "-"^26, " ", "-"^24)
         for dn in v
-            @printf(io, " %-26s %-24s\n",
-                    "\"" * truncate_len(dn.name, namewidth) * "\"",
-                    truncate_len(_show_value(dn), valwidth))
+            @printf(
+                io,
+                " %-26s %-24s\n",
+                "\"" * truncate_len(dn.name, namewidth) * "\"",
+                truncate_len(_show_value(dn), valwidth)
+            )
         end
-    end
-end
- 
-
-# A sheet name as a formula writes it: quoted when it holds anything but word
-# characters, starts with a digit, or could be read as a cell address (`A1`, `R1C1`).
-function quoteit(x::AbstractString)
-    if occursin(r"[^\w]|\s", x) || (!isempty(x) && isdigit(first(x))) || _is_cell_address_like(x)
-        escaped = replace(x, "'" => "''")
-        return "'$escaped'"
-    else
-        return x
-    end
-end
-
-function unquoteit(x::AbstractString)
-    if startswith(x, "'") && endswith(x, "'") && ncodeunits(x) >= 2
-        inner = x[2:prevind(x, end)] # First character always ASCII - "'".
-        return replace(inner, "''" => "'")
-    else
-        return x
     end
 end
 
@@ -349,22 +394,28 @@ end
 # (haskey is insufficient). These return the key *as stored*, which is what
 # `delete!` needs; the `is_*` predicates are wrappers so the matching rule
 # lives in one place.
-@inline function find_workbook_defined_name(wb::Workbook, name::AbstractString)::Union{Nothing,String}
+@inline function find_workbook_defined_name(
+    wb::Workbook, name::AbstractString
+)::Union{Nothing,String}
     uname = uppercase(name)
     for k in keys(wb.workbook_names)
         uppercase(k) == uname && return k
     end
     return nothing
 end
-@inline function find_worksheet_defined_name(wb::Workbook, sheetId::Int, name::AbstractString)::Union{Nothing,Tuple{Int,String}}
+@inline function find_worksheet_defined_name(
+    wb::Workbook, sheetId::Int, name::AbstractString
+)::Union{Nothing,Tuple{Int,String}}
     uname = uppercase(name)
     for k in keys(wb.worksheet_names)
         first(k) == sheetId && uppercase(last(k)) == uname && return k
     end
     return nothing
 end
-@inline find_workbook_defined_name(xl::XLSXFile, name::AbstractString) = find_workbook_defined_name(get_workbook(xl), name)
-@inline find_worksheet_defined_name(ws::Worksheet, name::AbstractString) = find_worksheet_defined_name(get_workbook(ws), ws.sheetId, name)
+@inline find_workbook_defined_name(xl::XLSXFile, name::AbstractString) =
+    find_workbook_defined_name(get_workbook(xl), name)
+@inline find_worksheet_defined_name(ws::Worksheet, name::AbstractString) =
+    find_worksheet_defined_name(get_workbook(ws), ws.sheetId, name)
 
 # Is this name one Excel maintains for itself? Used to filter the accessors
 # and to protect names from deletion. Takes the hidden flag into account,
@@ -382,16 +433,20 @@ end
 @inline is_worksheet_defined_name(wb::Workbook, sheetId::Int, name::AbstractString)::Bool =
     !isnothing(find_worksheet_defined_name(wb, sheetId, name))
 
-@inline is_workbook_defined_name(xl::XLSXFile, name::AbstractString)::Bool = is_workbook_defined_name(get_workbook(xl), name)
-@inline is_worksheet_defined_name(ws::Worksheet, name::AbstractString)::Bool = is_worksheet_defined_name(get_workbook(ws), ws.sheetId, name)
-@inline is_worksheet_defined_name(wb::Workbook, sheet_name::AbstractString, name::AbstractString)::Bool = is_worksheet_defined_name(wb, getsheet(wb, sheet_name).sheetId, name)
+@inline is_workbook_defined_name(xl::XLSXFile, name::AbstractString)::Bool =
+    is_workbook_defined_name(get_workbook(xl), name)
+@inline is_worksheet_defined_name(ws::Worksheet, name::AbstractString)::Bool =
+    is_worksheet_defined_name(get_workbook(ws), ws.sheetId, name)
+@inline is_worksheet_defined_name(
+    wb::Workbook, sheet_name::AbstractString, name::AbstractString
+)::Bool = is_worksheet_defined_name(wb, getsheet(wb, sheet_name).sheetId, name)
 
 function get_defined_name_value(wb::Workbook, name::AbstractString)::DefinedNameValueTypes
     uname = uppercase(name)
     for (k, v) in wb.workbook_names
         uppercase(k) == uname && return v.value
     end
-    throw(XLSXError("Workbook defined name `$name` not found."))
+    return throw(XLSXError("Workbook defined name `$name` not found."))
 end
 
 function get_defined_name_value(ws::Worksheet, name::AbstractString)::DefinedNameValueTypes
@@ -401,13 +456,17 @@ function get_defined_name_value(ws::Worksheet, name::AbstractString)::DefinedNam
     for (k, v) in wb.worksheet_names
         first(k) == sheetId && uppercase(last(k)) == uname && return v.value
     end
-    throw(XLSXError("Worksheet defined name `$name` not found on this sheet."))
+    return throw(XLSXError("Worksheet defined name `$name` not found on this sheet."))
 end
 
-@inline is_defined_name_value_a_reference(v::DefinedNameValueTypes) = isa(v, SheetCellRef) || isa(v, SheetCellRange) || isa(v, NonContiguousRange)
-@inline is_defined_name_value_a_reference(v::Integer) = is_defined_name_value_a_reference(Int64(v))
-@inline is_defined_name_value_a_constant(v::DefinedNameValueTypes) = !is_defined_name_value_a_reference(v)
-@inline is_defined_name_value_a_constant(v::Integer) = is_defined_name_value_a_constant(Int64(v))
+@inline is_defined_name_value_a_reference(v::DefinedNameValueTypes) =
+    isa(v, SheetCellRef) || isa(v, SheetCellRange) || isa(v, NonContiguousRange)
+@inline is_defined_name_value_a_reference(v::Integer) =
+    is_defined_name_value_a_reference(Int64(v))
+@inline is_defined_name_value_a_constant(v::DefinedNameValueTypes) =
+    !is_defined_name_value_a_reference(v)
+@inline is_defined_name_value_a_constant(v::Integer) =
+    is_defined_name_value_a_constant(Int64(v))
 
 function is_valid_defined_name(name::AbstractString)::Bool
     if isempty(name)
@@ -418,7 +477,9 @@ function is_valid_defined_name(name::AbstractString)::Bool
         return false
     end
     _is_r1c1_address_like(name) && return false   # Excel refuses a file with such a name
-    if is_valid_sheet_cellname(name) || is_valid_sheet_cellrange(name) || is_valid_non_contiguous_sheetcellrange(name)
+    if is_valid_sheet_cellname(name) ||
+        is_valid_sheet_cellrange(name) ||
+        is_valid_non_contiguous_sheetcellrange(name)
         return false
     end
     if !isletter(name[1]) && name[1] != '_'
@@ -437,48 +498,88 @@ end
 function _absolute_flags(value, absolute::Union{Bool,AbstractVector{Bool}})
     if value isa NonContiguousRange
         absolute isa Bool && return fill(absolute, length(value.rng))
-        length(absolute) == length(value.rng) ||
-            throw(XLSXError("`absolute` has $(length(absolute)) entries, but the range has $(length(value.rng)) parts."))
+        length(absolute) == length(value.rng) || throw(
+            XLSXError(
+                "`absolute` has $(length(absolute)) entries, but the range has $(length(value.rng)) parts.",
+            ),
+        )
         return collect(Bool, absolute)
     end
     absolute isa Bool && return absolute
-    length(absolute) == 1 || throw(XLSXError("`absolute` must be a single Bool for a value that is not a non-contiguous range."))
+    length(absolute) == 1 || throw(
+        XLSXError(
+            "`absolute` must be a single Bool for a value that is not a non-contiguous range.",
+        ),
+    )
     return only(absolute)
 end
 
-function addDefName(xf::XLSXFile, name::AbstractString, value::DefinedNameValueTypes; absolute=true, hidden::Bool=false)
+function addDefName(
+    xf::XLSXFile,
+    name::AbstractString,
+    value::DefinedNameValueTypes;
+    absolute=true,
+    hidden::Bool=false,
+)
     if is_system_like_defined_name(name)
-        throw(XLSXError("`$name` is reserved for names Excel generates for its own use " *
-                        "(charts, print areas, filters) and cannot be created."))
+        throw(
+            XLSXError(
+                "`$name` is reserved for names Excel generates for its own use " *
+                "(charts, print areas, filters) and cannot be created.",
+            ),
+        )
     end
     if !is_valid_defined_name(name)
-        throw(XLSXError("Invalid defined name: `$name`. May only contain letters, numbers, `_` or `\\`, must start with a letter or `_`, and must not be a cell address such as `A1`, `R1C1` or `R`."))
+        throw(
+            XLSXError(
+                "Invalid defined name: `$name`. May only contain letters, numbers, `_` or `\\`, must start with a letter or `_`, and must not be a cell address such as `A1`, `R1C1` or `R`.",
+            ),
+        )
     end
     if is_workbook_defined_name(xf, name)
         throw(XLSXError("Workbook already has a defined name called `$name`."))
     end
     abs = _absolute_flags(value, absolute)
-    xf.workbook.workbook_names[name] = DefinedNameValue(value, abs, hidden)
+    return xf.workbook.workbook_names[name] = DefinedNameValue(value, abs, hidden)
 end
-addDefName(xf::XLSXFile, name::AbstractString, value::Integer; absolute=true, hidden::Bool=false) = 
-    addDefName(xf, name, Int64(value); absolute, hidden)
-function addDefName(ws::Worksheet, name::AbstractString, value::DefinedNameValueTypes; absolute=true, hidden::Bool=false)
+function addDefName(
+    xf::XLSXFile, name::AbstractString, value::Integer; absolute=true, hidden::Bool=false
+)
+    return addDefName(xf, name, Int64(value); absolute, hidden)
+end
+function addDefName(
+    ws::Worksheet,
+    name::AbstractString,
+    value::DefinedNameValueTypes;
+    absolute=true,
+    hidden::Bool=false,
+)
     wb = get_workbook(ws)
     if !is_valid_defined_name(name)
-        throw(XLSXError("Invalid defined name: `$name`. May only contain letters, numbers, `_` or `\\`, must start with a letter or `_`, and must not be a cell address such as `A1`, `R1C1` or `R`."))
+        throw(
+            XLSXError(
+                "Invalid defined name: `$name`. May only contain letters, numbers, `_` or `\\`, must start with a letter or `_`, and must not be a cell address such as `A1`, `R1C1` or `R`.",
+            ),
+        )
     end
     if is_worksheet_defined_name(ws, name)
-        throw(XLSXError("Worksheet `$(ws.name)` already has a defined name called `$name`."))
+        throw(
+            XLSXError("Worksheet `$(ws.name)` already has a defined name called `$name`.")
+        )
     end
 
     if value isa NonContiguousRange || value isa SheetCellRange
-        value.sheet != ws.name && throw(XLSXError("Range $value is not in the given worksheet ($(ws.name))."))
+        value.sheet != ws.name &&
+            throw(XLSXError("Range $value is not in the given worksheet ($(ws.name))."))
     end
     abs = _absolute_flags(value, absolute)
-    wb.worksheet_names[(ws.sheetId, name)] = DefinedNameValue(value, abs, hidden)
+    return wb.worksheet_names[(ws.sheetId, name)] = DefinedNameValue(value, abs, hidden)
 end
-addDefName(ws::Worksheet, name::AbstractString, value::Integer; absolute=true, hidden::Bool=false) = 
-    addDefName(ws, name, Int64(value); absolute, hidden)
+function addDefName(
+    ws::Worksheet, name::AbstractString, value::Integer; absolute=true, hidden::Bool=false
+)
+    return addDefName(ws, name, Int64(value); absolute, hidden)
+end
 
 function delDefName(xf::XLSXFile, names::Vector{String}; force::Bool=false)
     wb = get_workbook(xf)
@@ -487,12 +588,18 @@ function delDefName(xf::XLSXFile, names::Vector{String}; force::Bool=false)
         isempty(name) && throw(XLSXError("Defined name cannot be an empty string."))
         k = find_workbook_defined_name(wb, name)
         isnothing(k) && throw(XLSXError("Workbook has no defined name called `$name`."))
-        j = findfirst(isequal(k), view(targets, 1:i-1))
-        isnothing(j) || throw(XLSXError("Defined name `$name` given more than once (also as `$(names[j])`)."))
+        j = findfirst(isequal(k), view(targets, 1:(i - 1)))
+        isnothing(j) || throw(
+            XLSXError("Defined name `$name` given more than once (also as `$(names[j])`)."),
+        )
         if !force && is_system_defined_name(k, wb.workbook_names[k].hidden)
-            throw(XLSXError("`$k` is a system-defined name, used by Excel for charts, " *
-                            "print areas or filters, and is not safe to delete. " *
-                            "Pass `force=true` to delete it anyway."))
+            throw(
+                XLSXError(
+                    "`$k` is a system-defined name, used by Excel for charts, " *
+                    "print areas or filters, and is not safe to delete. " *
+                    "Pass `force=true` to delete it anyway.",
+                ),
+            )
         end
         targets[i] = k
     end
@@ -508,13 +615,20 @@ function delDefName(ws::Worksheet, names::Vector{String}; force::Bool=false)
     for (i, name) in enumerate(names)
         isempty(name) && throw(XLSXError("Defined name cannot be an empty string."))
         k = find_worksheet_defined_name(wb, ws.sheetId, name)
-        isnothing(k) && throw(XLSXError("Worksheet `$(ws.name)` has no defined name called `$name`."))
-        j = findfirst(isequal(k), view(targets, 1:i-1))
-        isnothing(j) || throw(XLSXError("Defined name `$name` given more than once (also as `$(names[j])`)."))
+        isnothing(k) &&
+            throw(XLSXError("Worksheet `$(ws.name)` has no defined name called `$name`."))
+        j = findfirst(isequal(k), view(targets, 1:(i - 1)))
+        isnothing(j) || throw(
+            XLSXError("Defined name `$name` given more than once (also as `$(names[j])`)."),
+        )
         if !force && is_system_defined_name(last(k), wb.worksheet_names[k].hidden)
-            throw(XLSXError("`$(last(k))` is a system-defined name, used by Excel for charts, " *
-                            "print areas or filters, and is not safe to delete. " *
-                            "Pass `force=true` to delete it anyway."))
+            throw(
+                XLSXError(
+                    "`$(last(k))` is a system-defined name, used by Excel for charts, " *
+                    "print areas or filters, and is not safe to delete. " *
+                    "Pass `force=true` to delete it anyway.",
+                ),
+            )
         end
         targets[i] = k
     end
@@ -524,7 +638,6 @@ function delDefName(ws::Worksheet, names::Vector{String}; force::Bool=false)
     return nothing
 end
 
- 
 """
     deleteDefinedName(xf::XLSXFile,  name::AbstractString; force::Bool=false)
     deleteDefinedName(ws::Worksheet, name::AbstractString; force::Bool=false)
@@ -572,23 +685,44 @@ See also [`addDefinedName`](@ref), [`getDefinedNames`](@ref),
 [`deleteAllDefinedNames`](@ref).
 """
 function deleteDefinedName end
-deleteDefinedName(xf::XLSXFile, name::AbstractString; force::Bool=false) =
-    delDefName(xf, [String(name)]; force)
-deleteDefinedName(ws::Worksheet, name::AbstractString; force::Bool=false) =
-    delDefName(ws, [String(name)]; force)
-deleteDefinedName(xf::XLSXFile, names::AbstractVector{<:AbstractString}; force::Bool=false) =
-    delDefName(xf, String.(names); force)
-deleteDefinedName(ws::Worksheet, names::AbstractVector{<:AbstractString}; force::Bool=false) =
-    delDefName(ws, String.(names); force)
-deleteDefinedName(xf::XLSXFile, dns::AbstractVector{DefinedName}; force::Bool=false) =
-    delDefName(xf, [_checked_name(dn, nothing, "workbook") for dn in dns]; force)
-deleteDefinedName(ws::Worksheet, dns::AbstractVector{DefinedName}; force::Bool=false) =
-    delDefName(ws, [_checked_name(dn, ws.name, "worksheet \"$(ws.name)\"") for dn in dns]; force)
+function deleteDefinedName(xf::XLSXFile, name::AbstractString; force::Bool=false)
+    return delDefName(xf, [String(name)]; force)
+end
+function deleteDefinedName(ws::Worksheet, name::AbstractString; force::Bool=false)
+    return delDefName(ws, [String(name)]; force)
+end
+function deleteDefinedName(
+    xf::XLSXFile, names::AbstractVector{<:AbstractString}; force::Bool=false
+)
+    return delDefName(xf, String.(names); force)
+end
+function deleteDefinedName(
+    ws::Worksheet, names::AbstractVector{<:AbstractString}; force::Bool=false
+)
+    return delDefName(ws, String.(names); force)
+end
+function deleteDefinedName(
+    xf::XLSXFile, dns::AbstractVector{DefinedName}; force::Bool=false
+)
+    return delDefName(xf, [_checked_name(dn, nothing, "workbook") for dn in dns]; force)
+end
+function deleteDefinedName(
+    ws::Worksheet, dns::AbstractVector{DefinedName}; force::Bool=false
+)
+    return delDefName(
+        ws, [_checked_name(dn, ws.name, "worksheet \"$(ws.name)\"") for dn in dns]; force
+    )
+end
 
 # scope is the first argument; a DefinedName from elsewhere is refused, not routed
-@inline function _checked_name(dn::DefinedName, expected::Union{Nothing,String}, where_str::String)
-    dn.scope == expected || throw(XLSXError(
-        "Defined name `$(dn.name)` is scoped to $(_show_scope(dn)), not to $where_str."))
+@inline function _checked_name(
+    dn::DefinedName, expected::Union{Nothing,String}, where_str::String
+)
+    dn.scope == expected || throw(
+        XLSXError(
+            "Defined name `$(dn.name)` is scoped to $(_show_scope(dn)), not to $where_str.",
+        ),
+    )
     return dn.name
 end
 
@@ -613,16 +747,19 @@ function deleteAllDefinedNames(xf::XLSXFile; force::Bool=false)
         empty!(wb.worksheet_names)
     else
         filter!(p -> is_system_defined_name(first(p), last(p).hidden), wb.workbook_names)
-        filter!(p -> is_system_defined_name(last(first(p)), last(p).hidden), wb.worksheet_names)
+        filter!(
+            p -> is_system_defined_name(last(first(p)), last(p).hidden), wb.worksheet_names
+        )
     end
     return nothing
 end
 
 # The ref types are immutable, so rebuild rather than mutate. The inner CellRef
 # / CellRange values carry no sheet name and are reused as they are.
-@inline rename_sheet(v::SheetCellRef, new_name::String)      = SheetCellRef(new_name, v.cellref)
-@inline rename_sheet(v::SheetCellRange, new_name::String)    = SheetCellRange(new_name, v.rng)
-@inline rename_sheet(v::NonContiguousRange, new_name::String) = NonContiguousRange(new_name, v.rng)
+@inline rename_sheet(v::SheetCellRef, new_name::String) = SheetCellRef(new_name, v.cellref)
+@inline rename_sheet(v::SheetCellRange, new_name::String) = SheetCellRange(new_name, v.rng)
+@inline rename_sheet(v::NonContiguousRange, new_name::String) =
+    NonContiguousRange(new_name, v.rng)
 
 """
     update_defined_names_renamed_sheet!(wb, old_name, new_name)
@@ -632,7 +769,9 @@ Rewrite every defined name value that refers to `old_name` so that it refers to
 Constant-valued defined names are left alone. Must be called *before* `ws.name`
 is reassigned, while `old_name` is still current.
 """
-function update_defined_names_renamed_sheet!(wb::Workbook, old_name::String, new_name::String)
+function update_defined_names_renamed_sheet!(
+    wb::Workbook, old_name::String, new_name::String
+)
     repoint = _renamed_sheet_ref(old_name, new_name)
     renamed(dn) =
         if dn.value isa DefinedNameRangeTypes
@@ -712,17 +851,47 @@ julia> XLSX.addDefinedName(xf, "last_row", "=COUNTA(Sheet1!\$A:\$A)")
 See also [`getDefinedNames`](@ref), [`deleteDefinedName`](@ref), [`XLSX.DefinedName`](@ref).
 """
 function addDefinedName end
-addDefinedName(xf::XLSXFile, name::AbstractString, value::Union{Integer,Float64}; absolute=true) = addDefName(xf, name, value isa Integer ? Int64(value) : value; absolute)
-addDefinedName(ws::Worksheet, name::AbstractString, value::Union{Integer,Float64}; absolute=true) = addDefName(ws, name, value isa Integer ? Int64(value) : value; absolute)
-addDefinedName(xf::XLSXFile, name::AbstractString, value::DefinedNameRangeTypes; absolute::Union{Bool,Vector{Bool}}=true) = addDefName(xf, name, value; absolute)
-addDefinedName(ws::Worksheet, name::AbstractString, value::DefinedNameRangeTypes; absolute::Union{Bool,Vector{Bool}}=true) = addDefName(ws, name, value; absolute)
-function addDefinedName(xf::XLSXFile, name::AbstractString, value::AbstractString; absolute=true)
+function addDefinedName(
+    xf::XLSXFile, name::AbstractString, value::Union{Integer,Float64}; absolute=true
+)
+    return addDefName(xf, name, value isa Integer ? Int64(value) : value; absolute)
+end
+function addDefinedName(
+    ws::Worksheet, name::AbstractString, value::Union{Integer,Float64}; absolute=true
+)
+    return addDefName(ws, name, value isa Integer ? Int64(value) : value; absolute)
+end
+function addDefinedName(
+    xf::XLSXFile,
+    name::AbstractString,
+    value::DefinedNameRangeTypes;
+    absolute::Union{Bool,Vector{Bool}}=true,
+)
+    return addDefName(xf, name, value; absolute)
+end
+function addDefinedName(
+    ws::Worksheet,
+    name::AbstractString,
+    value::DefinedNameRangeTypes;
+    absolute::Union{Bool,Vector{Bool}}=true,
+)
+    return addDefName(ws, name, value; absolute)
+end
+function addDefinedName(
+    xf::XLSXFile, name::AbstractString, value::AbstractString; absolute=true
+)
     name, value = String(name), String(value)   # any AbstractString, e.g. a SubString (#498)
     if value == ""
         throw(XLSXError("Defined name value cannot be an empty string."))
     end
-    if is_valid_cellname(value) || is_valid_cellrange(value) || is_valid_non_contiguous_cellrange(value)
-        throw(XLSXError("Workbook defined name reference `$value` incomplete. Must contain sheet name (e.g. `Sheet1!A1:B2`)."))
+    if is_valid_cellname(value) ||
+        is_valid_cellrange(value) ||
+        is_valid_non_contiguous_cellrange(value)
+        throw(
+            XLSXError(
+                "Workbook defined name reference `$value` incomplete. Must contain sheet name (e.g. `Sheet1!A1:B2`).",
+            ),
+        )
     elseif is_valid_sheet_cellname(value)
         return addDefName(xf, name, SheetCellRef(value); absolute)
     elseif is_valid_sheet_cellrange(value)
@@ -733,7 +902,9 @@ function addDefinedName(xf::XLSXFile, name::AbstractString, value::AbstractStrin
         return addDefName(xf, name, value; absolute)
     end
 end
-function addDefinedName(ws::Worksheet, name::AbstractString, value::AbstractString; absolute=true)
+function addDefinedName(
+    ws::Worksheet, name::AbstractString, value::AbstractString; absolute=true
+)
     name, value = String(name), String(value)   # any AbstractString, e.g. a SubString (#498)
     if value == ""
         throw(XLSXError("Defined name value cannot be an empty string."))
@@ -796,15 +967,17 @@ function getDefinedNames end
 function getDefinedNames(xf::XLSXFile; include_system::Bool=false)::Vector{DefinedName}
     dns = [DefinedName(k, nothing, v) for (k, v) in get_workbook(xf).workbook_names]
     include_system || filter!(dn -> !is_system_defined_name(dn.name, dn.hidden), dns)
-    return sort!(dns, by = dn -> uppercase(dn.name))
+    return sort!(dns; by=dn -> uppercase(dn.name))
 end
 function getDefinedNames(ws::Worksheet; include_system::Bool=false)::Vector{DefinedName}
     wb = get_workbook(ws)
-    dns = [DefinedName(last(k), ws.name, v) for (k, v) in wb.worksheet_names if first(k) == ws.sheetId]
+    dns = [
+        DefinedName(last(k), ws.name, v) for
+        (k, v) in wb.worksheet_names if first(k) == ws.sheetId
+    ]
     include_system || filter!(dn -> !is_system_defined_name(dn.name, dn.hidden), dns)
-    return sort!(dns, by=dn -> uppercase(dn.name))
+    return sort!(dns; by=dn -> uppercase(dn.name))
 end
-
 
 """
     XLSX.getAllDefinedNames(xf::XLSXFile; include_system::Bool=false) -> Vector{DefinedName}
@@ -843,10 +1016,13 @@ function getAllDefinedNames(xf::XLSXFile; include_system::Bool=false)::Vector{De
         push!(result, DefinedName(name, nothing, v))
     end
     for ((sid, name), v) in wb.worksheet_names
-        haskey(sheet_lookup, sid) ||
-            throw(XLSXError("Defined name `$name` is scoped to sheetId $sid, which is not in the workbook."))
+        haskey(sheet_lookup, sid) || throw(
+            XLSXError(
+                "Defined name `$name` is scoped to sheetId $sid, which is not in the workbook.",
+            ),
+        )
         push!(result, DefinedName(name, sheet_lookup[sid], v))
     end
     include_system || filter!(dn -> !is_system_defined_name(dn.name, dn.hidden), result)
-    return sort!(result, by = dn -> (something(dn.scope, ""), uppercase(dn.name)))
+    return sort!(result; by=dn -> (something(dn.scope, ""), uppercase(dn.name)))
 end

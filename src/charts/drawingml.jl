@@ -20,18 +20,17 @@
 const DML_COLOR_TAGS = ("srgbClr", "schemeClr", "sysClr", "prstClr", "hslClr", "scrgbClr")
 
 const DML_COLOR_KIND = Dict(
-    "srgbClr"  => :srgb,
-    "schemeClr"=> :scheme,
-    "sysClr"   => :sys,
-    "prstClr"  => :prst,
-    "hslClr"   => :hsl,
+    "srgbClr" => :srgb,
+    "schemeClr" => :scheme,
+    "sysClr" => :sys,
+    "prstClr" => :prst,
+    "hslClr" => :hsl,
     "scrgbClr" => :scrgb,
 )
 
 # Transforms we resolve. Others (hueMod, red, green, blue, gamma, inv, gray,
 # comp) are recorded but not applied: they are vanishingly rare in chart parts,
 # and applying them wrongly would be worse than leaving the base color.
-const DML_APPLIED_TRANSFORMS = (:lumMod, :lumOff, :satMod, :shade, :tint, :alpha)
 
 """
 The DrawingML color element among the children of `node`, or `nothing`.
@@ -77,9 +76,15 @@ function resolve_color_base(wb::Workbook, node::XML.Node)::String
         # DrawingML preset names are camelCase X11, except that dark/light/medium
         # are abbreviated, which Colors.jl does not know.
         s = lowercase(val)
-        s = startswith(s, "dk")  ? "dark"   * s[3:end] :
-            startswith(s, "lt")  ? "light"  * s[3:end] :
-            startswith(s, "med") ? "medium" * s[4:end] : s
+        s = if startswith(s, "dk")
+            "dark" * s[3:end]
+        elseif startswith(s, "lt")
+            "light" * s[3:end]
+        elseif startswith(s, "med")
+            "medium" * s[4:end]
+        else
+            s
+        end
         c = get_colorant(replace(s, "grey" => "gray"))
         return isnothing(c) ? "000000" : uppercase(c[3:end])
 
@@ -110,7 +115,6 @@ end
     return isnothing(v) ? default : v / 100_000.0
 end
 
-
 """
     parse_drawing_color(wb, node) -> Union{Nothing,DrawingColor}
 
@@ -120,13 +124,15 @@ into a [`DrawingColor`](@ref), or `nothing` where it holds none.
 Pass the color element itself, or its parent: a parent is searched for its
 color child.
 """
-function parse_drawing_color(wb::Workbook, node::Union{Nothing,XML.Node})::Union{Nothing,DrawingColor}
+function parse_drawing_color(
+    wb::Workbook, node::Union{Nothing,XML.Node}
+)::Union{Nothing,DrawingColor}
     isnothing(node) && return nothing
     el = localname(node) in DML_COLOR_TAGS ? node : color_element(node)
     isnothing(el) && return nothing
 
     kind = DML_COLOR_KIND[localname(el)]
-    val  = get_attr(el, "val")
+    val = get_attr(el, "val")
     base = resolve_color_base(wb, el)
 
     transforms = Pair{Symbol,Int}[]
@@ -140,26 +146,34 @@ function parse_drawing_color(wb::Workbook, node::Union{Nothing,XML.Node})::Union
     return DrawingColor(kind, val, transforms, rgb, alpha)
 end
 
-Base.show(io::IO, c::DrawingColor) =
-    print(io, "XLSX.Charts.DrawingColor(", c.val, " -> #", c.rgb,
-          c.alpha == 1.0 ? "" : ", alpha " * string(round(c.alpha; digits=3)), ")")
+function Base.show(io::IO, c::DrawingColor)
+    return print(
+        io,
+        "XLSX.Charts.DrawingColor(",
+        c.val,
+        " -> #",
+        c.rgb,
+        c.alpha == 1.0 ? "" : ", alpha " * string(round(c.alpha; digits=3)),
+        ")",
+    )
+end
 
 function Base.show(io::IO, ::MIME"text/plain", c::DrawingColor)
     println(io, "XLSX.Charts.DrawingColor ", c.kind, " ", repr(c.val))
     println(io, "  resolves to: #", c.rgb)
     c.alpha == 1.0 || println(io, "  alpha: ", round(c.alpha; digits=3))
-    isempty(c.transforms) ||
-        println(io, "  transforms: ",
-                join(("$k=$(v/1000)%" for (k, v) in c.transforms), ", "))
+    return isempty(c.transforms) || println(
+        io, "  transforms: ", join(("$k=$(v/1000)%" for (k, v) in c.transforms), ", ")
+    )
 end
 
 const DML_FILL_TAGS = Dict(
-    "noFill"   => :none,
-    "solidFill"=> :solid,
+    "noFill" => :none,
+    "solidFill" => :solid,
     "gradFill" => :gradient,
     "pattFill" => :pattern,
     "blipFill" => :blip,
-    "grpFill"  => :group,
+    "grpFill" => :group,
 )
 
 """
@@ -180,7 +194,9 @@ end
 Parse the fill held by `node`, or `nothing` where it holds none. Pass the fill
 element itself or its parent.
 """
-function parse_drawing_fill(wb::Workbook, node::Union{Nothing,XML.Node})::Union{Nothing,DrawingFill}
+function parse_drawing_fill(
+    wb::Workbook, node::Union{Nothing,XML.Node}
+)::Union{Nothing,DrawingFill}
     isnothing(node) && return nothing
     el = haskey(DML_FILL_TAGS, localname(node)) ? node : fill_element(node)
     isnothing(el) && return nothing
@@ -199,14 +215,15 @@ function parse_drawing_fill(wb::Workbook, node::Union{Nothing,XML.Node})::Union{
     return DrawingFill(kind, nothing, nothing, nothing, el)
 end
 
-
 """
     parse_drawing_line(wb, node) -> Union{Nothing,DrawingLine}
 
 Parse the outline held by `node`, or `nothing` where it holds none. Pass the
 `a:ln` element itself or its parent.
 """
-function parse_drawing_line(wb::Workbook, node::Union{Nothing,XML.Node})::Union{Nothing,DrawingLine}
+function parse_drawing_line(
+    wb::Workbook, node::Union{Nothing,XML.Node}
+)::Union{Nothing,DrawingLine}
     isnothing(node) && return nothing
     el = has_localname(node, "ln") ? node : first_element_with_tag(node, "ln")
     isnothing(el) && return nothing
@@ -234,34 +251,51 @@ end
 # by hand may carry a SchemeColor or a string, which has no resolved value until
 # it is written and read back.
 _show_color(c::DrawingColor) = "#" * c.rgb
-_show_color(c::SchemeColor)  = string(c.token)
+_show_color(c::SchemeColor) = string(c.token)
 _show_color(c::AbstractString) = String(c)
 
-Base.show(io::IO, fl::DrawingFill) =
-    print(io, "XLSX.Charts.DrawingFill(", fl.kind,
-          isnothing(fl.fgcolor) ? "" : ", " * _show_color(fl.fgcolor),
-          isnothing(fl.bgcolor) ? "" : " on " * _show_color(fl.bgcolor), ")")
+function Base.show(io::IO, fl::DrawingFill)
+    return print(
+        io,
+        "XLSX.Charts.DrawingFill(",
+        fl.kind,
+        isnothing(fl.fgcolor) ? "" : ", " * _show_color(fl.fgcolor),
+        isnothing(fl.bgcolor) ? "" : " on " * _show_color(fl.bgcolor),
+        ")",
+    )
+end
 
 function Base.show(io::IO, ::MIME"text/plain", fl::DrawingFill)
     println(io, "XLSX.Charts.DrawingFill ", fl.kind)
-    isnothing(fl.preset)  || println(io, "  pattern: ", fl.preset)
+    isnothing(fl.preset) || println(io, "  pattern: ", fl.preset)
     isnothing(fl.fgcolor) || println(io, "  foreground: ", _show_color(fl.fgcolor))
     isnothing(fl.bgcolor) || println(io, "  background: ", _show_color(fl.bgcolor))
-    fl.kind in (:gradient, :blip, :group) &&
-        println(io, "  (not modelled; preserved on write)")
+    return fl.kind in (:gradient, :blip, :group) &&
+           println(io, "  (not modelled; preserved on write)")
 end
 
 function Base.show(io::IO, ln::DrawingLine)
     parts = String[]
     if !isnothing(ln.fill)
-        push!(parts, ln.fill.kind === :none ? "no stroke" :
-                     isnothing(ln.fill.fgcolor) ? string(ln.fill.kind) :
-                     _show_color(ln.fill.fgcolor))
+        push!(
+            parts,
+            if ln.fill.kind === :none
+                "no stroke"
+            elseif isnothing(ln.fill.fgcolor)
+                string(ln.fill.kind)
+            else
+                _show_color(ln.fill.fgcolor)
+            end,
+        )
     end
     isnothing(ln.width) || push!(parts, string(ln.width) * "pt")
-    isnothing(ln.dash)  || push!(parts, string(ln.dash))
-    print(io, "XLSX.Charts.DrawingLine(",
-          isempty(parts) ? "inherited" : join(parts, ", "), ")")
+    isnothing(ln.dash) || push!(parts, string(ln.dash))
+    return print(
+        io,
+        "XLSX.Charts.DrawingLine(",
+        isempty(parts) ? "inherited" : join(parts, ", "),
+        ")",
+    )
 end
 
 function Base.show(io::IO, ::MIME"text/plain", ln::DrawingLine)
@@ -274,12 +308,12 @@ function Base.show(io::IO, ::MIME"text/plain", ln::DrawingLine)
         println(io, "  stroke: ", ln.fill)
     end
     isnothing(ln.width) || println(io, "  width: ", ln.width, " pt")
-    for (label, v) in (("dash", ln.dash), ("cap", ln.cap),
-                       ("compound", ln.compound), ("join", ln.join))
+    for (label, v) in
+        (("dash", ln.dash), ("cap", ln.cap), ("compound", ln.compound), ("join", ln.join))
         isnothing(v) || println(io, "  ", label, ": ", v)
     end
-    isnothing(ln.miter_limit) ||
-        println(io, "  miter limit: ", ln.miter_limit, " × width")
+    return isnothing(ln.miter_limit) ||
+           println(io, "  miter limit: ", ln.miter_limit, " × width")
 end
 
 # Inheritance. Every field on DrawingRunProps is Union{Nothing,T}: absent means
@@ -327,27 +361,28 @@ end
 
 const EMU_PER_POINT = 12700
 
-_attr_int(node, key) = (s = _attr(node, key); s === nothing ? nothing : tryparse(Int, s))
+_attr_int(node, key) = (s=_attr(node, key); s === nothing ? nothing : tryparse(Int, s))
 
-_attr_bool(node, key) = (s = _attr(node, key); isnothing(s) ? nothing : s in ("1", "true", "on"))   # "on" accepted too, as some writers use it
+function _attr_bool(node, key)
+    return (s=_attr(node, key); isnothing(s) ? nothing : s in ("1", "true", "on"))
+end   # "on" accepted too, as some writers use it
 
 # One of a fixed list of words, as a Symbol.
 _attr_word(node, key) = _word(_attr(node, key))
 
 # 1/100 pt -> pt   (sz, kern, spc)
-_attr_pt(node, key) = (n = _attr_int(node, key); n === nothing ? nothing : n / 100)
+_attr_pt(node, key) = (n=_attr_int(node, key); n === nothing ? nothing : n / 100)
 
 # EMU -> pt        (marL, marR, indent, insets)
-_attr_emu(node, key) = (n = _attr_int(node, key); n === nothing ? nothing : n / EMU_PER_POINT)
+_attr_emu(node, key) = (n=_attr_int(node, key); n === nothing ? nothing : n / EMU_PER_POINT)
 
 # 1/60000 deg -> deg  (rot)
-_attr_deg(node, key) = (n = _attr_int(node, key); n === nothing ? nothing : n / 60_000)
+_attr_deg(node, key) = (n=_attr_int(node, key); n === nothing ? nothing : n / 60_000)
 
 # As `_attr_pct`, but returns `nothing` rather than a default when the
 # attribute is absent — DrawingML text needs absent and explicit to stay
 # distinct. Same units: thousandths of a percent in, fraction out (60000 -> 0.6).
-_attr_pct_opt(node, key) = (n = _attr_int(node, key); n === nothing ? nothing : _pct(n))
-
+_attr_pct_opt(node, key) = (n=_attr_int(node, key); n === nothing ? nothing : _pct(n))
 
 """
     _attr_spacing(parent, tag) -> Union{Nothing,Tuple{Symbol,Float64}}
@@ -415,7 +450,9 @@ end
 Parse paragraph properties. The nested `a:defRPr` is parsed into a full
 `DrawingRunProps` — in a chart `txPr` it is the only place the font appears.
 """
-function parse_drawing_paragraph_props(wb::Workbook, node::XML.Node; tag::AbstractString="pPr")
+function parse_drawing_paragraph_props(
+    wb::Workbook, node::XML.Node; tag::AbstractString="pPr"
+)
     el = has_localname(node, tag) ? node : first_element_with_tag(node, tag)
     el === nothing && return nothing
 
@@ -495,8 +532,9 @@ parent, and may be `nothing` so that optional lookups chain without guards:
 Returns `nothing` when there is no `spPr` — which for a series means "inherit
 from the chart style", not "no fill".
 """
-function parse_drawing_shape_props(wb::Workbook, node::Union{Nothing,XML.Node};
-                                   tag::AbstractString="spPr")::Union{Nothing,DrawingShapeProps}
+function parse_drawing_shape_props(
+    wb::Workbook, node::Union{Nothing,XML.Node}; tag::AbstractString="spPr"
+)::Union{Nothing,DrawingShapeProps}
     isnothing(node) && return nothing
     el = has_localname(node, tag) ? node : first_element_with_tag(node, tag)
     isnothing(el) && return nothing
@@ -551,8 +589,9 @@ contains `<a:noFill/>`, which is how Excel writes "no border". As with
 `false` never means Excel draws nothing: a property written at no rung comes
 from the chart style, which this layer does not read.
 """
-hasLine(sp::DrawingShapeProps) =
-    !isnothing(sp.line) && !isnothing(sp.line.fill) && sp.line.fill.kind !== :none
+function hasLine(sp::DrawingShapeProps)
+    return !isnothing(sp.line) && !isnothing(sp.line.fill) && sp.line.fill.kind !== :none
+end
 hasLine(l::DrawingLine) = !isnothing(l.fill) && l.fill.kind !== :none
 hasLine(e::Effective{DrawingLine}) = !isnothing(e.value) && hasLine(e.value)
 
@@ -571,7 +610,7 @@ function Base.show(io::IO, sp::DrawingShapeProps)
         push!(parts, isnothing(sp.line.width) ? "line" : "line $(sp.line.width)pt")
     end
     isnothing(sp.effects) || push!(parts, "effects")
-    print(io, "DrawingShapeProps(", join(parts, ", "), ")")
+    return print(io, "DrawingShapeProps(", join(parts, ", "), ")")
 end
 
 # ---------------------------------------------------------------------------
@@ -595,11 +634,17 @@ function parse_drawing_paragraph(wb::Workbook, p::XML.Node)
         XML.nodetype(c) === XML.Element || continue
         ln = localname(c)
         if ln == "r"
-            push!(runs, DrawingRun(:run, child_text(c, "t"), parse_drawing_run_props(wb, c), c))
+            push!(
+                runs,
+                DrawingRun(:run, child_text(c, "t"), parse_drawing_run_props(wb, c), c),
+            )
         elseif ln == "br"
             push!(runs, DrawingRun(:br, "\n", parse_drawing_run_props(wb, c), c))
         elseif ln == "fld"
-            push!(runs, DrawingRun(:fld, child_text(c, "t"), parse_drawing_run_props(wb, c), c))
+            push!(
+                runs,
+                DrawingRun(:fld, child_text(c, "t"), parse_drawing_run_props(wb, c), c),
+            )
         end
     end
 
@@ -639,16 +684,15 @@ function parse_drawing_text(wb::Workbook, node::XML.Node; tag::AbstractString="t
     paragraphs = [parse_drawing_paragraph(wb, p) for p in elements_with_tag(el, "p")]
 
     return DrawingText(
-        parse_drawing_body_props(el),
-        first_element_with_tag(el, "lstStyle"),
-        paragraphs,
-        el,
+        parse_drawing_body_props(el), first_element_with_tag(el, "lstStyle"), paragraphs, el
     )
 end
 parse_drawing_text(::Workbook, ::Nothing; kw...) = nothing
 
-_is_text_body(node::XML.Node) =
-    first_element_with_tag(node, "bodyPr") !== nothing && !has_localname(node, "spPr")
+function _is_text_body(node::XML.Node)
+    return first_element_with_tag(node, "bodyPr") !== nothing &&
+           !has_localname(node, "spPr")
+end
 
 # ---------------------------------------------------------------------------
 # Reading the text back out
@@ -686,14 +730,14 @@ formatting.
 """
 function text_content(node::XML.Node)::String
     io = IOBuffer()
-    n  = 0
+    n = 0
     for p in XML.eachelement(node)
         localname(p) == "p" || continue
         (n += 1) > 1 && print(io, "\n")
         for r in XML.eachelement(p)
             t = localname(r)
             t in ("r", "fld") && print(io, something(child_text(r, "t"), ""))
-            t == "br"         && print(io, "\n")
+            t == "br" && print(io, "\n")
         end
     end
     return String(take!(io))
@@ -709,16 +753,36 @@ text_runs(t::DrawingText) = [r for p in t.paragraphs for r in p.runs]
 # (as that does via `get_color`), and an absent property is distinct from one
 # set to a default (as that does by comparing key sets).
 _color_key(c) = c === nothing ? nothing : (c.rgb, c.alpha)
-_fill_key(f) = f === nothing ? nothing : (f.kind, _color_key(f.fgcolor), _color_key(f.bgcolor), f.preset)
-_line_key(l) = l === nothing ? nothing : (_fill_key(l.fill), l.width, l.dash, l.cap, l.compound)
+function _fill_key(f)
+    return if f === nothing
+        nothing
+    else
+        (f.kind, _color_key(f.fgcolor), _color_key(f.bgcolor), f.preset)
+    end
+end
+function _line_key(l)
+    return l === nothing ? nothing : (_fill_key(l.fill), l.width, l.dash, l.cap, l.compound)
+end
 
 _props_key(::Nothing) = nothing
-_props_key(p::DrawingRunProps) = (
-    p.size, p.bold, p.italic, p.under, p.strike, p.caps,
-    p.baseline, p.kern, p.spacing,
-    _fill_key(p.fill), _line_key(p.line),
-    p.latin, p.ea, p.cs,
-)
+function _props_key(p::DrawingRunProps)
+    return (
+        p.size,
+        p.bold,
+        p.italic,
+        p.under,
+        p.strike,
+        p.caps,
+        p.baseline,
+        p.kern,
+        p.spacing,
+        _fill_key(p.fill),
+        _line_key(p.line),
+        p.latin,
+        p.ea,
+        p.cs,
+    )
+end
 
 """
     is_uniform(t::DrawingText) -> Bool
@@ -774,14 +838,15 @@ end
 # Field-wise overlay: each field of `over` that is set wins, otherwise `base`'s.
 # `raw` is taken from `over` when it has one, since that is the node a caller
 # would edit to change what renders.
-function _overlay_run_props(base::Union{Nothing,DrawingRunProps},
-                            over::Union{Nothing,DrawingRunProps})
+function _overlay_run_props(
+    base::Union{Nothing,DrawingRunProps}, over::Union{Nothing,DrawingRunProps}
+)
     isnothing(base) && return over
     isnothing(over) && return base
     vals = map(fieldnames(DrawingRunProps)) do f
         f === :raw && return isnothing(over.raw) ? base.raw : over.raw
         v = getfield(over, f)
-        isnothing(v) ? getfield(base, f) : v
+        return isnothing(v) ? getfield(base, f) : v
     end
     return DrawingRunProps(vals...)
 end
@@ -826,7 +891,12 @@ function Base.show(io::IO, t::DrawingText)
         print(io, "DrawingText($np paragraph(s), formatting only)")
     else
         mixed = is_uniform(t) ? "" : ", mixed"
-        print(io, "DrawingText(", repr(truncate_len(s, 40)), ", $np paragraph(s), $nr run(s)$mixed)")
+        print(
+            io,
+            "DrawingText(",
+            repr(truncate_len(s, 40)),
+            ", $np paragraph(s), $nr run(s)$mixed)",
+        )
     end
 end
 
@@ -843,8 +913,11 @@ resolves it.
 """
 function _sp_with_fill(sp::XML.Node, key::SchemaKey, color, pfx::Dict{String,String})
     color === :inherit && return remove_choice(sp, key, FILL_GROUP)
-    fill = color === :none ? XML.Element(prefixed_tag(pfx[NS_A], "noFill")) :
-                             _solid_fill_node(_color_node(color, pfx), pfx)
+    fill = if color === :none
+        XML.Element(prefixed_tag(pfx[NS_A], "noFill"))
+    else
+        _solid_fill_node(_color_node(color, pfx), pfx)
+    end
     return insert_child(remove_choice(sp, key, FILL_GROUP), key, fill)
 end
 
@@ -857,9 +930,13 @@ becomes an `a:schemeClr`; anything else — a color name, hex string or
 `Colors.Colorant` — an `a:srgbClr`.
 """
 _color_node(color::SchemeColor, pfx::Dict{String,String}) = _scheme_color_node(color, pfx)
-_color_node(color::Union{AbstractString,Symbol}, pfx::Dict{String,String}) =
-    Symbol(color) in SCHEME_TOKENS ? _scheme_color_node(SchemeColor(Symbol(color)), pfx) :
-                                     _srgb_color_node(color, pfx)
+function _color_node(color::Union{AbstractString,Symbol}, pfx::Dict{String,String})
+    return if Symbol(color) in SCHEME_TOKENS
+        _scheme_color_node(SchemeColor(Symbol(color)), pfx)
+    else
+        _srgb_color_node(color, pfx)
+    end
+end
 _color_node(color, pfx::Dict{String,String}) = _srgb_color_node(color, pfx)
 
 """
@@ -870,8 +947,9 @@ Apply `f` to the `a:ln` of an element that carries one, creating it if absent.
 properties, `(NS_A, "defRPr")` for run properties.
 """
 function _sp_with_line(sp::XML.Node, key::SchemaKey, f, pfx::Dict{String,String})
-    ln = something(first_element_with_tag(sp, "ln"),
-                   XML.Element(prefixed_tag(pfx[NS_A], "ln")))
+    ln = something(
+        first_element_with_tag(sp, "ln"), XML.Element(prefixed_tag(pfx[NS_A], "ln"))
+    )
     return insert_child(sp, key, f(ln))
 end
 
@@ -882,21 +960,25 @@ Build the `a:schemeClr` element for `sc`, with its transforms as child elements
 in the order they are held. Percentages are written back in the thousandths of a
 percent DrawingML expects: `lumMod = 75` becomes `val="75000"`.
 """
-function _scheme_color_node(sc::SchemeColor,
-                            prefixes::Dict{String,String} = Dict(NS_A => "a"))
-    pfx  = prefixes[NS_A]
+function _scheme_color_node(
+    sc::SchemeColor, prefixes::Dict{String,String}=Dict(NS_A => "a")
+)
+    pfx = prefixes[NS_A]
     kids = XML.Node{String}[
-        XML.Element(prefixed_tag(pfx, String(name)); val = string(round(Int64, v * 1000)))
-        for (name, v) in sc.transforms
+        XML.Element(prefixed_tag(pfx, String(name)); val=string(round(Int64, v * 1000))) for
+        (name, v) in sc.transforms
     ]
-    node = XML.Element(prefixed_tag(pfx, "schemeClr"); val = String(sc.token))
+    node = XML.Element(prefixed_tag(pfx, "schemeClr"); val=String(sc.token))
     return isempty(kids) ? node : _with_children(node, kids)
 end
 
-_solid_fill_node(color_node::XML.Node,
-                 prefixes::Dict{String,String} = Dict(NS_A => "a")) =
-    _with_children(XML.Element(prefixed_tag(prefixes[NS_A], "solidFill")),
-                   XML.Node{String}[color_node])
+function _solid_fill_node(
+    color_node::XML.Node, prefixes::Dict{String,String}=Dict(NS_A => "a")
+)
+    return _with_children(
+        XML.Element(prefixed_tag(prefixes[NS_A], "solidFill")), XML.Node{String}[color_node]
+    )
+end
 
 """
     _srgb_color_node(color, prefixes) -> XML.Node
@@ -910,23 +992,32 @@ as six digits and alpha as a transform, unlike the spreadsheet's eight-digit
 form. A fully opaque color emits no `a:alpha`, since writing one Excel would
 have omitted is a change for no reason.
 """
-function _srgb_color_node(color::AbstractString,
-                          prefixes::Dict{String,String} = Dict(NS_A => "a"))
+function _srgb_color_node(
+    color::AbstractString, prefixes::Dict{String,String}=Dict(NS_A => "a")
+)
     argb = get_color(String(color))
-    pfx  = prefixes[NS_A]
-    node = XML.Element(prefixed_tag(pfx, "srgbClr"); val = argb[3:end])
+    pfx = prefixes[NS_A]
+    node = XML.Element(prefixed_tag(pfx, "srgbClr"); val=argb[3:end])
 
-    a = parse(Int, argb[1:2]; base = 16)
+    a = parse(Int, argb[1:2]; base=16)
     a == 255 && return node
-    return _with_children(node, XML.Node{String}[
-        XML.Element(prefixed_tag(pfx, "alpha"); val = string(round(Int64, a / 255 * 100000)))])
+    return _with_children(
+        node,
+        XML.Node{String}[XML.Element(
+            prefixed_tag(pfx, "alpha"); val=string(round(Int64, a / 255 * 100000))
+        )],
+    )
 end
 
-_srgb_color_node(color::Symbol, prefixes::Dict{String,String} = Dict(NS_A => "a")) =
-    _srgb_color_node(String(color), prefixes)
+function _srgb_color_node(color::Symbol, prefixes::Dict{String,String}=Dict(NS_A => "a"))
+    return _srgb_color_node(String(color), prefixes)
+end
 
-_srgb_color_node(c::Colors.Colorant, prefixes::Dict{String,String} = Dict(NS_A => "a")) =
-    _srgb_color_node(Colors.hex(c, :AARRGGBB), prefixes)
+function _srgb_color_node(
+    c::Colors.Colorant, prefixes::Dict{String,String}=Dict(NS_A => "a")
+)
+    return _srgb_color_node(Colors.hex(c, :AARRGGBB), prefixes)
+end
 
 """
     _ln_with_width(ln, points, pfx) -> XML.Node
@@ -940,39 +1031,70 @@ invalid; it is rejected here rather than written.
 function _ln_with_width(ln::XML.Node, points)
     points === :inherit && return with_attribute(ln, "w", nothing)
     # Checked before rounding, so that NaN or a huge width gets this error, not an InexactError.
-    0 <= points * 12700 <= 20116800.5 || throw(XLSXError(
-        "A line width of $points pt is outside the range DrawingML allows (0 to 1584 pt)."))
+    0 <= points * 12700 <= 20116800.5 || throw(
+        XLSXError(
+            "A line width of $points pt is outside the range DrawingML allows (0 to 1584 pt).",
+        ),
+    )
     return with_attribute(ln, "w", round(Int64, points * 12700))
 end
 
-_ln_with_cap(ln, cap) =
-    with_attribute(ln, "cap", cap === :inherit ? nothing :
-                   String(_check(cap, CAP_VALUES, "cap", CAP_ALIASES)))
+function _ln_with_cap(ln, cap)
+    return with_attribute(
+        ln,
+        "cap",
+        cap === :inherit ? nothing : String(_check(cap, CAP_VALUES, "cap", CAP_ALIASES)),
+    )
+end
 
-_ln_with_compound(ln, cmpd) =
-    with_attribute(ln, "cmpd", cmpd === :inherit ? nothing :
-                   String(_check(cmpd, CMPD_VALUES, "compound", CMPD_ALIASES)))
+function _ln_with_compound(ln, cmpd)
+    return with_attribute(
+        ln,
+        "cmpd",
+        if cmpd === :inherit
+            nothing
+        else
+            String(_check(cmpd, CMPD_VALUES, "compound", CMPD_ALIASES))
+        end,
+    )
+end
 
 function _ln_with_dash(ln, dash, pfx)
     dash === :inherit && return remove_choice(ln, (NS_A, "ln"), DASH_GROUP)
-    node = XML.Element(prefixed_tag(pfx[NS_A], "prstDash");
-                       val = String(_check(dash, DASH_VALUES, "dash", DASH_ALIASES)))
+    node = XML.Element(
+        prefixed_tag(pfx[NS_A], "prstDash");
+        val=String(_check(dash, DASH_VALUES, "dash", DASH_ALIASES)),
+    )
     return insert_child(remove_choice(ln, (NS_A, "ln"), DASH_GROUP), (NS_A, "ln"), node)
 end
 
 function _ln_with_color(ln, color, pfx)
     color === :inherit && return remove_choice(ln, (NS_A, "ln"), FILL_GROUP)
-    fill = color === :none ? XML.Element(prefixed_tag(pfx[NS_A], "noFill")) :
-                             _solid_fill_node(_color_node(color, pfx), pfx)
+    fill = if color === :none
+        XML.Element(prefixed_tag(pfx[NS_A], "noFill"))
+    else
+        _solid_fill_node(_color_node(color, pfx), pfx)
+    end
     return insert_child(remove_choice(ln, (NS_A, "ln"), FILL_GROUP), (NS_A, "ln"), fill)
 end
 
 # ST_PresetLineDashVal, ST_LineCap and ST_CompoundLine (ECMA-376, dml-main.xsd).
 # Vocabulary as written — the Excel UI names are aliases, not replacements.
-const DASH_VALUES = (:solid, :dot, :dash, :lgDash, :dashDot, :lgDashDot,
-                     :lgDashDotDot, :sysDash, :sysDot, :sysDashDot, :sysDashDotDot)
+const DASH_VALUES = (
+    :solid,
+    :dot,
+    :dash,
+    :lgDash,
+    :dashDot,
+    :lgDashDot,
+    :lgDashDotDot,
+    :sysDash,
+    :sysDot,
+    :sysDashDot,
+    :sysDashDotDot,
+)
 
-const CAP_VALUES  = (:rnd, :sq, :flat)
+const CAP_VALUES = (:rnd, :sq, :flat)
 
 const CMPD_VALUES = (:sng, :dbl, :thickThin, :thinThick, :tri)
 
@@ -981,23 +1103,44 @@ const JOIN_VALUES = (:round, :bevel, :miter)
 # ST_TextUnderlineType, ST_TextStrikeType and ST_TextCapsType (dml-main.xsd), the
 # run-property values written as attributes. Written unchecked, another string
 # makes a part Excel refuses to open.
-const UNDER_VALUES  = (:none, :words, :sng, :dbl, :heavy, :dotted, :dottedHeavy,
-                       :dash, :dashHeavy, :dashLong, :dashLongHeavy, :dotDash,
-                       :dotDashHeavy, :dotDotDash, :dotDotDashHeavy,
-                       :wavy, :wavyHeavy, :wavyDbl)
+const UNDER_VALUES = (
+    :none,
+    :words,
+    :sng,
+    :dbl,
+    :heavy,
+    :dotted,
+    :dottedHeavy,
+    :dash,
+    :dashHeavy,
+    :dashLong,
+    :dashLongHeavy,
+    :dotDash,
+    :dotDashHeavy,
+    :dotDotDash,
+    :dotDotDashHeavy,
+    :wavy,
+    :wavyHeavy,
+    :wavyDbl,
+)
 const STRIKE_VALUES = (:noStrike, :sngStrike, :dblStrike)
-const CAPS_VALUES   = (:none, :small, :all)
+const CAPS_VALUES = (:none, :small, :all)
 
 # Excel's Font dialog names for the commonest of them.
-const UNDER_ALIASES  = Dict{Symbol,Symbol}(:single => :sng, :double => :dbl)
-const STRIKE_ALIASES = Dict{Symbol,Symbol}(:none => :noStrike, :single => :sngStrike,
-                                           :double => :dblStrike)
+const UNDER_ALIASES = Dict{Symbol,Symbol}(:single => :sng, :double => :dbl)
+const STRIKE_ALIASES = Dict{Symbol,Symbol}(
+    :none => :noStrike, :single => :sngStrike, :double => :dblStrike
+)
 
 # Docstring fragments, built from the vocabularies the setters check so that a
 # value added to one appears in the other. Defined here, ahead of creation.jl
 # and the property files whose docstrings interpolate them.
 _doc_syms(xs) = join(("`:$x`" for x in xs), ", ")
-_doc_aliases(d) = join(("`:$k` (= `:$v`)" for (k, v) in sort!(collect(d); by = string ∘ first)), ", ")
+function _doc_aliases(d)
+    return join(
+        ("`:$k` (= `:$v`)" for (k, v) in sort!(collect(d); by=string ∘ first)), ", "
+    )
+end
 
 # The `color` argument of every color setter.
 const _DOC_COLOR_ARG = """
@@ -1023,7 +1166,7 @@ join is later changed.
 """
 function _ln_with_join(ln::XML.Node, join, pfx::Dict{String,String})
     join === :inherit && return remove_choice(ln, (NS_A, "ln"), JOIN_GROUP)
-    tag  = String(_check(join, JOIN_VALUES, "join"))
+    tag = String(_check(join, JOIN_VALUES, "join"))
     node = XML.Element(prefixed_tag(pfx[NS_A], tag))
     return insert_child(remove_choice(ln, (NS_A, "ln"), JOIN_GROUP), (NS_A, "ln"), node)
 end
@@ -1037,9 +1180,11 @@ not miter, since the attribute has no meaning on `a:round` or `a:bevel`.
 """
 function _ln_with_miter_limit(ln::XML.Node, limit)
     m = first_element_with_tag(ln, "miter")
-    isnothing(m) && throw(XLSXError(
-        "A miter limit needs a miter join; set `join = :miter` first."))
-    new = with_attribute(m, "lim", limit === :inherit ? nothing : round(Int64, limit * 100000))
+    isnothing(m) &&
+        throw(XLSXError("A miter limit needs a miter join; set `join = :miter` first."))
+    new = with_attribute(
+        m, "lim", limit === :inherit ? nothing : round(Int64, limit * 100000)
+    )
     return replace_child(ln, m, new)
 end
 
@@ -1056,19 +1201,29 @@ file keeps the scheme reference and its transforms so the theme still applies.
 `DrawingColor` does not model, so they cannot be written.
 """
 function _color_node_from(dc::DrawingColor, pfx::Dict{String,String})
-    dc.kind in (:hsl, :scrgb) && throw(XLSXError(
-        "`$(dc.kind)` colors carry component attributes rather than a `val`, " *
-        "which is not modelled; write the color as srgb instead."))
+    dc.kind in (:hsl, :scrgb) && throw(
+        XLSXError(
+            "`$(dc.kind)` colors carry component attributes rather than a `val`, " *
+            "which is not modelled; write the color as srgb instead.",
+        ),
+    )
 
-    tag = dc.kind === :scheme ? "schemeClr" :
-          dc.kind === :srgb   ? "srgbClr"   :
-          dc.kind === :sys    ? "sysClr"    :
-          dc.kind === :prst   ? "prstClr"   :
-          throw(XLSXError("Unknown color kind `$(dc.kind)`."))
+    tag = if dc.kind === :scheme
+        "schemeClr"
+    elseif dc.kind === :srgb
+        "srgbClr"
+    elseif dc.kind === :sys
+        "sysClr"
+    elseif dc.kind === :prst
+        "prstClr"
+    else
+        throw(XLSXError("Unknown color kind `$(dc.kind)`."))
+    end
 
-    kids = XML.Node{String}[_el(pfx, String(name); val = string(v))
-                            for (name, v) in dc.transforms]
-    return _el(pfx, tag, kids...; val = dc.val)
+    kids = XML.Node{String}[
+        _el(pfx, String(name); val=string(v)) for (name, v) in dc.transforms
+    ]
+    return _el(pfx, tag, kids...; val=dc.val)
 end
 _color_node_from(sc::SchemeColor, pfx::Dict{String,String}) = _scheme_color_node(sc, pfx)
 _color_node_from(s::AbstractString, pfx::Dict{String,String}) = _color_node(s, pfx)
@@ -1091,9 +1246,12 @@ function _fill_node_from(fill::DrawingFill, pfx::Dict{String,String})
         return _el(pfx, "solidFill", _color_node_from(fill.fgcolor, pfx))
     end
 
-    isnothing(fill.raw) && throw(XLSXError(
-        "A $(fill.kind) fill can only be written from a parsed one; this was " *
-        "constructed and carries no node."))
+    isnothing(fill.raw) && throw(
+        XLSXError(
+            "A $(fill.kind) fill can only be written from a parsed one; this was " *
+            "constructed and carries no node.",
+        ),
+    )
     return fill.raw
 end
 
@@ -1105,13 +1263,13 @@ Absent fields are not written, so a line says only what it carries.
 """
 function _line_node(line::DrawingLine, pfx::Dict{String,String})
     node = _el(pfx, "ln")
-    isnothing(line.width)       || (node = _ln_with_width(node, line.width))
-    isnothing(line.cap)         || (node = _ln_with_cap(node, line.cap))
-    isnothing(line.compound)    || (node = _ln_with_compound(node, line.compound))
-    isnothing(line.fill)        || (node = insert_child(node, (NS_A, "ln"),
-                                               _fill_node_from(line.fill, pfx)))
-    isnothing(line.dash)        || (node = _ln_with_dash(node, line.dash, pfx))
-    isnothing(line.join)        || (node = _ln_with_join(node, line.join, pfx))
+    isnothing(line.width) || (node = _ln_with_width(node, line.width))
+    isnothing(line.cap) || (node = _ln_with_cap(node, line.cap))
+    isnothing(line.compound) || (node = _ln_with_compound(node, line.compound))
+    isnothing(line.fill) ||
+        (node = insert_child(node, (NS_A, "ln"), _fill_node_from(line.fill, pfx)))
+    isnothing(line.dash) || (node = _ln_with_dash(node, line.dash, pfx))
+    isnothing(line.join) || (node = _ln_with_join(node, line.join, pfx))
     isnothing(line.miter_limit) || (node = _ln_with_miter_limit(node, line.miter_limit))
     return node
 end
@@ -1123,45 +1281,55 @@ end
 # fractions to thousandths of a percent. A field left `nothing` is not written,
 # which is what makes a constructed DrawingText say only what the caller asked.
 
-_el(pfx, tag, kids...; attrs...) = XML.Element(prefixed_tag(pfx[NS_A], tag), kids...; attrs...)
-
+function _el(pfx, tag, kids...; attrs...)
+    return XML.Element(prefixed_tag(pfx[NS_A], tag), kids...; attrs...)
+end
 
 _emu(points) = round(Int64, points * EMU_PER_POINT)
 
 const _RUN_PROP_ATTRS = (
-    :lang     => ("lang",     string),
-    :size     => ("sz",       v -> string(round(Int64, v * 100))),
-    :bold     => ("b",        v -> v ? "1" : "0"),
-    :italic   => ("i",        v -> v ? "1" : "0"),
-    :under    => ("u",        v -> _run_enum(v, UNDER_VALUES, "underline", UNDER_ALIASES, (:sng, :none))),
-    :strike   => ("strike",   v -> _run_enum(v, STRIKE_VALUES, "strike", STRIKE_ALIASES, (:sngStrike, :noStrike))),
-    :caps     => ("cap",      v -> _run_enum(v, CAPS_VALUES, "caps")),
+    :lang => ("lang", string),
+    :size => ("sz", v -> string(round(Int64, v * 100))),
+    :bold => ("b", v -> v ? "1" : "0"),
+    :italic => ("i", v -> v ? "1" : "0"),
+    :under =>
+        ("u", v -> _run_enum(v, UNDER_VALUES, "underline", UNDER_ALIASES, (:sng, :none))),
+    :strike => (
+        "strike",
+        v -> _run_enum(v, STRIKE_VALUES, "strike", STRIKE_ALIASES, (:sngStrike, :noStrike)),
+    ),
+    :caps => ("cap", v -> _run_enum(v, CAPS_VALUES, "caps")),
     :baseline => ("baseline", v -> string(round(Int64, v * 100000))),
-    :kern     => ("kern",     v -> string(round(Int64, v * 100))),
-    :spacing  => ("spc",      v -> string(round(Int64, v * 100))),
+    :kern => ("kern", v -> string(round(Int64, v * 100))),
+    :spacing => ("spc", v -> string(round(Int64, v * 100))),
 )
 
 # One of `allowed` (or an alias) as a String, from a Symbol or String. Where
 # `onoff` is given, `true` and `false` stand for its two values, as a rich-text
 # cell's `:under` and `:strike` flags do.
-function _run_enum(v, allowed, what, aliases = Dict{Symbol,Symbol}(), onoff = nothing)
+function _run_enum(v, allowed, what, aliases=Dict{Symbol,Symbol}(), onoff=nothing)
     v isa Bool && !isnothing(onoff) && return String(v ? onoff[1] : onoff[2])
-    v isa Union{Symbol,AbstractString} || throw(XLSXError(
-        "A $what value is a Symbol or String" * (isnothing(onoff) ? "" : ", or a Bool") *
-        "; got $(repr(v))."))
+    v isa Union{Symbol,AbstractString} || throw(
+        XLSXError(
+            "A $what value is a Symbol or String" *
+            (isnothing(onoff) ? "" : ", or a Bool") *
+            "; got $(repr(v)).",
+        ),
+    )
     return String(_check(v, allowed, what, aliases))
 end
 
 # Field -> typeface element tag.
-const _RUN_PROP_FONTS = Dict{Symbol,String}(
-    :latin => "latin", :ea => "ea", :cs => "cs",
-)
+const _RUN_PROP_FONTS = Dict{Symbol,String}(:latin => "latin", :ea => "ea", :cs => "cs")
 
 # Linear scan over ten entries — a parallel Dict for lookup would be faster and
 # not worth the second structure to keep in step.
-_run_prop_attr(field::Symbol) =
-    (i = findfirst(p -> first(p) === field, _RUN_PROP_ATTRS);
-     isnothing(i) ? nothing : last(_RUN_PROP_ATTRS[i]))
+function _run_prop_attr(field::Symbol)
+    return (
+        i=findfirst(p -> first(p) === field, _RUN_PROP_ATTRS);
+        isnothing(i) ? nothing : last(_RUN_PROP_ATTRS[i])
+    )
+end
 
 """
     _rpr_with_prop(rpr, field, value, pfx) -> XML.Node
@@ -1186,21 +1354,28 @@ function _rpr_with_prop(rpr::XML.Node, field::Symbol, value, pfx::Dict{String,St
     elseif haskey(_RUN_PROP_FONTS, field)
         tag = _RUN_PROP_FONTS[field]
         value === :inherit && return remove_child(rpr, tag)
-        return insert_child(rpr, key,
-                            XML.Element(prefixed_tag(pfx[NS_A], tag); typeface = string(value)))
+        return insert_child(
+            rpr, key, XML.Element(prefixed_tag(pfx[NS_A], tag); typeface=string(value))
+        )
 
     elseif field === :fill
         return _sp_with_fill(rpr, key, value, pfx)
 
     elseif field === :line
         value === :inherit && return remove_child(rpr, "ln")
-        kw = value isa NamedTuple ? value : (color = value,)
+        kw = value isa NamedTuple ? value : (color=value,)
         return _sp_with_line(rpr, key, ln -> _ln_with(ln, pfx; kw...), pfx)
     end
 
-    throw(XLSXError("`$field` is not a run property. Valid fields: " *
-                    join(_RUN_PROP_FIELDS, ", ") * "; or Excel's names " *
-                    join(("$k (= $v)" for (k, v) in _RUN_PROP_ALIASES), ", ") * "."))
+    return throw(
+        XLSXError(
+            "`$field` is not a run property. Valid fields: " *
+            join(_RUN_PROP_FIELDS, ", ") *
+            "; or Excel's names " *
+            join(("$k (= $v)" for (k, v) in _RUN_PROP_ALIASES), ", ") *
+            ".",
+        ),
+    )
 end
 
 """
@@ -1217,16 +1392,19 @@ formatting alone. A setter that names no run is taken to mean the whole body.
 """
 function _text_with_run_prop(body::XML.Node, field::Symbol, value, pfx::Dict{String,String})
     skey = (NS_A, String(localname(body)))
-    set_default(b, p_step) = rebuild_path(b,
-        [p_step,
-         (NS_A, "pPr")    => "pPr",
-         (NS_A, "defRPr") => "defRPr"],
+    set_default(b, p_step) = rebuild_path(
+        b,
+        [p_step, (NS_A, "pPr") => "pPr", (NS_A, "defRPr") => "defRPr"],
         rpr -> _rpr_with_prop(rpr, field, value, pfx);
-        prefixes = pfx,
-        parent_key = skey)
+        prefixes=pfx,
+        parent_key=skey,
+    )
     # Every paragraph's default, since the runs of every paragraph lose the field below.
     # Paragraphs off each rebuilt path are shared, so each is still found by identity.
-    paras = [p for p in XML.children(body) if XML.nodetype(p) == XML.Element && localname(p) == "p"]
+    paras = [
+        p for
+        p in XML.children(body) if XML.nodetype(p) == XML.Element && localname(p) == "p"
+    ]
     if isempty(paras)
         body = set_default(body, (NS_A, "p") => "p")
     else
@@ -1244,18 +1422,24 @@ function _clear_run_prop(body::XML.Node, field::Symbol, pfx::Dict{String,String}
     kids = map(XML.children(body)) do p
         localname(p) != "p" && return p
         isempty(XML.children(p)) && return p
-        _with_children(p, map(XML.children(p)) do n
-            tag = localname(n)
-            if tag in ("r", "br", "fld")
-                rpr = first_element_with_tag(n, "rPr")
-                isnothing(rpr) ? n :
-                    replace_child(n, rpr, _rpr_with_prop(rpr, field, :inherit, pfx))
-            elseif tag == "endParaRPr"
-                _rpr_with_prop(n, field, :inherit, pfx)
-            else
-                n
-            end
-        end)
+        return _with_children(
+            p,
+            map(XML.children(p)) do n
+                tag = localname(n)
+                if tag in ("r", "br", "fld")
+                    rpr = first_element_with_tag(n, "rPr")
+                    if isnothing(rpr)
+                        n
+                    else
+                        replace_child(n, rpr, _rpr_with_prop(rpr, field, :inherit, pfx))
+                    end
+                elseif tag == "endParaRPr"
+                    _rpr_with_prop(n, field, :inherit, pfx)
+                else
+                    n
+                end
+            end,
+        )
     end
     return _with_children(body, kids)
 end
@@ -1278,7 +1462,7 @@ function _run_props_node(rp::DrawingRunProps, tag::AbstractString, pfx::Dict{Str
     isnothing(rp.fill) || (node = insert_child(node, key, _fill_node_from(rp.fill, pfx)))
     for (field, t) in _RUN_PROP_FONTS
         v = getfield(rp, field)
-        isnothing(v) || (node = insert_child(node, key, _el(pfx, t; typeface = v)))
+        isnothing(v) || (node = insert_child(node, key, _el(pfx, t; typeface=v)))
     end
     return node
 end
@@ -1290,21 +1474,31 @@ Serialize a `DrawingParaProps` as `a:pPr`.
 """
 function _para_props_node(pp::DrawingParaProps, pfx::Dict{String,String})
     node = _el(pfx, "pPr")
-    isnothing(pp.align)       || (node = with_attribute(node, "algn", pp.align))
-    isnothing(pp.level)       || (node = with_attribute(node, "lvl", string(pp.level)))
-    isnothing(pp.marginleft)  || (node = with_attribute(node, "marL", string(_emu(pp.marginleft))))
-    isnothing(pp.marginright) || (node = with_attribute(node, "marR", string(_emu(pp.marginright))))
-    isnothing(pp.indent)      || (node = with_attribute(node, "indent", string(_emu(pp.indent))))
-    isnothing(pp.rtl)         || (node = with_attribute(node, "rtl", pp.rtl ? "1" : "0"))
+    isnothing(pp.align) || (node = with_attribute(node, "algn", pp.align))
+    isnothing(pp.level) || (node = with_attribute(node, "lvl", string(pp.level)))
+    isnothing(pp.marginleft) ||
+        (node = with_attribute(node, "marL", string(_emu(pp.marginleft))))
+    isnothing(pp.marginright) ||
+        (node = with_attribute(node, "marR", string(_emu(pp.marginright))))
+    isnothing(pp.indent) || (node = with_attribute(node, "indent", string(_emu(pp.indent))))
+    isnothing(pp.rtl) || (node = with_attribute(node, "rtl", pp.rtl ? "1" : "0"))
 
     key = (NS_A, "pPr")
-    for (tag, v) in (("lnSpc", pp.linespacing), ("spcBef", pp.spacebefore),
-                     ("spcAft", pp.spaceafter))
+    for (tag, v) in
+        (("lnSpc", pp.linespacing), ("spcBef", pp.spacebefore), ("spcAft", pp.spaceafter))
         isnothing(v) && continue
         kind, amount = v
-        inner = kind === :pct ? _el(pfx, "spcPct"; val = string(round(Int64, amount * 1000))) :
-                kind === :pts ? _el(pfx, "spcPts"; val = string(round(Int64, amount * 100))) :
-                throw(XLSXError("Paragraph spacing must be `(:pct, percent)` or `(:pts, points)`, got `$(repr(v))`."))
+        inner = if kind === :pct
+            _el(pfx, "spcPct"; val=string(round(Int64, amount * 1000)))
+        elseif kind === :pts
+            _el(pfx, "spcPts"; val=string(round(Int64, amount * 100)))
+        else
+            throw(
+                XLSXError(
+                    "Paragraph spacing must be `(:pct, percent)` or `(:pts, points)`, got `$(repr(v))`.",
+                ),
+            )
+        end
         node = insert_child(node, key, XML.Element(prefixed_tag(pfx[NS_A], tag), inner))
     end
     isnothing(pp.defprops) ||
@@ -1321,17 +1515,30 @@ to `a:normAutofit` alone.
 """
 function _body_props_node(bp::DrawingBodyProps, pfx::Dict{String,String})
     node = _el(pfx, "bodyPr")
-    isnothing(bp.rotation) || (node = with_attribute(node, "rot", string(round(Int64, bp.rotation * 60000))))
-    for (name, v) in (("vert", bp.vertical), ("wrap", bp.wrap), ("anchor", bp.anchor),
-                      ("vertOverflow", bp.vertoverflow), ("horzOverflow", bp.horzoverflow))
+    isnothing(bp.rotation) ||
+        (node = with_attribute(node, "rot", string(round(Int64, bp.rotation * 60000))))
+    for (name, v) in (
+        ("vert", bp.vertical),
+        ("wrap", bp.wrap),
+        ("anchor", bp.anchor),
+        ("vertOverflow", bp.vertoverflow),
+        ("horzOverflow", bp.horzoverflow),
+    )
         isnothing(v) || (node = with_attribute(node, name, v))
     end
-    for (name, v) in (("anchorCtr", bp.anchorctr), ("upright", bp.upright),
-                      ("spcFirstLastPara", bp.spcfirstlastpara))
+    for (name, v) in (
+        ("anchorCtr", bp.anchorctr),
+        ("upright", bp.upright),
+        ("spcFirstLastPara", bp.spcfirstlastpara),
+    )
         isnothing(v) || (node = with_attribute(node, name, v ? "1" : "0"))
     end
-    for (name, v) in (("lIns", bp.insetleft), ("tIns", bp.insettop),
-                      ("rIns", bp.insetright), ("bIns", bp.insetbottom))
+    for (name, v) in (
+        ("lIns", bp.insetleft),
+        ("tIns", bp.insettop),
+        ("rIns", bp.insetright),
+        ("bIns", bp.insetbottom),
+    )
         isnothing(v) || (node = with_attribute(node, name, string(_emu(v))))
     end
 
@@ -1341,15 +1548,21 @@ function _body_props_node(bp::DrawingBodyProps, pfx::Dict{String,String})
         node = insert_child(node, (NS_A, "bodyPr"), _el(pfx, "spAutoFit"))
     elseif bp.autofit === :normal
         na = _el(pfx, "normAutofit")
-        isnothing(bp.fontscale) ||
-            (na = with_attribute(na, "fontScale", string(round(Int64, bp.fontscale * 100000))))
-        isnothing(bp.linespacereduction) ||
-            (na = with_attribute(na, "lnSpcReduction",
-                                 string(round(Int64, bp.linespacereduction * 100000))))
+        isnothing(bp.fontscale) || (
+            na = with_attribute(
+                na, "fontScale", string(round(Int64, bp.fontscale * 100000))
+            )
+        )
+        isnothing(bp.linespacereduction) || (
+            na = with_attribute(
+                na,
+                "lnSpcReduction",
+                string(round(Int64, bp.linespacereduction * 100000)),
+            )
+        )
         node = insert_child(node, (NS_A, "bodyPr"), na)
     end
     return node
-
 end
 
 """
@@ -1359,15 +1572,22 @@ Serialize a `DrawingText` as a text body element named `tag` — `txPr` or
 `rich`, both `a:CT_TextBody`. The prefix comes from the tag's own namespace at
 the call site; the body's children are all DrawingML.
 """
-function _text_from(text::DrawingText, tag::AbstractString, pfx::Dict{String,String},
-                    ns::AbstractString = NS_C)
-    isempty(text.paragraphs) && throw(XLSXError(
-        "A text body needs at least one paragraph; `CT_TextBody` requires it."))
+function _text_from(
+    text::DrawingText,
+    tag::AbstractString,
+    pfx::Dict{String,String},
+    ns::AbstractString=NS_C,
+)
+    isempty(text.paragraphs) && throw(
+        XLSXError("A text body needs at least one paragraph; `CT_TextBody` requires it."),
+    )
 
     kids = XML.Node{String}[]
     # bodyPr is required even when it sets nothing, and a body without one is
     # rejected by Excel. lstStyle is optional, but Excel always writes it.
-    push!(kids, isnothing(text.body) ? _el(pfx, "bodyPr") : _body_props_node(text.body, pfx))
+    push!(
+        kids, isnothing(text.body) ? _el(pfx, "bodyPr") : _body_props_node(text.body, pfx)
+    )
     push!(kids, isnothing(text.liststyle) ? _el(pfx, "lstStyle") : text.liststyle)
     append!(kids, _paragraph_node(p, pfx) for p in text.paragraphs)
     return XML.Element(prefixed_tag(pfx[ns], tag), kids...)
@@ -1380,28 +1600,36 @@ An empty text body — `c:txPr` or `c:rich` — carrying the `a:bodyPr` that
 `CT_TextBody` requires and the `a:lstStyle` Excel always writes. A body without
 a `bodyPr` is rejected when the file is opened.
 """
-_new_text_body(tag::AbstractString, pfx::Dict{String,String}, ns::AbstractString = NS_C) =
-    XML.Element(prefixed_tag(pfx[ns], tag), _el(pfx, "bodyPr"), _el(pfx, "lstStyle"))
+function _new_text_body(
+    tag::AbstractString, pfx::Dict{String,String}, ns::AbstractString=NS_C
+)
+    return XML.Element(prefixed_tag(pfx[ns], tag), _el(pfx, "bodyPr"), _el(pfx, "lstStyle"))
+end
 
 function _paragraph_node(p::DrawingParagraph, pfx::Dict{String,String})
     kids = XML.Node{String}[]
     isnothing(p.props) || push!(kids, _para_props_node(p.props, pfx))
     append!(kids, _run_node(r, pfx) for r in p.runs)
-    isnothing(p.endprops) ||
-        push!(kids, _run_props_node(p.endprops, "endParaRPr", pfx))
+    isnothing(p.endprops) || push!(kids, _run_props_node(p.endprops, "endParaRPr", pfx))
     return _el(pfx, "p", kids...)
 end
 
 function _run_node(r::DrawingRun, pfx::Dict{String,String})
     if r.kind === :br
         node = _el(pfx, "br")
-        isnothing(r.props) || (node = insert_child(node, (NS_A, "br"),
-                                        _run_props_node(r.props, "rPr", pfx)))
+        isnothing(r.props) ||
+            (node = insert_child(node, (NS_A, "br"), _run_props_node(r.props, "rPr", pfx)))
         return node
     end
     node = _el(pfx, r.kind === :fld ? "fld" : "r")
-    isnothing(r.props) || (node = insert_child(node, (NS_A, "r"), _run_props_node(r.props, "rPr", pfx)))
-    isnothing(r.text) || (node = insert_child(node, (NS_A, "r"),
-                            XML.Element(prefixed_tag(pfx[NS_A], "t"), XML.Text(r.text))))
+    isnothing(r.props) ||
+        (node = insert_child(node, (NS_A, "r"), _run_props_node(r.props, "rPr", pfx)))
+    isnothing(r.text) || (
+        node = insert_child(
+            node,
+            (NS_A, "r"),
+            XML.Element(prefixed_tag(pfx[NS_A], "t"), XML.Text(r.text)),
+        )
+    )
     return node
 end

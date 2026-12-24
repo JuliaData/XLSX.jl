@@ -25,7 +25,9 @@ function load(f::File{FileIO.format"Excel"}, sheet; transpose::Bool=false, kw...
     end
 end
 
-function load(f::File{FileIO.format"Excel"}, sheet, rows_or_columns; transpose::Bool=false, kw...)
+function load(
+    f::File{FileIO.format"Excel"}, sheet, rows_or_columns; transpose::Bool=false, kw...
+)
     filename = FileIO.filename(f)
     if transpose
         return XLSX.readtransposedtable(filename, sheet, rows_or_columns; kw...)
@@ -35,7 +37,7 @@ function load(f::File{FileIO.format"Excel"}, sheet, rows_or_columns; transpose::
 end
 
 function save(f::File{FileIO.format"Excel"}, data; kw...)
-    XLSX.writetable(FileIO.filename(f), data; kw...)
-end    
+    return XLSX.writetable(FileIO.filename(f), data; kw...)
+end
 
 end # module

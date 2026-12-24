@@ -1,5 +1,5 @@
 #=
-panes.jl — freezePanes / splitFreeze / splitPanes / removePanes for XLSX.jl
+panes.jl — freezePanes / splitFreeze / splitPanes / deletePanes for XLSX.jl
 =#
 
 @enum PaneKind FROZEN FROZEN_SPLIT SPLIT
@@ -9,13 +9,14 @@ panes.jl — freezePanes / splitFreeze / splitPanes / removePanes for XLSX.jl
 #-----------------------------------------------------------------------------
 
 const DEFAULT_MDW = 7              # Calibri 11 / Arial 10 @ 96dpi -- approximation,
-                                   # see caveat in splitPanes docstring below.
+# see caveat in splitPanes docstring below.
 const DEFAULT_COL_WIDTH = 8.43     # Excel's absolute fallback (character units)
 const DEFAULT_ROW_HEIGHT = 15.0    # points, Excel's absolute fallback
 
 # OOXML native column "width" (character units) -> pixels, per ECMA-376 §18.3.1.13
-_charwidth_to_pixels(width::Real) =
-    Int(floor(((256 * width + floor(128 / DEFAULT_MDW)) / 256) * DEFAULT_MDW))
+function _charwidth_to_pixels(width::Real)
+    return Int(floor(((256 * width + floor(128 / DEFAULT_MDW)) / 256) * DEFAULT_MDW))
+end
 
 _pixels_to_twips(px::Real) = round(Int, px * 15)    # 96dpi: 1 inch = 96px = 1440 twips
 _points_to_twips(pts::Real) = round(Int, pts * 20)  # 1 point = 20 twips, always
@@ -68,7 +69,13 @@ function _row_height_pts(ws::Worksheet, row::Int)::Float64
 end
 
 _cols_to_twips(ws::Worksheet, ncols::Int)::Int =
-    ncols <= 0 ? 0 : sum(_pixels_to_twips(_charwidth_to_pixels(_col_width_chars(ws, c))) for c in 1:ncols)
+    if ncols <= 0
+        0
+    else
+        sum(
+            _pixels_to_twips(_charwidth_to_pixels(_col_width_chars(ws, c))) for c in 1:ncols
+        )
+    end
 
 _rows_to_twips(ws::Worksheet, nrows::Int)::Int =
     nrows <= 0 ? 0 : sum(_points_to_twips(_row_height_pts(ws, r)) for r in 1:nrows)
@@ -81,13 +88,18 @@ _rows_to_twips(ws::Worksheet, nrows::Int)::Int =
 # order Excel writes them. corner_selectable=true only for plain (non-frozen)
 # splits -- the top-left pane is a real interactive pane there; for
 # frozen/frozenSplit it's locked and Excel doesn't give it a <selection> at all.
-function _selection_cells(nrows::Int, ncols::Int, topLeftCell::CellRef; corner_selectable::Bool)
+function _selection_cells(
+    nrows::Int, ncols::Int, topLeftCell::CellRef; corner_selectable::Bool
+)
     sels = Pair{String,CellRef}[]
     corner_selectable && (ncols > 0 || nrows > 0) && push!(sels, "topLeft" => CellRef(1, 1))
     if ncols > 0 && nrows > 0
-        push!(sels, "topRight" => CellRef(1, topLeftCell.column_number),
-                    "bottomLeft" => CellRef(topLeftCell.row_number, 1),
-                    "bottomRight" => topLeftCell)
+        push!(
+            sels,
+            "topRight" => CellRef(1, topLeftCell.column_number),
+            "bottomLeft" => CellRef(topLeftCell.row_number, 1),
+            "bottomRight" => topLeftCell,
+        )
     elseif ncols > 0
         push!(sels, "topRight" => topLeftCell)
     elseif nrows > 0
@@ -101,32 +113,50 @@ end
 #-----------------------------------------------------------------------------
 
 function _apply_pane!(ws::Worksheet, kind::PaneKind, nrows::Int, ncols::Int)
-
     _require_writable(ws, "apply pane")
 
     (nrows < 0 || ncols < 0) && throw(XLSXError("nrows and ncols must be non-negative."))
 
     pfx_c = _sheet_view_prefix(ws)
 
-    # Build the new pane/selection children (empty for removePanes).
+    # Build the new pane/selection children (empty for deletePanes).
     new_children = XML.Node[]
     if !(nrows == 0 && ncols == 0)
         topLeftCell = CellRef(nrows + 1, ncols + 1)
-        activePane = nrows > 0 && ncols > 0 ? "bottomRight" :
-                     ncols > 0 ? "topRight" : "bottomLeft"
-        xSplit, ySplit = kind == SPLIT ? (_cols_to_twips(ws, ncols), _rows_to_twips(ws, nrows)) : (ncols, nrows)
+        activePane = if nrows > 0 && ncols > 0
+            "bottomRight"
+        elseif ncols > 0
+            "topRight"
+        else
+            "bottomLeft"
+        end
+        xSplit, ySplit = if kind == SPLIT
+            (_cols_to_twips(ws, ncols), _rows_to_twips(ws, nrows))
+        else
+            (ncols, nrows)
+        end
 
         pane_atts = Pair{String,String}[]   # in the order Excel writes them
         ncols > 0 && push!(pane_atts, "xSplit" => string(xSplit))
         nrows > 0 && push!(pane_atts, "ySplit" => string(ySplit))
         push!(pane_atts, "topLeftCell" => string(topLeftCell), "activePane" => activePane)
-        kind != SPLIT && push!(pane_atts, "state" => kind == FROZEN ? "frozen" : "frozenSplit")
+        kind != SPLIT &&
+            push!(pane_atts, "state" => kind == FROZEN ? "frozen" : "frozenSplit")
 
         push!(new_children, _xml_element(pfx_c * "pane", pane_atts))
 
         corner_selectable = (kind == SPLIT)
-        for (pane_name, cell) in _selection_cells(nrows, ncols, topLeftCell; corner_selectable)
-            push!(new_children, XML.Element(pfx_c * "selection"; pane=pane_name, activeCell=string(cell), sqref=string(cell)))
+        for (pane_name, cell) in
+            _selection_cells(nrows, ncols, topLeftCell; corner_selectable)
+            push!(
+                new_children,
+                XML.Element(
+                    pfx_c * "selection";
+                    pane=pane_name,
+                    activeCell=string(cell),
+                    sqref=string(cell),
+                ),
+            )
         end
     end
 
@@ -139,7 +169,7 @@ function _apply_pane!(ws::Worksheet, kind::PaneKind, nrows::Int, ncols::Int)
 end
 
 # "x:" for a sheet whose elements are prefixed, otherwise "".
-_sheet_view_prefix(ws::Worksheet) = (pfx = get_prefix(ws); isempty(pfx) ? "" : "$(pfx):")
+_sheet_view_prefix(ws::Worksheet) = (pfx=get_prefix(ws); isempty(pfx) ? "" : "$(pfx):")
 
 # Replace the sheet's first `<sheetView>` with one whose attributes and children are
 # `f(atts, kids)`, given the old ones (none if there is no `<sheetView>` yet). The
@@ -149,9 +179,11 @@ function _update_sheet_view!(f, ws::Worksheet)
     pfx_c = _sheet_view_prefix(ws)
 
     wroot_idx, sv_idx = get_idces(doc, "worksheet", "sheetViews")
-    wroot_idx === nothing && throw(XLSXError("Malformed worksheet: no <worksheet> root element found."))
+    wroot_idx === nothing &&
+        throw(XLSXError("Malformed worksheet: no <worksheet> root element found."))
     xroot = doc[wroot_idx]
-    isempty(XML.children(xroot)) && throw(XLSXError("Malformed worksheet: <worksheet> element has no children."))
+    isempty(XML.children(xroot)) &&
+        throw(XLSXError("Malformed worksheet: <worksheet> element has no children."))
     root_children = XML.children(xroot)
 
     existing_attrs = Pair{String,String}[]
@@ -173,8 +205,16 @@ function _update_sheet_view!(f, ws::Worksheet)
     end
 
     atts, kids = f(existing_attrs, existing_kids)
-    atts = _merge_atts(atts, any(p -> first(p) == "workbookViewId", atts) ? () : ["workbookViewId" => "0"])
-    sort!(atts; by = p -> something(findfirst(==(first(p)), _SHEET_VIEW_ATT_ORDER), length(_SHEET_VIEW_ATT_ORDER) + 1))
+    atts = _merge_atts(
+        atts, any(p -> first(p) == "workbookViewId", atts) ? () : ["workbookViewId" => "0"]
+    )
+    sort!(
+        atts;
+        by=p -> something(
+            findfirst(==(first(p)), _SHEET_VIEW_ATT_ORDER),
+            length(_SHEET_VIEW_ATT_ORDER) + 1,
+        ),
+    )
     new_sheetView = _xml_element(pfx_c * "sheetView", atts, kids)
 
     if sv_idx === nothing
@@ -209,15 +249,33 @@ function _update_sheet_view!(f, ws::Worksheet)
 end
 
 # The attributes of `<sheetView>` in the schema's order.
-const _SHEET_VIEW_ATT_ORDER = ("windowProtection", "showFormulas", "showGridLines", "showRowColHeaders",
-    "showZeros", "rightToLeft", "tabSelected", "showRuler", "showOutlineSymbols", "defaultGridColor",
-    "showWhiteSpace", "view", "topLeftCell", "colorId", "zoomScale", "zoomScaleNormal",
-    "zoomScaleSheetLayoutView", "zoomScalePageLayoutView", "workbookViewId")
+const _SHEET_VIEW_ATT_ORDER = (
+    "windowProtection",
+    "showFormulas",
+    "showGridLines",
+    "showRowColHeaders",
+    "showZeros",
+    "rightToLeft",
+    "tabSelected",
+    "showRuler",
+    "showOutlineSymbols",
+    "defaultGridColor",
+    "showWhiteSpace",
+    "view",
+    "topLeftCell",
+    "colorId",
+    "zoomScale",
+    "zoomScaleNormal",
+    "zoomScaleSheetLayoutView",
+    "zoomScalePageLayoutView",
+    "workbookViewId",
+)
 
-_anchor_to_counts(anchor_cell::AbstractString) = begin
-    is_valid_cellname(anchor_cell) || throw(XLSXError("`$anchor_cell` is not a valid cell reference."))
+function _anchor_to_counts(anchor_cell::AbstractString)
+    is_valid_cellname(anchor_cell) ||
+        throw(XLSXError("`$anchor_cell` is not a valid cell reference."))
     cr = CellRef(anchor_cell)
-    (row_number(cr) - 1, column_number(cr) - 1)
+    return (row_number(cr) - 1, column_number(cr) - 1)
 end
 
 #-----------------------------------------------------------------------------
@@ -244,8 +302,12 @@ julia> XLSX.freezePanes(sh, "B2")                 # equivalent to nrows=1, ncols
 The Excel file must be opened in write mode to work with panes.
 
 """
-freezePanes(ws::Worksheet; ncols::Int=0, nrows::Int=1) = _apply_pane!(ws, FROZEN, nrows, ncols)
-freezePanes(ws::Worksheet, anchor_cell::AbstractString) = _apply_pane!(ws, FROZEN, _anchor_to_counts(anchor_cell)...)
+function freezePanes(ws::Worksheet; ncols::Int=0, nrows::Int=1)
+    return _apply_pane!(ws, FROZEN, nrows, ncols)
+end
+function freezePanes(ws::Worksheet, anchor_cell::AbstractString)
+    return _apply_pane!(ws, FROZEN, _anchor_to_counts(anchor_cell)...)
+end
 
 """
     splitFreeze(ws::Worksheet; nrows::Int=1, ncols::Int=0)
@@ -261,8 +323,12 @@ is later unfrozen interactively.
 The Excel file must be opened in write mode to work with panes.
 
 """
-splitFreeze(ws::Worksheet; ncols::Int=0, nrows::Int=1) = _apply_pane!(ws, FROZEN_SPLIT, nrows, ncols)
-splitFreeze(ws::Worksheet, anchor_cell::AbstractString) = _apply_pane!(ws, FROZEN_SPLIT, _anchor_to_counts(anchor_cell)...)
+function splitFreeze(ws::Worksheet; ncols::Int=0, nrows::Int=1)
+    return _apply_pane!(ws, FROZEN_SPLIT, nrows, ncols)
+end
+function splitFreeze(ws::Worksheet, anchor_cell::AbstractString)
+    return _apply_pane!(ws, FROZEN_SPLIT, _anchor_to_counts(anchor_cell)...)
+end
 
 """
     splitPanes(ws::Worksheet; nrows::Int=1, ncols::Int=0)
@@ -282,11 +348,15 @@ boundary.
 The Excel file must be opened in write mode to work with panes.
 
 """
-splitPanes(ws::Worksheet; ncols::Int=0, nrows::Int=1) = _apply_pane!(ws, SPLIT, nrows, ncols)
-splitPanes(ws::Worksheet, anchor_cell::AbstractString) = _apply_pane!(ws, SPLIT, _anchor_to_counts(anchor_cell)...)
+function splitPanes(ws::Worksheet; ncols::Int=0, nrows::Int=1)
+    return _apply_pane!(ws, SPLIT, nrows, ncols)
+end
+function splitPanes(ws::Worksheet, anchor_cell::AbstractString)
+    return _apply_pane!(ws, SPLIT, _anchor_to_counts(anchor_cell)...)
+end
 
 """
-    removePanes(ws::Worksheet)
+    deletePanes(ws::Worksheet)
 
 Remove any frozen or split panes from `ws`, restoring a plain single-pane
 view. Equivalent to `freezePanes(ws; nrows=0, ncols=0)`.
@@ -294,18 +364,25 @@ view. Equivalent to `freezePanes(ws; nrows=0, ncols=0)`.
 The Excel file must be opened in write mode to work with panes.
 
 """
-removePanes(ws::Worksheet) = _apply_pane!(ws, SPLIT, 0, 0)
+deletePanes(ws::Worksheet) = _apply_pane!(ws, SPLIT, 0, 0)
 
 #-----------------------------------------------------------------------------
 # Sheet view: zoom, gridlines, headings, zeros, direction, scroll and selection
 #-----------------------------------------------------------------------------
 
 # The on/off settings of a sheet's view and their defaults, which Excel leaves unwritten.
-const _SHEET_VIEW_FLAGS = (showGridLines = true, showRowColHeaders = true, showZeros = true, rightToLeft = false)
+const _SHEET_VIEW_FLAGS = (
+    showGridLines=true, showRowColHeaders=true, showZeros=true, rightToLeft=false
+)
 # Each view keeps its own zoom, and the zoom Excel gives a view seen for the first time.
-const _SHEET_VIEW_ZOOMS = (normal = ("zoomScaleNormal", "100"), pageLayout = ("zoomScalePageLayoutView", "100"),
-                           pageBreakPreview = ("zoomScaleSheetLayoutView", "60"))
-const _SHEET_VIEW_KEYWORDS = (:zoom, :view, keys(_SHEET_VIEW_FLAGS)..., :topLeftCell, :activeCell, :selection)
+const _SHEET_VIEW_ZOOMS = (
+    normal=("zoomScaleNormal", "100"),
+    pageLayout=("zoomScalePageLayoutView", "100"),
+    pageBreakPreview=("zoomScaleSheetLayoutView", "60"),
+)
+const _SHEET_VIEW_KEYWORDS = (
+    :zoom, :view, keys(_SHEET_VIEW_FLAGS)..., :topLeftCell, :activeCell, :selection
+)
 
 """
     setSheetView(ws::Worksheet; zoom, view, showGridLines, showRowColHeaders, showZeros,
@@ -348,38 +425,65 @@ See also [`getSheetView`](@ref) and [`freezePanes`](@ref).
 function setSheetView(ws::Worksheet; kw...)
     _require_writable(ws, "set the sheet view")
     _require_worksheet(ws, "set the sheet view")
-    isempty(kw) && throw(XLSXError("Give the view settings to change as keywords, such as `zoom=150`."))
+    isempty(kw) && throw(
+        XLSXError("Give the view settings to change as keywords, such as `zoom=150`.")
+    )
     for k in keys(kw)
-        k in _SHEET_VIEW_KEYWORDS || throw(XLSXError("Unknown keyword `$k`. Must be one of $(join(_SHEET_VIEW_KEYWORDS, ", "))."))
+        k in _SHEET_VIEW_KEYWORDS || throw(
+            XLSXError(
+                "Unknown keyword `$k`. Must be one of $(join(_SHEET_VIEW_KEYWORDS, ", ")).",
+            ),
+        )
     end
     for k in keys(_SHEET_VIEW_FLAGS)
-        haskey(kw, k) && !(kw[k] isa Bool) && throw(XLSXError("`$k` must be `true` or `false`. Found `$(repr(kw[k]))`."))
+        haskey(kw, k) &&
+            !(kw[k] isa Bool) &&
+            throw(XLSXError("`$k` must be `true` or `false`. Found `$(repr(kw[k]))`."))
     end
     if haskey(kw, :view)
-        (kw[:view] isa Symbol && haskey(_SHEET_VIEW_ZOOMS, kw[:view])) ||
-            throw(XLSXError("Invalid `view` `$(repr(kw[:view]))`. Must be one of $(join((":$k" for k in keys(_SHEET_VIEW_ZOOMS)), ", "))."))
+        (kw[:view] isa Symbol && haskey(_SHEET_VIEW_ZOOMS, kw[:view])) || throw(
+            XLSXError(
+                "Invalid `view` `$(repr(kw[:view]))`. Must be one of $(join((":$k" for k in keys(_SHEET_VIEW_ZOOMS)), ", ")).",
+            ),
+        )
     end
     if haskey(kw, :zoom)
-        (kw[:zoom] isa Integer && 10 <= kw[:zoom] <= 400) ||
-            throw(XLSXError("Invalid `zoom` `$(repr(kw[:zoom]))`. Must be a whole percentage from 10 to 400."))
+        (kw[:zoom] isa Integer && 10 <= kw[:zoom] <= 400) || throw(
+            XLSXError(
+                "Invalid `zoom` `$(repr(kw[:zoom]))`. Must be a whole percentage from 10 to 400.",
+            ),
+        )
     end
-    topleft = haskey(kw, :topLeftCell) ? _view_cell(kw[:topLeftCell], :topLeftCell) : nothing
-    sel = haskey(kw, :selection) || haskey(kw, :activeCell) ?
-          _view_selection(ws, get(kw, :selection, nothing), get(kw, :activeCell, nothing)) : nothing
+    topleft =
+        haskey(kw, :topLeftCell) ? _view_cell(kw[:topLeftCell], :topLeftCell) : nothing
+    sel = if haskey(kw, :selection) || haskey(kw, :activeCell)
+        _view_selection(ws, get(kw, :selection, nothing), get(kw, :activeCell, nothing))
+    else
+        nothing
+    end
 
     _update_sheet_view!(ws) do atts, kids
         old = Dict(atts)
         changes = Pair{String,Union{Nothing,String}}[]
         for (k, d) in pairs(_SHEET_VIEW_FLAGS)
-            haskey(kw, k) && push!(changes, String(k) => kw[k] == d ? nothing : kw[k] ? "1" : "0")
+            haskey(kw, k) && push!(changes, String(k) => if kw[k] == d
+                nothing
+            elseif kw[k]
+                "1"
+            else
+                "0"
+            end)
         end
         view = haskey(kw, :view) ? kw[:view] : Symbol(get(old, "view", "normal"))
         haskey(_SHEET_VIEW_ZOOMS, view) || (view = :normal)
-        haskey(kw, :view) && push!(changes, "view" => view == :normal ? nothing : String(view))
+        haskey(kw, :view) &&
+            push!(changes, "view" => view == :normal ? nothing : String(view))
         zoom_att, zoom_default = _SHEET_VIEW_ZOOMS[view]
         if haskey(kw, :zoom)   # the view's own zoom is written once set, as Excel does
             zoom = string(kw[:zoom])
-            push!(changes, "zoomScale" => (zoom == "100" ? nothing : zoom), zoom_att => zoom)
+            push!(
+                changes, "zoomScale" => (zoom == "100" ? nothing : zoom), zoom_att => zoom
+            )
         elseif haskey(kw, :view)
             zoom = get(old, zoom_att, zoom_default)
             push!(changes, "zoomScale" => (zoom == "100" ? nothing : zoom))
@@ -390,21 +494,35 @@ function setSheetView(ws::Worksheet; kw...)
         pane = isnothing(ip) ? nothing : kids[ip]
         if !isnothing(topleft)
             if isnothing(pane)
-                push!(changes, "topLeftCell" => topleft == CellRef(1, 1) ? nothing : string(topleft))
+                push!(
+                    changes,
+                    "topLeftCell" => topleft == CellRef(1, 1) ? nothing : string(topleft),
+                )
             else
                 _check_scroll_cell(pane, CellRef(get(old, "topLeftCell", "A1")), topleft)
-                kids[ip] = _xml_element(XML.tag(pane), _merge_atts(_atts_vector(pane), ["topLeftCell" => string(topleft)]))
+                kids[ip] = _xml_element(
+                    XML.tag(pane),
+                    _merge_atts(_atts_vector(pane), ["topLeftCell" => string(topleft)]),
+                )
             end
         end
-        isnothing(sel) || _set_view_selection!(kids, _active_pane(pane), _sheet_view_prefix(ws), sel...)
+        isnothing(sel) ||
+            _set_view_selection!(kids, _active_pane(pane), _sheet_view_prefix(ws), sel...)
         return _merge_atts(atts, changes), kids
     end
     return nothing
 end
 
 _view_cell(c::CellRef, ::Symbol) = c
-_view_cell(c, k::Symbol) = (c isa AbstractString && is_valid_cellname(c)) ? CellRef(c) :
-    throw(XLSXError("`$k` must be a single cell, such as `\"C10\"`. Found `$(repr(c))`."))
+function _view_cell(c, k::Symbol)
+    return if (c isa AbstractString && is_valid_cellname(c))
+        CellRef(c)
+    else
+        throw(
+            XLSXError("`$k` must be a single cell, such as `\"C10\"`. Found `$(repr(c))`.")
+        )
+    end
+end
 
 # The selection's active cell and ranges.
 function _view_selection(ws::Worksheet, selection, active)
@@ -413,16 +531,27 @@ function _view_selection(ws::Worksheet, selection, active)
     if isnothing(selection)
         push!(rngs, CellRange(ac, ac))
     else
-        parts = selection isa Union{CellRef,CellRange} ? Any[selection] :
-                selection isa AbstractString ? _rowcol_parts(ws, selection) :
-                throw(XLSXError("`selection` must be cells, such as `\"B2:D5\"` or `\"B2:D5,F7\"`. Found `$(repr(selection))`."))
+        parts = if selection isa Union{CellRef,CellRange}
+            Any[selection]
+        elseif selection isa AbstractString
+            _rowcol_parts(ws, selection)
+        else
+            throw(
+                XLSXError(
+                    "`selection` must be cells, such as `\"B2:D5\"` or `\"B2:D5,F7\"`. Found `$(repr(selection))`.",
+                ),
+            )
+        end
         for p in parts
-            p isa Union{CellRef,CellRange} || throw(XLSXError("A selection is made of cells, such as `B2:D5`. Found `$p`."))
+            p isa Union{CellRef,CellRange} || throw(
+                XLSXError("A selection is made of cells, such as `B2:D5`. Found `$p`.")
+            )
             push!(rngs, p isa CellRef ? CellRange(p, p) : p)
         end
     end
     ac = something(ac, first(rngs).start)
-    any(r -> ac ∈ r, rngs) || throw(XLSXError("The `activeCell` $ac must be in the `selection`."))
+    any(r -> ac ∈ r, rngs) ||
+        throw(XLSXError("The `activeCell` $ac must be in the `selection`."))
     return ac, rngs
 end
 
@@ -431,8 +560,11 @@ function _check_scroll_cell(pane::XML.Node, view_topleft::CellRef, cell::CellRef
     get(pane, "state", "split") in ("frozen", "frozenSplit") || return nothing
     first_row = view_topleft.row_number + parse(Int, get(pane, "ySplit", "0"))
     first_col = view_topleft.column_number + parse(Int, get(pane, "xSplit", "0"))
-    (cell.row_number >= first_row && cell.column_number >= first_col) ||
-        throw(XLSXError("The `topLeftCell` $cell is in the frozen panes: with these panes it must be at or below and right of $(CellRef(first_row, first_col))."))
+    (cell.row_number >= first_row && cell.column_number >= first_col) || throw(
+        XLSXError(
+            "The `topLeftCell` $cell is in the frozen panes: with these panes it must be at or below and right of $(CellRef(first_row, first_col)).",
+        ),
+    )
     return nothing
 end
 
@@ -441,7 +573,9 @@ end
 _active_pane(pane) = isnothing(pane) ? nothing : get(pane, "activePane", "topLeft")
 _selection_pane(s::XML.Node) = get(s, "pane", "topLeft")
 
-function _set_view_selection!(kids::Vector, pane_name, pfx_c::String, ac::CellRef, rngs::Vector{CellRange})
+function _set_view_selection!(
+    kids::Vector, pane_name, pfx_c::String, ac::CellRef, rngs::Vector{CellRange}
+)
     atts = Pair{String,String}[]
     isnothing(pane_name) || push!(atts, "pane" => pane_name)
     push!(atts, "activeCell" => string(ac), "sqref" => join(_sqref_part.(rngs), ' '))
@@ -479,11 +613,13 @@ function getSheetView(ws::Worksheet)
     sv = nothing
     for views in _sheet_top_elements(get_xlsxfile(ws), _sheet_path(ws), ("sheetViews",))
         svs = [c for c in xml_elements(views) if localname(c) == "sheetView"]
-        isempty(svs) || (sv = first(svs); break)
+        isempty(svs) || (sv=first(svs); break)
     end
     atts = isnothing(sv) ? Dict{String,String}() : Dict(_atts_vector(sv))
     kids = isnothing(sv) ? XML.Node[] : collect(xml_elements(sv))
-    flags = NamedTuple{keys(_SHEET_VIEW_FLAGS)}(map(k -> _xml_bool(atts, String(k), _SHEET_VIEW_FLAGS[k]), keys(_SHEET_VIEW_FLAGS)))
+    flags = NamedTuple{keys(_SHEET_VIEW_FLAGS)}(
+        map(k -> _xml_bool(atts, String(k), _SHEET_VIEW_FLAGS[k]), keys(_SHEET_VIEW_FLAGS))
+    )
     ip = findfirst(c -> localname(c) == "pane", kids)
     pane = isnothing(ip) ? nothing : kids[ip]
     topleft = get(atts, "topLeftCell", "A1")
@@ -493,6 +629,12 @@ function getSheetView(ws::Worksheet)
     s = isnothing(i) ? nothing : kids[i]
     active = isnothing(s) ? "A1" : get(s, "activeCell", "A1")
     sqref = isnothing(s) ? active : get(s, "sqref", active)
-    return (zoom = parse(Int, get(atts, "zoomScale", "100")), view = Symbol(get(atts, "view", "normal")), flags...,
-            topLeftCell = CellRef(topleft), activeCell = CellRef(active), selection = join(split(sqref), ','))
+    return (
+        zoom=parse(Int, get(atts, "zoomScale", "100")),
+        view=Symbol(get(atts, "view", "normal")),
+        flags...,
+        topLeftCell=CellRef(topleft),
+        activeCell=CellRef(active),
+        selection=join(split(sqref), ','),
+    )
 end

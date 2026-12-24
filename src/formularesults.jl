@@ -19,11 +19,12 @@ function _result_ranges(wb::Workbook)
     ranges = Dict{String,Vector{Pair{CellRef,CellRange}}}()
     for (k, f) in wb.formulas
         rng = _result_range(f)
-        isnothing(rng) || push!(get!(() -> Pair{CellRef,CellRange}[], ranges, k.sheet), k.cellref => rng)
+        isnothing(rng) ||
+            push!(get!(() -> Pair{CellRef,CellRange}[], ranges, k.sheet), k.cellref => rng)
     end
     return wb.result_ranges = ranges
 end
-_forget_result_ranges!(wb::Workbook) = (wb.result_ranges = nothing; nothing)
+_forget_result_ranges!(wb::Workbook) = (wb.result_ranges=nothing; nothing)
 
 # The cell at `ref` is about to be written: free it from a formula that has its results
 # there. `has_content` is whether it will hold anything. Writing over the formula itself
@@ -45,8 +46,11 @@ function _free_result_cell!(ws::Worksheet, ref::CellRef, has_content::Bool, rang
         has_content || return nothing   # nothing to lose: the formula fills it again
         f = get_formula_from_cache(ws, owner)
         cell = getcell(ws, owner)
-        f.type == "array" && cell isa Cell && cell.meta != 0 || throw(XLSXError(
-            "Cannot write to cell $ref: it holds a result of the $(f.type == "array" ? "array formula" : "data table") in `$rng`, and Excel doesn't allow part of one to be changed. Write over $owner first, which removes it."))
+        f.type == "array" && cell isa Cell && cell.meta != 0 || throw(
+            XLSXError(
+                "Cannot write to cell $ref: it holds a result of the $(f.type == "array" ? "array formula" : "data table") in `$rng`, and Excel doesn't allow part of one to be changed. Write over $owner first, which removes it.",
+            ),
+        )
         f.ref = string(CellRange(owner, owner))
     end
     deleteat!(here, i)
@@ -57,12 +61,21 @@ end
 
 # Empty the results in `rng`, keeping their formats, but not a cell with a formula of its
 # own other than `owner`. Returns whether any had a value.
-function _empty_results!(ws::Worksheet, rng; owner::Union{Nothing,CellRef}=nothing, except::Union{Nothing,CellRef}=nothing)::Bool
+function _empty_results!(
+    ws::Worksheet,
+    rng;
+    owner::Union{Nothing,CellRef}=nothing,
+    except::Union{Nothing,CellRef}=nothing,
+)::Bool
     found = false
     for ref in rng
         ref == except && continue
         cell = getcell(ws, ref)
-        (cell isa EmptyCell || cell.datatype == CT_EMPTY || (cell.formula && ref != owner)) && continue
+        (
+            cell isa EmptyCell ||
+            cell.datatype == CT_EMPTY ||
+            (cell.formula && ref != owner)
+        ) && continue
         _updatecell!(ws, cell; datatype=CT_EMPTY, value=UInt64(0))
         found = true
     end
@@ -71,7 +84,8 @@ end
 
 # Before rows or columns are deleted: the results of a formula going with them go too.
 function _empty_deleted_results!(ws::Worksheet, e::RowColEdit)
-    for (owner, rng) in get(_result_ranges(get_workbook(ws)), ws.name, Pair{CellRef,CellRange}[])
+    for (owner, rng) in
+        get(_result_ranges(get_workbook(ws)), ws.name, Pair{CellRef,CellRange}[])
         isnothing(_shift_cellref(owner, e)) && _empty_results!(ws, rng)
     end
     return nothing
@@ -136,30 +150,69 @@ function clearFormulaValues end
 function clearFormulaValues(xf::XLSXFile)
     _require_writable(xf, "clear formula values")
     wb = get_workbook(xf)
-    return sum(ws -> is_chartsheet(wb, ws.name) ? 0 : clearFormulaValues(ws), wb.sheets; init=0)
+    return sum(
+        ws -> is_chartsheet(wb, ws.name) ? 0 : clearFormulaValues(ws), wb.sheets; init=0
+    )
 end
 clearFormulaValues(ws::Worksheet) = clearFormulaValues(ws, :)
-clearFormulaValues(ws::Worksheet, ::Colon) = _clear_formula_values!(ws, (_sheet_area(1:EXCEL_MAX_ROWS, 1:EXCEL_MAX_COLS),))
-clearFormulaValues(xf::XLSXFile, ref::AbstractString) = process_sheetcell(clearFormulaValues, xf, String(ref))
+function clearFormulaValues(ws::Worksheet, ::Colon)
+    return _clear_formula_values!(ws, (_sheet_area(1:EXCEL_MAX_ROWS, 1:EXCEL_MAX_COLS),))
+end
+function clearFormulaValues(xf::XLSXFile, ref::AbstractString)
+    return process_sheetcell(clearFormulaValues, xf, String(ref))
+end
 function clearFormulaValues(ws::Worksheet, ref::AbstractString)
-    occursin(',', ref) && !occursin('!', ref) || return process_ranges(clearFormulaValues, ws, ref)
-    areas = _clear_range(ws, ref)   # these may mix cells, columns and rows
+    occursin(',', ref) && !occursin('!', ref) ||
+        return process_ranges(clearFormulaValues, ws, ref)
+    areas = _cf_area(ws, ref)   # these may mix cells, columns and rows
     return clearFormulaValues(ws, areas)
 end
-clearFormulaValues(ws::Worksheet, ref::CellRef) = _clear_formula_values!(ws, (CellRange(ref, ref),))
+function clearFormulaValues(ws::Worksheet, ref::CellRef)
+    return _clear_formula_values!(ws, (CellRange(ref, ref),))
+end
 clearFormulaValues(ws::Worksheet, rng::CellRange) = _clear_formula_values!(ws, (rng,))
-clearFormulaValues(ws::Worksheet, rng::ColumnRange) = clearFormulaValues(ws, :, rng.start:rng.stop)
-clearFormulaValues(ws::Worksheet, rng::RowRange) = clearFormulaValues(ws, rng.start:rng.stop, :)
-clearFormulaValues(ws::Worksheet, ref::SheetCellRef) = do_sheet_names_match(ws, ref) && clearFormulaValues(ws, ref.cellref)
-clearFormulaValues(ws::Worksheet, rng::SheetCellRange) = do_sheet_names_match(ws, rng) && clearFormulaValues(ws, rng.rng)
-clearFormulaValues(ws::Worksheet, rng::SheetColumnRange) = do_sheet_names_match(ws, rng) && clearFormulaValues(ws, rng.colrng)
-clearFormulaValues(ws::Worksheet, rng::SheetRowRange) = do_sheet_names_match(ws, rng) && clearFormulaValues(ws, rng.rowrng)
-clearFormulaValues(ws::Worksheet, rng::NonContiguousRange) =
-    do_sheet_names_match(ws, rng) && _clear_formula_values!(ws, [r isa CellRef ? CellRange(r, r) : r for r in rng.rng])
-clearFormulaValues(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer},Colon}, col::Union{Integer,UnitRange{<:Integer},Colon}) =
-    _clear_formula_values!(ws, (_sheet_area(row isa Colon ? (1:EXCEL_MAX_ROWS) : row, col isa Colon ? (1:EXCEL_MAX_COLS) : col),))
+function clearFormulaValues(ws::Worksheet, rng::ColumnRange)
+    return clearFormulaValues(ws, :, rng.start:rng.stop)
+end
+function clearFormulaValues(ws::Worksheet, rng::RowRange)
+    return clearFormulaValues(ws, rng.start:rng.stop, :)
+end
+function clearFormulaValues(ws::Worksheet, ref::SheetCellRef)
+    return do_sheet_names_match(ws, ref) && clearFormulaValues(ws, ref.cellref)
+end
+function clearFormulaValues(ws::Worksheet, rng::SheetCellRange)
+    return do_sheet_names_match(ws, rng) && clearFormulaValues(ws, rng.rng)
+end
+function clearFormulaValues(ws::Worksheet, rng::SheetColumnRange)
+    return do_sheet_names_match(ws, rng) && clearFormulaValues(ws, rng.colrng)
+end
+function clearFormulaValues(ws::Worksheet, rng::SheetRowRange)
+    return do_sheet_names_match(ws, rng) && clearFormulaValues(ws, rng.rowrng)
+end
+function clearFormulaValues(ws::Worksheet, rng::NonContiguousRange)
+    return do_sheet_names_match(ws, rng) && _clear_formula_values!(
+        ws, [r isa CellRef ? CellRange(r, r) : r for r in rng.rng]
+    )
+end
+function clearFormulaValues(
+    ws::Worksheet,
+    row::Union{Integer,UnitRange{<:Integer},Colon},
+    col::Union{Integer,UnitRange{<:Integer},Colon},
+)
+    return _clear_formula_values!(
+        ws,
+        (
+            _sheet_area(
+                row isa Colon ? (1:EXCEL_MAX_ROWS) : row,
+                col isa Colon ? (1:EXCEL_MAX_COLS) : col,
+            ),
+        ),
+    )
+end
 
-_sheet_area(rows, cols) = CellRange(CellRef(first(rows), first(cols)), CellRef(last(rows), last(cols)))
+function _sheet_area(rows, cols)
+    return CellRange(CellRef(first(rows), first(cols)), CellRef(last(rows), last(cols)))
+end
 
 function _clear_formula_values!(ws::Worksheet, areas)::Int
     _require_writable(ws, "clear formula values")

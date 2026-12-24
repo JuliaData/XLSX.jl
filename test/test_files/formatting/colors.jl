@@ -4,18 +4,18 @@
     wb = XLSX.get_workbook(xf)
 
     @testset "get_color accepts every hex form" begin
-        @test XLSX.get_color("FF0000")    == "FFFF0000"
-        @test XLSX.get_color("ff0000")    == "FFFF0000"
-        @test XLSX.get_color("#FF0000")   == "FFFF0000"
-        @test XLSX.get_color("80FF0000")  == "80FF0000"
+        @test XLSX.get_color("FF0000") == "FFFF0000"
+        @test XLSX.get_color("ff0000") == "FFFF0000"
+        @test XLSX.get_color("#FF0000") == "FFFF0000"
+        @test XLSX.get_color("80FF0000") == "80FF0000"
         @test XLSX.get_color("#FFFF0000") == "FFFF0000"      # ARGB red, not CSS yellow
-        @test XLSX.get_color("red")       == "FFFF0000"
-        @test XLSX.get_color(:red)        == "FFFF0000"
-        @test XLSX.get_color("grey")      == "FF808080"
+        @test XLSX.get_color("red") == "FFFF0000"
+        @test XLSX.get_color(:red) == "FFFF0000"
+        @test XLSX.get_color("grey") == "FF808080"
         @test_throws XLSX.XLSXError XLSX.get_color("notacolour")
-        @test XLSX.get_color(colorant"red")         == "FFFF0000"
-        @test XLSX.get_color(RGB(0.2, 0.4, 0.6))    == "FF336699"
-        @test XLSX.get_color(RGBA(1, 0, 0, 0.5))    == "80FF0000"
+        @test XLSX.get_color(colorant"red") == "FFFF0000"
+        @test XLSX.get_color(RGB(0.2, 0.4, 0.6)) == "FF336699"
+        @test XLSX.get_color(RGBA(1, 0, 0, 0.5)) == "80FF0000"
     end
 
     @testset "SchemeColor is shared with Charts" begin
@@ -24,43 +24,62 @@
 
     @testset "_color_atts" begin
         # RGB forms
-        @test XLSX._color_atts("red")              == ["rgb" => "FFFF0000"]
-        @test XLSX._color_atts(:red)               == ["rgb" => "FFFF0000"]
-        @test XLSX._color_atts("#336699")          == ["rgb" => "FF336699"]
+        @test XLSX._color_atts("red") == ["rgb" => "FFFF0000"]
+        @test XLSX._color_atts(:red) == ["rgb" => "FFFF0000"]
+        @test XLSX._color_atts("#336699") == ["rgb" => "FF336699"]
         @test XLSX._color_atts(colorant"seagreen") == ["rgb" => "FF2E8B57"]
         @test XLSX._color_atts(RGBA(1, 0, 0, 0.5)) == ["rgb" => "80FF0000"]   # written; Excel ignores alpha
 
         # Every token maps to its spreadsheet theme index (dk/lt pairs swapped)
-        for (tokens, idx) in (((:bg1, :lt1), 0), ((:tx1, :dk1), 1), ((:bg2, :lt2), 2), ((:tx2, :dk2), 3),
-                              ((:accent1,), 4), ((:accent2,), 5), ((:accent3,), 6), ((:accent4,), 7),
-                              ((:accent5,), 8), ((:accent6,), 9), ((:hlink,), 10), ((:folHlink,), 11))
+        for (tokens, idx) in (
+            ((:bg1, :lt1), 0),
+            ((:tx1, :dk1), 1),
+            ((:bg2, :lt2), 2),
+            ((:tx2, :dk2), 3),
+            ((:accent1,), 4),
+            ((:accent2,), 5),
+            ((:accent3,), 6),
+            ((:accent4,), 7),
+            ((:accent5,), 8),
+            ((:accent6,), 9),
+            ((:hlink,), 10),
+            ((:folHlink,), 11),
+        )
             for t in tokens
                 @test XLSX._color_atts(XLSX.SchemeColor(t)) == ["theme" => string(idx)]
-                @test XLSX._color_atts(t)                   == ["theme" => string(idx)]
-                @test XLSX._color_atts(String(t))           == ["theme" => string(idx)]
+                @test XLSX._color_atts(t) == ["theme" => string(idx)]
+                @test XLSX._color_atts(String(t)) == ["theme" => string(idx)]
             end
         end
 
         # Darker and lighter shades become a tint
-        @test XLSX._color_atts(XLSX.SchemeColor(:accent1; lumMod = 75))              == ["theme" => "4", "tint" => "-0.25"]
-        @test XLSX._color_atts(XLSX.SchemeColor(:accent1; lumMod = 60, lumOff = 40)) == ["theme" => "4", "tint" => "0.4"]
-        @test XLSX._color_atts(XLSX.SchemeColor(:tx1; lumMod = 65, lumOff = 35))     == ["theme" => "1", "tint" => "0.35"]
-        @test XLSX._color_atts(XLSX.SchemeColor(:accent1; lumMod = 100))             == ["theme" => "4"]
-        @test XLSX._color_atts(XLSX.SchemeColor(:accent1; lumMod = 0))               == ["theme" => "4", "tint" => "-1.0"]
-        @test XLSX._color_atts(XLSX.SchemeColor(:accent1; lumMod = 0, lumOff = 100)) == ["theme" => "4", "tint" => "1.0"]
+        @test XLSX._color_atts(XLSX.SchemeColor(:accent1; lumMod=75)) ==
+            ["theme" => "4", "tint" => "-0.25"]
+        @test XLSX._color_atts(XLSX.SchemeColor(:accent1; lumMod=60, lumOff=40)) ==
+            ["theme" => "4", "tint" => "0.4"]
+        @test XLSX._color_atts(XLSX.SchemeColor(:tx1; lumMod=65, lumOff=35)) ==
+            ["theme" => "1", "tint" => "0.35"]
+        @test XLSX._color_atts(XLSX.SchemeColor(:accent1; lumMod=100)) == ["theme" => "4"]
+        @test XLSX._color_atts(XLSX.SchemeColor(:accent1; lumMod=0)) ==
+            ["theme" => "4", "tint" => "-1.0"]
+        @test XLSX._color_atts(XLSX.SchemeColor(:accent1; lumMod=0, lumOff=100)) ==
+            ["theme" => "4", "tint" => "1.0"]
 
         # Alpha is ignored
-        @test XLSX._color_atts(XLSX.SchemeColor(:accent2; alpha = 50))               == ["theme" => "5"]
-        @test XLSX._color_atts(XLSX.SchemeColor(:accent2; lumMod = 75, alpha = 50))  == ["theme" => "5", "tint" => "-0.25"]
+        @test XLSX._color_atts(XLSX.SchemeColor(:accent2; alpha=50)) == ["theme" => "5"]
+        @test XLSX._color_atts(XLSX.SchemeColor(:accent2; lumMod=75, alpha=50)) ==
+            ["theme" => "5", "tint" => "-0.25"]
 
         # Transforms a cell color cannot express
-        for sc in (XLSX.SchemeColor(:accent1; shade = 50),
-                   XLSX.SchemeColor(:accent1; tint = 50),
-                   XLSX.SchemeColor(:accent1; satMod = 120),
-                   XLSX.SchemeColor(:accent1; lumOff = 40),
-                   XLSX.SchemeColor(:accent1; lumMod = 120),
-                   XLSX.SchemeColor(:accent1; lumMod = 50, lumOff = 40),
-                   XLSX.SchemeColor(:accent1, [:lumOff => 40.0, :lumMod => 60.0]))
+        for sc in (
+            XLSX.SchemeColor(:accent1; shade=50),
+            XLSX.SchemeColor(:accent1; tint=50),
+            XLSX.SchemeColor(:accent1; satMod=120),
+            XLSX.SchemeColor(:accent1; lumOff=40),
+            XLSX.SchemeColor(:accent1; lumMod=120),
+            XLSX.SchemeColor(:accent1; lumMod=50, lumOff=40),
+            XLSX.SchemeColor(:accent1, [:lumOff => 40.0, :lumMod => 60.0]),
+        )
             @test_throws XLSX.XLSXError XLSX._color_atts(sc)
         end
 
@@ -80,11 +99,11 @@
         # the 12 theme colors are loaded in OOXML index order (lt1, dk1, lt2, dk2, ...)
         colors = XLSX.get_theme_colors(wb)
         @test length(colors) == 12
-        @test colors[1]  == "FFFFFF"   # theme=0: lt1
-        @test colors[2]  == "000000"   # theme=1: dk1
-        @test colors[3]  == "E8E8E8"   # theme=2: lt2
-        @test colors[4]  == "0E2841"   # theme=3: dk2
-        @test colors[5]  == "156082"   # theme=4: accent1
+        @test colors[1] == "FFFFFF"   # theme=0: lt1
+        @test colors[2] == "000000"   # theme=1: dk1
+        @test colors[3] == "E8E8E8"   # theme=2: lt2
+        @test colors[4] == "0E2841"   # theme=3: dk2
+        @test colors[5] == "156082"   # theme=4: accent1
         @test colors[10] == "4EA72E"   # theme=9: accent6
         @test colors[11] == "467886"   # theme=10: hlink
         @test colors[12] == "96607D"   # theme=11: folHlink
@@ -110,7 +129,9 @@
         @test XLSX.resolveColor(wb, Dict("theme" => "9")) == "FF4EA72E"   # accent6
 
         # theme with positive tint (lightens toward white)
-        @test XLSX.resolveColor(wb, Dict("theme" => "3", "tint" => "0.24994659260841701")) == "FF4A5E70"
+        @test XLSX.resolveColor(
+            wb, Dict("theme" => "3", "tint" => "0.24994659260841701")
+        ) == "FF4A5E70"
 
         # theme with negative tint (darkens toward black)
         @test XLSX.resolveColor(wb, Dict("theme" => "4", "tint" => "-0.5")) == "FF0A3041"
@@ -126,7 +147,9 @@
         # theme colors are consistent with what getRichTextString resolved in the actual file
         # is.xlsx B2 has theme="1" runs, which resolve to dk1 (black)
         rts = XLSX.getRichTextString(sh, "B2")
-        dk1_run = findfirst(r -> r.atts !== nothing && get(r.atts, :color, nothing) == "FF000000", rts.runs)
+        dk1_run = findfirst(
+            r -> r.atts !== nothing && get(r.atts, :color, nothing) == "FF000000", rts.runs
+        )
         @test dk1_run !== nothing
     end
 
@@ -147,7 +170,8 @@
 
         # all four sides of D4 have the same color
         for side in ("left", "right", "top", "bottom")
-            @test XLSX.resolveColor(bwb, XLSX.getBorder(bs, "D4").border[side]) == "FF4A5E70"
+            @test XLSX.resolveColor(bwb, XLSX.getBorder(bs, "D4").border[side]) ==
+                "FF4A5E70"
         end
 
         # B4: explicit rgb - resolveColor passes it through unchanged
@@ -170,8 +194,10 @@
 
     @testset "indexed bounds" begin
         maxidx = length(XLSX.INDEXED_PALETTE) - 1
-        @test XLSX.resolveColor(wb, Dict("indexed" => "0")) == "FF" * XLSX.INDEXED_PALETTE[1]
-        @test XLSX.resolveColor(wb, Dict("indexed" => string(maxidx))) == "FF" * XLSX.INDEXED_PALETTE[maxidx+1]
+        @test XLSX.resolveColor(wb, Dict("indexed" => "0")) ==
+            "FF" * XLSX.INDEXED_PALETTE[1]
+        @test XLSX.resolveColor(wb, Dict("indexed" => string(maxidx))) ==
+            "FF" * XLSX.INDEXED_PALETTE[maxidx + 1]
         # 64 and 65 are the system foreground and background, which Excel writes for defaults
         @test XLSX.resolveColor(wb, Dict("indexed" => "64")) == "FF000000"
         @test XLSX.resolveColor(wb, Dict("indexed" => "65")) == "FFFFFFFF"
@@ -181,12 +207,19 @@
     end
 
     @testset "extremes and invalid values" begin
-        @test XLSX.resolveColor(wb, Dict("theme" => "3", "tint" => "0")) == XLSX.resolveColor(wb, Dict("theme" => "3"))
-        @test XLSX.resolveColor(wb, Dict("theme" => "3", "tint" => "1.0"))  == "FFFFFFFF"
+        @test XLSX.resolveColor(wb, Dict("theme" => "3", "tint" => "0")) ==
+            XLSX.resolveColor(wb, Dict("theme" => "3"))
+        @test XLSX.resolveColor(wb, Dict("theme" => "3", "tint" => "1.0")) == "FFFFFFFF"
         @test XLSX.resolveColor(wb, Dict("theme" => "3", "tint" => "-1.0")) == "FF000000"
-        @test_throws XLSX.XLSXError XLSX.resolveColor(wb, Dict("theme" => "3", "tint" => "nan"))
-        @test_throws XLSX.XLSXError XLSX.resolveColor(wb, Dict("theme" => "3", "tint" => "inf"))
-        @test_throws XLSX.XLSXError XLSX.resolveColor(wb, Dict("theme" => "3", "tint" => "notanumber"))
+        @test_throws XLSX.XLSXError XLSX.resolveColor(
+            wb, Dict("theme" => "3", "tint" => "nan")
+        )
+        @test_throws XLSX.XLSXError XLSX.resolveColor(
+            wb, Dict("theme" => "3", "tint" => "inf")
+        )
+        @test_throws XLSX.XLSXError XLSX.resolveColor(
+            wb, Dict("theme" => "3", "tint" => "notanumber")
+        )
         @test_throws XLSX.XLSXError XLSX.resolveColor(wb, Dict("indexed" => "66"))
         @test_throws XLSX.XLSXError XLSX.resolveColor(wb, Dict("theme" => "notanint"))
         @test_throws XLSX.XLSXError XLSX.resolveColor(wb, Dict("indexed" => "foo"))
@@ -212,13 +245,14 @@
         end
         # The colour in an element's own c:txPr
         txfill(n) = XLSX.Charts._attr(
-            first_descendant(XLSX.first_element_with_tag(n, "txPr"), "srgbClr"), "val")
+            first_descendant(XLSX.first_element_with_tag(n, "txPr"), "srgbClr"), "val"
+        )
 
         tmp = "colour_forms.xlsx"
-        cp(joinpath(data_directory, "chart_kinds.xlsx"), tmp; force = true)
+        cp(joinpath(data_directory, "chart_kinds.xlsx"), tmp; force=true)
         try
-            local xf = XLSX.openxlsx(tmp; mode = "rw")
-            c  = first(XLSX.Charts.getCharts(xf["stackedbar"]))
+            local xf = XLSX.openxlsx(tmp; mode="rw")
+            c = first(XLSX.Charts.getCharts(xf["stackedbar"]))
             lc = first(XLSX.Charts.getCharts(xf["linemarkers"]))
             catax = only(XLSX.Charts.getChartAxes(c, :category))
             c = XLSX.Charts.setAxisTitleText(c, catax, "Questions")
@@ -229,25 +263,31 @@
                     # series fill and outline
                     c = XLSX.Charts.setSeriesFill(c, 1, col)
                     @test iscoral(XLSX.Charts.getSeriesFill(c, 1).value.fgcolor.rgb)
-                    c = XLSX.Charts.setSeriesLine(c, 1; color = col)
+                    c = XLSX.Charts.setSeriesLine(c, 1; color=col)
                     @test iscoral(XLSX.Charts.getSeriesLine(c, 1).value.fill.fgcolor.rgb)
                     c = XLSX.Charts.setSeriesLineColor(c, 2, col)
                     @test iscoral(XLSX.Charts.getSeriesLine(c, 2).value.fill.fgcolor.rgb)
 
                     # addSeries
-                    c = XLSX.Charts.addSeries(c, "stackedbar!B2:B5"; color = col)
+                    c = XLSX.Charts.addSeries(c, "stackedbar!B2:B5"; color=col)
                     n = length(XLSX.Charts.getChartSeries(c))
                     @test iscoral(XLSX.Charts.getSeriesFill(c, n).value.fgcolor.rgb)
 
                     # axis line and plot area border
-                    c = XLSX.Charts.setAxisLine(c, catax; color = col)
-                    @test iscoral(XLSX.Charts.getAxisShapeProps(c, catax).line.fill.fgcolor.rgb)
-                    c = XLSX.Charts.setPlotAreaLine(c; color = col)
-                    @test iscoral(XLSX.Charts.getPlotAreaShapeProps(c).line.fill.fgcolor.rgb)
+                    c = XLSX.Charts.setAxisLine(c, catax; color=col)
+                    @test iscoral(
+                        XLSX.Charts.getAxisShapeProps(c, catax).line.fill.fgcolor.rgb
+                    )
+                    c = XLSX.Charts.setPlotAreaLine(c; color=col)
+                    @test iscoral(
+                        XLSX.Charts.getPlotAreaShapeProps(c).line.fill.fgcolor.rgb
+                    )
 
                     # text colour, at every text setter
                     c = XLSX.Charts.setLabelTextProp(c, 1, :fill, col)
-                    @test iscoral(XLSX.Charts.getLabelTextProp(c, 1, :fill).value.fgcolor.rgb)
+                    @test iscoral(
+                        XLSX.Charts.getLabelTextProp(c, 1, :fill).value.fgcolor.rgb
+                    )
                     c = XLSX.Charts.setChartTitleTextProp(c, :fill, col)
                     @test iscoral(txfill(XLSX.Charts.getChartTitleNode(c)))
                     c = XLSX.Charts.setLegendTextProp(c, :fill, col)
@@ -255,7 +295,13 @@
                     c = XLSX.Charts.setAxisTextProp(c, catax, :fill, col)
                     @test iscoral(txfill(XLSX.Charts._axnode(c, catax)))
                     c = XLSX.Charts.setAxisTitleTextProp(c, catax, :fill, col)
-                    @test iscoral(txfill(XLSX.first_element_with_tag(XLSX.Charts._axnode(c, catax), "title")))
+                    @test iscoral(
+                        txfill(
+                            XLSX.first_element_with_tag(
+                                XLSX.Charts._axnode(c, catax), "title"
+                            ),
+                        ),
+                    )
                     c = XLSX.Charts.setChartSpaceTextProp(c, :fill, col)
                     @test iscoral(txfill(XLSX.Charts.chart_root(c)))
 
@@ -263,19 +309,21 @@
                     lc = XLSX.Charts.setMarkerFill(lc, 1, col)
                     @test iscoral(XLSX.Charts.getSeriesMarker(lc, 1).shape.fill.fgcolor.rgb)
                     lc = XLSX.Charts.setMarkerLineColor(lc, 1, col)
-                    @test iscoral(XLSX.Charts.getSeriesMarker(lc, 1).shape.line.fill.fgcolor.rgb)
+                    @test iscoral(
+                        XLSX.Charts.getSeriesMarker(lc, 1).shape.line.fill.fgcolor.rgb
+                    )
 
                     # cells
                     ws["A$i"] = "x"
-                    XLSX.setFont(ws, "A$i"; color = col)
+                    XLSX.setFont(ws, "A$i"; color=col)
                     @test iscoral(XLSX.getFont(ws, "A$i").font["color"]["rgb"])
                 end
             end
 
             # The last form's colours survive a write and reopen
             SAVE_FILES && save_outfile(xf)
-            XLSX.writexlsx(tmp, xf; overwrite = true)
-            xf2 = XLSX.openxlsx(tmp; mode = "rw")
+            XLSX.writexlsx(tmp, xf; overwrite=true)
+            xf2 = XLSX.openxlsx(tmp; mode="rw")
             SAVE_FILES && save_outfile(xf2)
             c2 = first(XLSX.Charts.getCharts(xf2["stackedbar"]))
             @test iscoral(XLSX.Charts.getSeriesFill(c2, 1).value.fgcolor.rgb)

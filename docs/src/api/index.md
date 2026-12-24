@@ -16,3 +16,22 @@ reference group them by area:
 
 ```@index
 ```
+
+## Older names
+
+Functions that remove something are all named `delete…`. These older names still work, as the
+same functions:
+
+```@docs
+XLSX.removeAutoFilter
+XLSX.removeCheckbox
+XLSX.removeHeaderFooter
+XLSX.removeIgnoredErrors
+XLSX.removeMergedCells
+XLSX.removePanes
+XLSX.removePrintArea
+XLSX.removePrintTitles
+XLSX.removeTabColor
+XLSX.removetotals!
+XLSX.clearConditionalFormats
+```

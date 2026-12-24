@@ -36,8 +36,8 @@ and deleted.
 Each setting can be read back with [`XLSX.getPageSetup`](@ref),
 [`XLSX.getPageMargins`](@ref), [`XLSX.getPrintOptions`](@ref),
 [`XLSX.getPrintArea`](@ref) and [`XLSX.getPrintTitles`](@ref), and the print
-area and titles removed with [`XLSX.removePrintArea`](@ref) and
-[`XLSX.removePrintTitles`](@ref).
+area and titles removed with [`XLSX.deletePrintArea`](@ref) and
+[`XLSX.deletePrintTitles`](@ref).
 
 ## Headers and footers
 
@@ -91,7 +91,7 @@ XLSX.setHeaderFooter(sheet; footer=(right="&P",), evenFooter=(left="&P",))   # p
 ```
 
 A new header or footer replaces the old one whole, and `""` removes it;
-[`XLSX.removeHeaderFooter`](@ref) removes them all. A header or footer holds at
+[`XLSX.deleteHeaderFooter`](@ref) removes them all. A header or footer holds at
 most 255 characters, codes included, as in Excel. Pictures in headers and footers
 aren't supported. [`XLSX.setPageMargins`](@ref) sets how far they are from the
 edge of the page.

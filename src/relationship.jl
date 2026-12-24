@@ -8,7 +8,11 @@ function resolve_relative_target(base_dir::AbstractString, target::AbstractStrin
     parts = split(base_dir, "/")
     for seg in split(target, "/")
         if seg == ".."
-            isempty(parts) && throw(XLSXError("Malformed relationship target `$target` relative to `$base_dir`."))
+            isempty(parts) && throw(
+                XLSXError(
+                    "Malformed relationship target `$target` relative to `$base_dir`."
+                ),
+            )
             pop!(parts)
         elseif seg != "." && !isempty(seg)
             push!(parts, seg)
@@ -18,18 +22,19 @@ function resolve_relative_target(base_dir::AbstractString, target::AbstractStrin
 end
 
 function Relationship(wb::Workbook, e::XML.Node)::Relationship
-    localname(e) !=   "Relationship" && throw(XLSXError("Unexpected XML Element: $(localname(e)). Expected: \"Relationship\"."))
-    a = XML.attributes(e)
-    return Relationship(
-        a["Id"],
-        a["Type"],
-        a["Target"]
+    localname(e) != "Relationship" && throw(
+        XLSXError("Unexpected XML Element: $(localname(e)). Expected: \"Relationship\"."),
     )
+    a = XML.attributes(e)
+    return Relationship(a["Id"], a["Type"], a["Target"])
 end
 
 function parse_relationship_target(prefix::String, target::String)::String
-    (isempty(prefix) || isempty(target)) &&
-        throw(XLSXError("Internal error: can't resolve a relationship target with an empty prefix (`$prefix`) or target (`$target`)."))
+    (isempty(prefix) || isempty(target)) && throw(
+        XLSXError(
+            "Internal error: can't resolve a relationship target with an empty prefix (`$prefix`) or target (`$target`).",
+        ),
+    )
     if target[begin] == '/'
         sizeof(target) <= 1 && throw(XLSXError("Incomplete target path $target."))
         return target[nextind(target, begin):end]
@@ -46,17 +51,18 @@ function get_relationship_target_by_id(prefix::String, wb::Workbook, Id::String)
             return parse_relationship_target(prefix, r.Target)
         end
     end
-    throw(XLSXError("Relationship Id=$(Id) not found"))
+    return throw(XLSXError("Relationship Id=$(Id) not found"))
 end
 
-
-function get_relationship_target_by_type(prefix::String, wb::Workbook, _type_::String)::String
+function get_relationship_target_by_type(
+    prefix::String, wb::Workbook, _type_::String
+)::String
     for r in wb.relationships
         if _type_ == r.Type
             return parse_relationship_target(prefix, r.Target)
         end
     end
-    throw(XLSXError("Relationship Type=$(_type_) not found"))
+    return throw(XLSXError("Relationship Type=$(_type_) not found"))
 end
 
 function has_relationship_by_type(wb::Workbook, _type_::String)::Bool
@@ -65,40 +71,58 @@ function has_relationship_by_type(wb::Workbook, _type_::String)::Bool
             return true
         end
     end
-    false
+    return false
 end
 
 function get_package_relationship_root(xf::XLSXFile)::XML.Node
     xroot = xml_root_element(xmlroot(xf, "_rels/.rels"))
-    XML.tag(xroot) != "Relationships" && throw(XLSXError("Malformed XLSX file $(xf.source). _rels/.rels root node name should be `Relationships`. Found $(XML.tag(xroot))."))
-    if ("" => "http://schemas.openxmlformats.org/package/2006/relationships") ∉ get_namespaces(xroot)
-        throw(XLSXError("Unexpected namespace at workbook relationship file: `$(get_namespaces(xroot))`."))
+    XML.tag(xroot) != "Relationships" && throw(
+        XLSXError(
+            "Malformed XLSX file $(xf.source). _rels/.rels root node name should be `Relationships`. Found $(XML.tag(xroot)).",
+        ),
+    )
+    if ("" => "http://schemas.openxmlformats.org/package/2006/relationships") ∉
+        get_namespaces(xroot)
+        throw(
+            XLSXError(
+                "Unexpected namespace at workbook relationship file: `$(get_namespaces(xroot))`.",
+            ),
+        )
     end
     return xroot
 end
 
 function get_workbook_relationship_root(xf::XLSXFile)::XML.Node
     xroot = xml_root_element(xmlroot(xf, "xl/_rels/workbook.xml.rels"))
-    XML.tag(xroot) != "Relationships" && throw(XLSXError("Malformed XLSX file $(xf.source). xl/_rels/workbook.xml.rels root node name should be `Relationships`. Found $(XML.tag(xroot))."))
-    if ("" => "http://schemas.openxmlformats.org/package/2006/relationships") ∉ get_namespaces(xroot)
-        throw(XLSXError("Unexpected namespace at workbook relationship file: `$(get_namespaces(xroot))`."))
+    XML.tag(xroot) != "Relationships" && throw(
+        XLSXError(
+            "Malformed XLSX file $(xf.source). xl/_rels/workbook.xml.rels root node name should be `Relationships`. Found $(XML.tag(xroot)).",
+        ),
+    )
+    if ("" => "http://schemas.openxmlformats.org/package/2006/relationships") ∉
+        get_namespaces(xroot)
+        throw(
+            XLSXError(
+                "Unexpected namespace at workbook relationship file: `$(get_namespaces(xroot))`.",
+            ),
+        )
     end
     return xroot
 end
 
 function new_relationship_id(rels_root::XML.Node)::String
-    ids = [parse(Int, m[1])
-           for n in xml_elements(rels_root)
-           for m in [match(r"rId(\d+)", get_attr(n, "Id"))]
-           if m !== nothing]
+    ids = [
+        parse(Int, m[1]) for n in xml_elements(rels_root) for
+        m in [match(r"rId(\d+)", get_attr(n, "Id"))] if m !== nothing
+    ]
     return "rId$(isempty(ids) ? 1 : maximum(ids) + 1)"
 end
 
 # Adds new relationship. Returns new generated rId.
 function add_relationship!(wb::Workbook, target::String, _type::String)::String
-    xf    = get_xlsxfile(wb)
+    xf = get_xlsxfile(wb)
     xroot = get_workbook_relationship_root(xf)
-    rId   = new_relationship_id(xroot) 
+    rId = new_relationship_id(xroot)
 
     push!(wb.relationships, Relationship(rId, _type, target))
     push!(xroot, XML.Element("Relationship"; Id=rId, Type=_type, Target=target))
@@ -126,7 +150,9 @@ function is_chartsheet(wb::Workbook, sheetname::AbstractString)::Bool
             isnothing(attrs) && continue
             _same_sheetname(get(attrs, "name", ""), name) || continue
             rid = something(get_prefixed_attr(attrs, "id"), "")
-            return any(r.Id == rid && occursin("chartsheet", r.Type) for r in wb.relationships)
+            return any(
+                r.Id == rid && occursin("chartsheet", r.Type) for r in wb.relationships
+            )
         end
     end
     return false
@@ -148,18 +174,26 @@ Resolve an `r:id` found inside `ws`'s own XML (e.g. a `<tablePart r:id="rId1"/>`
 to its target part path, via `ws`'s own relationship file
 (`xl/worksheets/_rels/sheetN.xml.rels`), not the workbook-level relationships.
 """
-function get_worksheet_relationship_target(xf::XLSXFile, ws::Worksheet, r_id::String)::String
+function get_worksheet_relationship_target(
+    xf::XLSXFile, ws::Worksheet, r_id::String
+)::String
     wb = get_workbook(xf)
     sheet_file = get_relationship_target_by_id("xl", wb, ws.relationship_id)
     dir, fname = _split_zip_path(sheet_file)
     rels_file = isempty(dir) ? "_rels/$fname.rels" : "$dir/_rels/$fname.rels"
 
-    !internal_xml_file_exists(xf, rels_file) &&
-        throw(XLSXError("Worksheet $sheet_file references relationship `$r_id` but no relationship file `$rels_file` exists in the package."))
+    !internal_xml_file_exists(xf, rels_file) && throw(
+        XLSXError(
+            "Worksheet $sheet_file references relationship `$r_id` but no relationship file `$rels_file` exists in the package.",
+        ),
+    )
 
     rels_root = xml_root_element(xmlroot(xf, rels_file))
-    XML.tag(rels_root) != "Relationships" &&
-        throw(XLSXError("Malformed $rels_file: root node name should be `Relationships`. Found $(XML.tag(rels_root))."))
+    XML.tag(rels_root) != "Relationships" && throw(
+        XLSXError(
+            "Malformed $rels_file: root node name should be `Relationships`. Found $(XML.tag(rels_root)).",
+        ),
+    )
 
     for el in xml_elements(rels_root)
         localname(el) != "Relationship" && continue
@@ -168,7 +202,7 @@ function get_worksheet_relationship_target(xf::XLSXFile, ws::Worksheet, r_id::St
         return resolve_relative_target(dir, attrs["Target"])
     end
 
-    throw(XLSXError("Relationship Id=$r_id not found in $rels_file"))
+    return throw(XLSXError("Relationship Id=$r_id not found in $rels_file"))
 end
 
 function next_table_id!(wb::Workbook)::Int
@@ -194,27 +228,31 @@ function new_table_filename(xf::XLSXFile)::String
     return "xl/tables/table$(i).xml"
 end
 
-get_or_create_worksheet_rels!(xf::XLSXFile, sheet_path::String) = get_or_create_rels!(xf, sheet_path)
+function get_or_create_worksheet_rels!(xf::XLSXFile, sheet_path::String)
+    return get_or_create_rels!(xf, sheet_path)
+end
 
 function get_or_create_rels!(xf::XLSXFile, sheet_path::String)
     sheet_dir, sheet_file = rsplit(sheet_path, "/"; limit=2)
     rels_path = "$sheet_dir/_rels/$sheet_file.rels"
     if !haskey(xf.data, rels_path)
-        xf.data[rels_path]  = empty_rels_doc()
+        xf.data[rels_path] = empty_rels_doc()
         xf.files[rels_path] = true
     end
     return rels_path, xml_root_element(xf.data[rels_path])
 end
 
 function make_relative_target(base_dir::AbstractString, target_path::AbstractString)::String
-    base_parts   = split(base_dir, "/")
+    base_parts = split(base_dir, "/")
     target_parts = split(target_path, "/")
     n = 0
-    while n < length(base_parts) && n < length(target_parts) - 1 && base_parts[n+1] == target_parts[n+1]
+    while n < length(base_parts) &&
+          n < length(target_parts) - 1 &&
+          base_parts[n + 1] == target_parts[n + 1]
         n += 1
     end
     ups = length(base_parts) - n
-    return join(vcat(fill("..", ups), target_parts[n+1:end]), "/")
+    return join(vcat(fill("..", ups), target_parts[(n + 1):end]), "/")
 end
 
 # The final path segment of a relationship Target, swapped for a new filename.
@@ -229,14 +267,17 @@ function _next_part_name(xl::XLSXFile, dir::AbstractString, fname::AbstractStrin
     stem = replace(fname, r"\d*\.xml$" => "")
     taken(p) = haskey(xl.data, p) || haskey(xl.files, p)
     i = 1
-    while taken("$dir/$stem$i.xml"); i += 1; end
+    while taken("$dir/$stem$i.xml")
+        i += 1
+    end
     return "$stem$i.xml"
 end
 
 function content_type_for_part(xf::XLSXFile, path::AbstractString)::Union{Nothing,String}
     haskey(xf.data, "[Content_Types].xml") || return nothing
     for n in elements_with_tag(xml_root_element(xf.data["[Content_Types].xml"]), "Override")
-        String(lstrip(get_attr(n, "PartName"), '/')) == path && return get_attr(n, "ContentType")
+        String(lstrip(get_attr(n, "PartName"), '/')) == path &&
+            return get_attr(n, "ContentType")
     end
     return nothing
 end
@@ -254,30 +295,35 @@ original.
 function clone_owned_part!(xl::XLSXFile, path::String)::String
     dir, fname = _split_zip_path(path)
     new_fname = _next_part_name(xl, dir, fname)
-    new_path  = "$dir/$new_fname"
+    new_path = "$dir/$new_fname"
 
-    xl.data[new_path]  = copynode(xl.data[path])
+    xl.data[new_path] = copynode(xl.data[path])
     xl.files[new_path] = true
 
     ct = content_type_for_part(xl, path)
-    isnothing(ct) || register_content_type!(xl, "[Content_Types].xml";
-                        tag="Override", key="PartName", val="/$new_path",
-                        content_type=ct)
+    isnothing(ct) || register_content_type!(
+        xl,
+        "[Content_Types].xml";
+        tag="Override",
+        key="PartName",
+        val="/$new_path",
+        content_type=ct,
+    )
 
     old_rels = "$dir/_rels/$fname.rels"
     haskey(xl.data, old_rels) || return new_path
 
     new_rels = "$dir/_rels/$new_fname.rels"
-    xl.data[new_rels]  = copynode(xl.data[old_rels])
+    xl.data[new_rels] = copynode(xl.data[old_rels])
     xl.files[new_rels] = true
 
     for n in elements_with_tag(xml_root_element(xl.data[new_rels]), "Relationship")
         get_attr(n, "TargetMode") == "External" && continue
         endswith(get_attr(n, "Type"), "/image") && continue
         target = get_attr(n, "Target")
-        old_t  = resolve_relative_target(dir, target)
+        old_t = resolve_relative_target(dir, target)
         haskey(xl.data, old_t) || continue
-        new_t  = clone_owned_part!(xl, old_t)
+        new_t = clone_owned_part!(xl, old_t)
         n["Target"] = _retarget(target, last(_split_zip_path(new_t)))
     end
 
@@ -291,12 +337,15 @@ end
 # does not match inside `MyData!`. Formulas naming an external workbook never
 # name a local sheet.
 _sheet_ref_regex(prefix::String) = Regex("(?<![\\w.'])\\Q" * prefix * "\\E")
-_names_sheet(s::AbstractString, prefix::String) =
-    !occursin('[', s) && occursin(_sheet_ref_regex(prefix), s)
-    
+function _names_sheet(s::AbstractString, prefix::String)
+    return !occursin('[', s) && occursin(_sheet_ref_regex(prefix), s)
+end
+
 # `s` with every reference to the sheet in `old_prefix` pointed at `new_prefix`
 # instead. Formulas naming an external workbook are left alone.
-function _repoint_ref_string(s::AbstractString, old_prefix::String, new_prefix::String)::String
+function _repoint_ref_string(
+    s::AbstractString, old_prefix::String, new_prefix::String
+)::String
     occursin('[', s) && return String(s)
     return replace(s, _sheet_ref_regex(old_prefix) => new_prefix)
 end
@@ -332,12 +381,14 @@ The cached values are deliberately not touched: immediately after a copy they
 are correct for both sheets, and clearing them would leave `getChartData`
 empty for the copy.
 """
-function repoint_chart_refs!(xl::XLSXFile, chart_path::String,
-                             old_sheet::String, new_sheet::String)
+function repoint_chart_refs!(
+    xl::XLSXFile, chart_path::String, old_sheet::String, new_sheet::String
+)
     haskey(xl.data, chart_path) || return nothing
     old, new = quoteit(old_sheet) * "!", quoteit(new_sheet) * "!"
-    _rewrite_chart_formulas!(s -> _repoint_ref_string(s, old, new),
-                             xml_root_element(xl.data[chart_path]))
+    _rewrite_chart_formulas!(
+        s -> _repoint_ref_string(s, old, new), xml_root_element(xl.data[chart_path])
+    )
     return nothing
 end
 
@@ -366,8 +417,9 @@ value repointed, and the `cx:f` rewritten to the new name.
 References to other sheets, and anything that is not a resolvable workbook
 defined name, are left alone.
 """
-function repoint_chartex_refs!(xl::XLSXFile, chart_path::String,
-                               old_sheet::String, new_sheet::String)
+function repoint_chartex_refs!(
+    xl::XLSXFile, chart_path::String, old_sheet::String, new_sheet::String
+)
     haskey(xl.data, chart_path) || return nothing
     wb = get_workbook(xl)
     series = _next_xlchart_series(wb)
@@ -378,8 +430,10 @@ function repoint_chartex_refs!(xl::XLSXFile, chart_path::String,
     cloned = Dict{String,String}()
     old, new = quoteit(old_sheet) * "!", quoteit(new_sheet) * "!"
     _rewrite_chart_formulas!(xml_root_element(xl.data[chart_path])) do s
-        n = _clone_xlchart_name!(wb, String(s), old_sheet, new_sheet, series, counter, cloned)
-        isnothing(n) ? _repoint_ref_string(s, old, new) : n    # direct reference, as stage 6 writes
+        n = _clone_xlchart_name!(
+            wb, String(s), old_sheet, new_sheet, series, counter, cloned
+        )
+        return isnothing(n) ? _repoint_ref_string(s, old, new) : n    # direct reference, as stage 6 writes
     end
     return nothing
 end
@@ -400,8 +454,10 @@ function invalidate_chart_refs!(xf::XLSXFile, sheet::String, dead::Dict{String,S
     prefix = quoteit(sheet) * "!"
     for path in parts_with_content_type(xf, MIME_CHART)
         haskey(xf.files, path) || continue        # removed with the sheet
-        _rewrite_chart_formulas!(s -> _names_sheet(s, prefix) ? "#REF!" : s,
-                                 xml_root_element(get_xml_data(xf, path)))
+        _rewrite_chart_formulas!(
+            s -> _names_sheet(s, prefix) ? "#REF!" : s,
+            xml_root_element(get_xml_data(xf, path)),
+        )
     end
     for path in parts_with_content_type(xf, MIME_CHARTEX)
         haskey(xf.files, path) || continue
@@ -447,16 +503,16 @@ function _empty_cx_refs!(node::XML.Node, prefix::String, dead::Dict{String,Strin
             f = first_element_with_tag(child, "f")
             ref = _dead_cx_ref(f, prefix, dead)
             if !isnothing(ref)
-                n   = _ref_levels(ref, get_attr(f, "dir"))
+                n = _ref_levels(ref, get_attr(f, "dir"))
                 lvl = _same_prefix_tag(f, "lvl")
                 _empty_children!(child)
                 for _ in 1:n
-                    push!(child, XML.Element(lvl; ptCount = "0"))
+                    push!(child, XML.Element(lvl; ptCount="0"))
                 end
             end
         elseif ln == "tx"
             txd = first_element_with_tag(child, "txData")
-            f   = isnothing(txd) ? nothing : first_element_with_tag(txd, "f")
+            f = isnothing(txd) ? nothing : first_element_with_tag(txd, "f")
             isnothing(_dead_cx_ref(f, prefix, dead)) || push!(drop, child)
         else
             _empty_cx_refs!(child, prefix, dead)
@@ -468,9 +524,15 @@ end
 
 # `nothing` when the reference is not a workbook defined name pointing at
 # `old_sheet`, so the caller leaves it untouched.
-function _clone_xlchart_name!(wb::Workbook, ref::String, old_sheet::String,
-                              new_sheet::String, series::Int, counter::Ref{Int},
-                              cloned::Dict{String,String})
+function _clone_xlchart_name!(
+    wb::Workbook,
+    ref::String,
+    old_sheet::String,
+    new_sheet::String,
+    series::Int,
+    counter::Ref{Int},
+    cloned::Dict{String,String},
+)
     haskey(cloned, ref) && return cloned[ref]
 
     k = find_workbook_defined_name(wb, ref)
@@ -484,8 +546,9 @@ function _clone_xlchart_name!(wb::Workbook, ref::String, old_sheet::String,
     # Written straight into the store: addDefinedName refuses reserved
     # prefixes, and rightly so — this is the package generating a system
     # name, not a user creating one.
-    wb.workbook_names[new_name] =
-        DefinedNameValue(rename_sheet(dnv.value, new_sheet), dnv.isabs, dnv.hidden)
+    wb.workbook_names[new_name] = DefinedNameValue(
+        rename_sheet(dnv.value, new_sheet), dnv.isabs, dnv.hidden
+    )
     cloned[ref] = new_name
     return new_name
 end
@@ -497,17 +560,27 @@ add_part_rel!(xf::XLSXFile, from::String, to::String, type::String)::String =
 
 # Add a relationship from part `from` to `target` outside the package (a URL),
 # reusing an existing external one with the same type and target. Returns its Id.
-add_external_rel!(xf::XLSXFile, from::String, target::AbstractString, type::String)::String =
-    _add_rel!(xf, from, String(target), type, true)
+add_external_rel!(
+    xf::XLSXFile, from::String, target::AbstractString, type::String
+)::String = _add_rel!(xf, from, String(target), type, true)
 
-function _add_rel!(xf::XLSXFile, from::String, target::String, type::String, external::Bool)::String
+function _add_rel!(
+    xf::XLSXFile, from::String, target::String, type::String, external::Bool
+)::String
     rels_path, root = get_or_create_rels!(xf, from)
     for n in elements_with_tag(root, "Relationship")
-        get_attr(n, "Type") == type && get_attr(n, "Target") == target &&
-            (get_attr(n, "TargetMode") == "External") == external && return get_attr(n, "Id")
+        get_attr(n, "Type") == type &&
+            get_attr(n, "Target") == target &&
+            (get_attr(n, "TargetMode") == "External") == external &&
+            return get_attr(n, "Id")
     end
     rid = new_relationship_id(root)
-    el = XML.Element(prefixed_tag(get_prefix(rels_path, xf), "Relationship"); Id = rid, Type = type, Target = target)
+    el = XML.Element(
+        prefixed_tag(get_prefix(rels_path, xf), "Relationship");
+        Id=rid,
+        Type=type,
+        Target=target,
+    )
     external && (el["TargetMode"] = "External")
     push!(root, el)
     return rid

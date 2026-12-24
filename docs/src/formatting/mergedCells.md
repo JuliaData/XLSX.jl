@@ -19,7 +19,7 @@ XLSXFile("customXml.xlsx") containing 2 Worksheets
      Document History 17x3          A1:C17
 
 julia> XLSX.getMergedCells(f[1])
-25-element Vector{XLSX.CellRange}:
+25-element Vector{XLSX.SheetCore.CellRange}:
  D49:H49
  D72:J72
  F94:J94
@@ -175,13 +175,13 @@ It is not allowed to create new merged cells that overlap at all with any existi
 Merged cells can be unmerged again:
 
 ```julia
-julia> XLSX.removeMergedCells(f[1], "J8")  # Unmerge the range containing J8.
+julia> XLSX.deleteMergedCells(f[1], "J8")  # Unmerge the range containing J8.
 0
 
 julia> XLSX.isMergedCell(f[1], "J8")
 false
 
-julia> XLSX.removeMergedCells(f[1])        # Unmerge everything in the worksheet.
+julia> XLSX.deleteMergedCells(f[1])        # Unmerge everything in the worksheet.
 0
 
 julia> XLSX.getMergedCells(f[1])

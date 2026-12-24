@@ -82,8 +82,14 @@ struct ValueRowIterator <: SheetRowIterator
     scan::Bool                           # read with the byte scanner (src/valuescan.jl), not a cursor
 end
 
-ValueRowIterator(ws::Worksheet, xml::String, cols::Union{Nothing,UnitRange{Int}}, scan::Bool=_READTABLE_SCAN[]) =
-    ValueRowIterator(ws, xml, cols, get_sst_prefix(ws), Ref{Any}(nothing), scan)
+function ValueRowIterator(
+    ws::Worksheet,
+    xml::String,
+    cols::Union{Nothing,UnitRange{Int}},
+    scan::Bool=_READTABLE_SCAN[],
+)
+    return ValueRowIterator(ws, xml, cols, get_sst_prefix(ws), Ref{Any}(nothing), scan)
+end
 
 mutable struct _ValueRowState{C}
     cursor::C
@@ -120,16 +126,25 @@ end
 # `gettable`'s push of the value at `column`, `missing_strings` applied, to the typed
 # column `col`; returns the column it went into (see `_push_column!`). Each kind of value
 # reaches `_push_column!` as its concrete type, so none is boxed.
-function _push_row_cell!(col::Vector, ::Worksheet, r::ValueRow, column::Int, ms::Set{String})
+function _push_row_cell!(
+    col::Vector, ::Worksheet, r::ValueRow, column::Int, ms::Set{String}
+)
     i = _cell_index(r, column)
     i == 0 && return _push_column!(col, missing)
-    return @inline _with_cell_value(x -> _push_column!(col, _apply_missing_strings(x, ms)),
-                            r.ws, CellValueType(r.kinds[i]), r.raws[i])
+    return @inline _with_cell_value(
+        x -> _push_column!(col, _apply_missing_strings(x, ms)),
+        r.ws,
+        CellValueType(r.kinds[i]),
+        r.raws[i],
+    )
 end
 
 # The same iterator, decoding only `cr`'s columns.
-_narrow(itr::ValueRowIterator, cr::ColumnRange) =
-    ValueRowIterator(itr.ws, itr.xml, cr.start:cr.stop, itr.sst_pfx, Ref{Any}(nothing), itr.scan)
+function _narrow(itr::ValueRowIterator, cr::ColumnRange)
+    return ValueRowIterator(
+        itr.ws, itr.xml, cr.start:cr.stop, itr.sst_pfx, Ref{Any}(nothing), itr.scan
+    )
+end
 
 # A state at the start of `<sheetData>`; finds it as `first_cache_fill!` does, with the
 # same error if there is none.
@@ -138,8 +153,9 @@ function _value_row_start(itr::ValueRowIterator)
     return _ValueRowState(XML.Cursor(sheetdata_lazy), false, 0, false, 0)
 end
 
-Base.iterate(itr::ValueRowIterator) =
-    itr.scan ? iterate(itr, _scan_start(itr)) : iterate(itr, _value_row_start(itr))
+function Base.iterate(itr::ValueRowIterator)
+    return itr.scan ? iterate(itr, _scan_start(itr)) : iterate(itr, _value_row_start(itr))
+end
 
 # Check the whole sheet's rows are ascending before reading any (see `_check_rows_ascending!`).
 function _check_all_rows_ascending(itr::ValueRowIterator)
@@ -155,10 +171,10 @@ function Base.iterate(itr::ValueRowIterator, st::_ValueRowState)
         found = false
         while XML.next!(c) !== nothing
             XML.depth(c) == 2 && XML.nodetype(c) == XML.Element || continue
-            localname(c) == "row" && (found = true; break)
+            localname(c) == "row" && (found=true; break)
             XML.skip_element!(c)
         end
-        found || (st.done = true; return nothing)
+        found || (st.done=true; return nothing)
     end
     st.at_row = false
 
@@ -173,7 +189,7 @@ function Base.iterate(itr::ValueRowIterator, st::_ValueRowState)
     has_cells = false
 
     while XML.next!(c) !== nothing
-        d  = XML.depth(c)
+        d = XML.depth(c)
         nt = XML.nodetype(c)
 
         if d <= 2
@@ -192,7 +208,9 @@ function Base.iterate(itr::ValueRowIterator, st::_ValueRowState)
                 col = column_number(first(attrs))
                 if isnothing(cols) || col in cols
                     # `<f>` is ignored: readtable reads values only
-                    datatype, value, _ = _cursor_cell_contents(c, attrs, ws, wb, itr.sst_pfx, _NO_FORMULAS, false)
+                    datatype, value, _ = _cursor_cell_contents(
+                        c, attrs, ws, wb, itr.sst_pfx, _NO_FORMULAS, false
+                    )
                     _set_cell!(kinds, raws, firstcol, col, datatype, value)
                 else
                     XML.skip_element!(c)
@@ -216,14 +234,20 @@ end
 
 # Store the cell `(dt, v)` for `col`, growing the row (all-columns mode starts empty, from
 # column 1).
-@inline function _set_cell!(kinds::Vector{UInt8}, raws::Vector{UInt64}, firstcol::Int, col::Int,
-                            dt::CellValueType, v::UInt64)
+@inline function _set_cell!(
+    kinds::Vector{UInt8},
+    raws::Vector{UInt64},
+    firstcol::Int,
+    col::Int,
+    dt::CellValueType,
+    v::UInt64,
+)
     i = col - firstcol + 1
     if i > length(kinds)
         n = length(kinds)
         resize!(kinds, i)
         resize!(raws, i)
-        for k in n+1:i
+        for k in (n + 1):i
             kinds[k] = _KIND_ABSENT
         end
     end
@@ -239,7 +263,7 @@ function _find_value_row(itr::ValueRowIterator, row::Int)::ValueRow
         row_number(r) > row && break
     end
     _check_rows_ascending!(itr)          # a later, out-of-order row could be the one
-    throw(XLSXError("Row $row not found in worksheet $(itr.ws.name)."))
+    return throw(XLSXError("Row $row not found in worksheet $(itr.ws.name)."))
 end
 
 # A table read can stop before the end of the sheet (an empty row, `stop_in_row_function`).
@@ -247,7 +271,9 @@ end
 # them: check their `r` numbers, skipping each row's contents undecoded. Throws
 # `_RowsNotAscending` (so `readtable` falls back to the cache) if they aren't. Rows
 # without a readable `r` aren't validated here: they're outside the read area.
-_check_rows_ascending!(itr::ValueRowIterator) = _check_rows_ascending!(itr, itr.last_state[])
+function _check_rows_ascending!(itr::ValueRowIterator)
+    return _check_rows_ascending!(itr, itr.last_state[])
+end
 _check_rows_ascending!(::ValueRowIterator, ::Nothing) = nothing
 function _check_rows_ascending!(::ValueRowIterator, st::_ValueRowState)
     st.done && return nothing
@@ -282,11 +308,23 @@ end
 # returned area aren't decoded, so they raise no error (see src/valuerows.jl). The rows
 # are read by the byte scanner, or by a cursor where it hands the sheet back (src/valuescan.jl).
 function _readtable_value_rows(source, sheet, cols; infer_eltypes::Bool, kw...)
-    xf = open_or_read_xlsx(source, true, true, false; target_sheet=sheet, load_formulas=false,
-                           split_sheets=false)
+    xf = open_or_read_xlsx(
+        source,
+        true,
+        true,
+        false;
+        target_sheet=sheet,
+        load_formulas=false,
+        split_sheets=false,
+    )
     ws = getsheet(xf, sheet)
     wb = get_workbook(xf)
-    cache_path() = isnothing(cols) ? gettable(ws; infer_eltypes, kw...) : gettable(ws, cols; infer_eltypes, kw...)
+    cache_path() =
+        if isnothing(cols)
+            gettable(ws; infer_eltypes, kw...)
+        else
+            gettable(ws, cols; infer_eltypes, kw...)
+        end
     is_chartsheet(wb, ws.name) && return cache_path()
     raw = get(xf.data, get_relationship_target_by_id("xl", wb, ws.relationship_id), nothing)
     raw isa String || return cache_path()
@@ -305,7 +343,9 @@ end
 
 # `readtable` of `ws`, held as `raw` XML, through value rows read by the byte scanner
 # (`scan`) or a cursor.
-function _readtable_value_rows(ws::Worksheet, raw::String, cols, scan::Bool; infer_eltypes::Bool, kw...)
+function _readtable_value_rows(
+    ws::Worksheet, raw::String, cols, scan::Bool; infer_eltypes::Bool, kw...
+)
     # A `stop_in_row_function` sees rows as they're read, so check the row order (and
     # that the scanner can step over every row) first: a fallback after it had been
     # called would call it on rows twice.
@@ -314,7 +354,11 @@ function _readtable_value_rows(ws::Worksheet, raw::String, cols, scan::Bool; inf
     itr = if isnothing(cols)
         _eachtablerow(ws, ValueRowIterator(ws, raw, nothing, scan); kw...)
     else
-        cr = cols isa CellRange ? ColumnRange(column_number(cols.start), column_number(cols.stop)) : convert(ColumnRange, cols)
+        cr = if cols isa CellRange
+            ColumnRange(column_number(cols.start), column_number(cols.stop))
+        else
+            convert(ColumnRange, cols)
+        end
         _eachtablerow(ws, ValueRowIterator(ws, raw, cr.start:cr.stop, scan), cols; kw...)   # a `CellRange` gives the rows too
     end
     t = gettable(itr; infer_eltypes)

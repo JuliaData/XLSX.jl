@@ -6,9 +6,12 @@
         return xf, s
     end
     sheet_root(xf, n=1) = XLSX.xml_root_element(xf.data["xl/worksheets/sheet$n.xml"])
-    col_nodes(xf, n=1) = (b = XLSX.first_element_with_tag(sheet_root(xf, n), "cols");
-                          isnothing(b) ? XML.Node[] : collect(XLSX.xml_elements(b)))
-    col_spans(xf, n=1) = [(parse(Int, c["min"]), parse(Int, c["max"])) for c in col_nodes(xf, n)]
+    col_nodes(xf, n=1) = (
+        b=XLSX.first_element_with_tag(sheet_root(xf, n), "cols");
+        isnothing(b) ? XML.Node[] : collect(XLSX.xml_elements(b))
+    )
+    col_spans(xf, n=1) =
+        [(parse(Int, c["min"]), parse(Int, c["max"])) for c in col_nodes(xf, n)]
     format_pr(xf, n=1) = XLSX.first_element_with_tag(sheet_root(xf, n), "sheetFormatPr")
     function roundtrip(xf)
         io = IOBuffer()
@@ -25,7 +28,9 @@
     @testset "hide columns" begin
         xf, s = fresh()
         @test isnothing(XLSX.setColumnHidden(s, "C:D"))
-        @test XLSX.isColumnHidden(s, 3) && XLSX.isColumnHidden(s, "D") && XLSX.isColumnHidden(s, "D7")
+        @test XLSX.isColumnHidden(s, 3) &&
+            XLSX.isColumnHidden(s, "D") &&
+            XLSX.isColumnHidden(s, "D7")
         @test !XLSX.isColumnHidden(s, 2) && !XLSX.isColumnHidden(s, "E")
         @test col_spans(xf) == [(3, 4)]
         @test only(col_nodes(xf))["width"] == "11.140625"     # the template's default width, not 0
@@ -67,14 +72,18 @@
     @testset "hide rows" begin
         xf, s = fresh()
         @test isnothing(XLSX.setRowHidden(s, 2:3))
-        @test XLSX.isRowHidden(s, 2) && XLSX.isRowHidden(s, "3") && XLSX.isRowHidden(s, "B3")
+        @test XLSX.isRowHidden(s, 2) &&
+            XLSX.isRowHidden(s, "3") &&
+            XLSX.isRowHidden(s, "B3")
         @test !XLSX.isRowHidden(s, 1) && !XLSX.isRowHidden(s, 4)
         XLSX.setRowHidden(s, "6:7,9")
         @test [XLSX.isRowHidden(s, r) for r in 1:10] == [false, true, true, false, false, true, true, false, true, false]
 
         XLSX.setRowHidden(s, 20)                              # an empty row
         @test XLSX.isRowHidden(s, 20)
-        @test s[20, 1] isa Missing || isnothing(s[20, 1]) || XLSX.getcell(s, 20, 1) isa XLSX.EmptyCell
+        @test s[20, 1] isa Missing ||
+            isnothing(s[20, 1]) ||
+            XLSX.getcell(s, 20, 1) isa XLSX.EmptyCell
         xml = roundtrip_sheet_xml(xf)
         @test occursin(r"<row r=\"20\"[^>]*hidden=\"1\"", xml)
 
@@ -127,7 +136,9 @@
         @test !XLSX.isRowHidden(s, 6)
 
         XLSX.ungroupRows(s, 3:5)
-        @test !haskey(something(get(s.unhandled_attributes, 6, nothing), Dict()), "collapsed")
+        @test !haskey(
+            something(get(s.unhandled_attributes, 6, nothing), Dict()), "collapsed"
+        )
         @test all(XLSX.isRowHidden(s, r) for r in 3:5)        # still hidden, as in Excel
         XLSX.setRowHidden(s, 3:5; hidden=false)
         @test isempty(s.unhandled_attributes)
@@ -145,7 +156,9 @@
     @testset "summary rows above" begin
         xf, s = fresh()
         root = sheet_root(xf)
-        pr = XML.Element("sheetPr", XML.Element("outlinePr"; summaryBelow="0", summaryRight="0"))
+        pr = XML.Element(
+            "sheetPr", XML.Element("outlinePr"; summaryBelow="0", summaryRight="0")
+        )
         pushfirst!(root.children, pr)
         XLSX.update_worksheets_xml!(xf)
         XLSX.groupRows(s, 4:6; collapsed=true)

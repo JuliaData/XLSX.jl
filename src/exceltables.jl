@@ -2,20 +2,20 @@
 # ====================================================================================== Excel Tables
 #
 
-const REL_TABLE  = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table"
+const REL_TABLE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table"
 const MIME_TABLE = "application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"
 
 # SUBTOTAL function codes in the 100s range (ignore manually-hidden rows),
 # which is what Excel writes for table totals rows.
 const TOTALS_ROW_FUNCTIONS = Dict{Symbol,Tuple{String,Int}}(
-    :sum       => ("sum",       109),
-    :average   => ("average",   101),
-    :count     => ("count",     103),  # OOXML "count" == Excel COUNTA (counts non-blank, incl. text)
+    :sum => ("sum", 109),
+    :average => ("average", 101),
+    :count => ("count", 103),  # OOXML "count" == Excel COUNTA (counts non-blank, incl. text)
     :countnums => ("countNums", 102),  # OOXML "countNums" == Excel COUNT (counts numeric cells only)
-    :max       => ("max",       104),
-    :min       => ("min",       105),
-    :stddev    => ("stdDev",    107),
-    :var       => ("var",       110),
+    :max => ("max", 104),
+    :min => ("min", 105),
+    :stddev => ("stdDev", 107),
+    :var => ("var", 110),
 )
 
 const TOTALS_FUNCTION_BY_NAME = Dict(first(v) => k for (k, v) in TOTALS_ROW_FUNCTIONS)
@@ -32,8 +32,8 @@ function parse_totals_settings(sheet::Worksheet, t::Table)
     settings = Pair[]
 
     for (idx, col_name) in enumerate(t.columns)
-        node  = column_nodes[idx]
-        func  = get_attr(node, "totalsRowFunction", "")
+        node = column_nodes[idx]
+        func = get_attr(node, "totalsRowFunction", "")
         label = get_attr(node, "totalsRowLabel", "")
 
         if func == "custom"
@@ -42,12 +42,19 @@ function parse_totals_settings(sheet::Worksheet, t::Table)
             # but setFormula (used by settotals!) wants a bare formula, so
             # strip it back off.
             fstr = getFormula(sheet, CellRef(totals_row, col0 + idx - 1))
-            isnothing(fstr) && throw(XLSXError(
-                "Column `$col_name` of table `$(t.name)` is marked as a custom totals function but its totals cell holds no formula."))
+            isnothing(fstr) && throw(
+                XLSXError(
+                    "Column `$col_name` of table `$(t.name)` is marked as a custom totals function but its totals cell holds no formula.",
+                ),
+            )
             push!(settings, col_name => (:custom, lstrip(fstr, '=')))
         elseif func != ""
             sym = get(TOTALS_FUNCTION_BY_NAME, func, nothing)
-            isnothing(sym) && throw(XLSXError("Unrecognized totalsRowFunction `$func` on column `$col_name` of table `$(t.name)`."))
+            isnothing(sym) && throw(
+                XLSXError(
+                    "Unrecognized totalsRowFunction `$func` on column `$col_name` of table `$(t.name)`.",
+                ),
+            )
             push!(settings, col_name => sym)
         elseif label != ""
             push!(settings, col_name => label)
@@ -61,16 +68,33 @@ end
 function Base.show(io::IO, t::Table)
     t = _resolve(t)
     nrows = _last_data_row(t) - _first_data_row(t) + 1
-    print(io, nrows, "x", length(t.columns), " Table (id=", t.id, ", \"", t.name, "\", ", t.ref)
+    print(
+        io,
+        nrows,
+        "x",
+        length(t.columns),
+        " Table (id=",
+        t.id,
+        ", \"",
+        t.name,
+        "\", ",
+        t.ref,
+    )
     t.has_totals_row && print(io, ", +totals")
-    print(io, ")")
+    return print(io, ")")
 end
 
 # Richer multi-line form — used when a single Table is the direct display
 # value, e.g. at the REPL: `julia> XLSX.table(sheet, "Sales")`
 function Base.show(io::IO, ::MIME"text/plain", t::Table)
     t = _resolve(t)
-    println(io, "XLSX.Table: \"", t.name, "\"", t.name == t.display_name ? "" : " (displayName: \"$(t.display_name)\")")
+    println(
+        io,
+        "XLSX.Table: \"",
+        t.name,
+        "\"",
+        t.name == t.display_name ? "" : " (displayName: \"$(t.display_name)\")",
+    )
     println(io, "  id      : ", t.id)
     println(io, "  range   : ", t.ref)
     println(io, "  columns : ", join(t.columns, ", "))
@@ -79,25 +103,30 @@ function Base.show(io::IO, ::MIME"text/plain", t::Table)
     else
         style_desc = something(t.style.name, "(unnamed)")
         flags = String[]
-        t.style.show_first_column   && push!(flags, "first col")
-        t.style.show_last_column    && push!(flags, "last col")
-        t.style.show_row_stripes    && push!(flags, "row stripes")
+        t.style.show_first_column && push!(flags, "first col")
+        t.style.show_last_column && push!(flags, "last col")
+        t.style.show_row_stripes && push!(flags, "row stripes")
         t.style.show_column_stripes && push!(flags, "col stripes")
-        println(io, "  style   : ", style_desc, isempty(flags) ? "" : " (" * join(flags, ", ") * ")")
+        println(
+            io,
+            "  style   : ",
+            style_desc,
+            isempty(flags) ? "" : " (" * join(flags, ", ") * ")",
+        )
     end
-    print(io, "  totals  : ", t.has_totals_row ? "yes" : "no")
+    return print(io, "  totals  : ", t.has_totals_row ? "yes" : "no")
 end
 
 # Compact form for the style struct on its own (e.g. `t.style` at the REPL)
 function Base.show(io::IO, s::TableStyleInfo)
     print(io, "TableStyleInfo(", something(s.name, "none"))
     flags = String[]
-    s.show_first_column   && push!(flags, "first")
-    s.show_last_column    && push!(flags, "last")
-    s.show_row_stripes    && push!(flags, "rows")
+    s.show_first_column && push!(flags, "first")
+    s.show_last_column && push!(flags, "last")
+    s.show_row_stripes && push!(flags, "rows")
     s.show_column_stripes && push!(flags, "cols")
     isempty(flags) || print(io, ", ", join(flags, "+"))
-    print(io, ")")
+    return print(io, ")")
 end
 
 """
@@ -112,19 +141,27 @@ file, or no table part whose `name` attribute matches.
 """
 function _find_table_part(sheet::Worksheet, name::AbstractString)::Tuple{String,String}
     xf = get_xlsxfile(sheet)
-    sheet_path = get_relationship_target_by_id("xl", get_workbook(sheet), sheet.relationship_id)
+    sheet_path = get_relationship_target_by_id(
+        "xl", get_workbook(sheet), sheet.relationship_id
+    )
     sheet_dir, sheet_file = rsplit(sheet_path, "/"; limit=2)
     rels_path = "$sheet_dir/_rels/$sheet_file.rels"
 
-    !haskey(xf.data, rels_path) &&
-        throw(XLSXError("Internal error: `$(sheet.name)` has table `$name` but no relationship file."))
+    !haskey(xf.data, rels_path) && throw(
+        XLSXError(
+            "Internal error: `$(sheet.name)` has table `$name` but no relationship file.",
+        ),
+    )
 
-    rels_root  = xml_root_element(xf.data[rels_path])
+    rels_root = xml_root_element(xf.data[rels_path])
     sheet_root = xml_root_element(get_xml_data(xf, sheet_path))
 
     tp_container_els = elements_with_tag(sheet_root, "tableParts")
-    isempty(tp_container_els) &&
-        throw(XLSXError("Internal error: `$(sheet.name)` has table `$name` in cache but no <tableParts> element."))
+    isempty(tp_container_els) && throw(
+        XLSXError(
+            "Internal error: `$(sheet.name)` has table `$name` in cache but no <tableParts> element.",
+        ),
+    )
     tp_container = tp_container_els[1]
 
     rel_els = elements_with_tag(rels_root, "Relationship")
@@ -133,14 +170,16 @@ function _find_table_part(sheet::Worksheet, name::AbstractString)::Tuple{String,
         k = findfirst(r -> get_attr(r, "Id") == rid, rel_els)
         isnothing(k) && continue
         path = resolve_relative_target(sheet_dir, get_attr(rel_els[k], "Target"))
-        get_attr(xml_root_element(get_xml_data(xf, path)), "name") == name && return (rid, path)
+        get_attr(xml_root_element(get_xml_data(xf, path)), "name") == name &&
+            return (rid, path)
     end
 
-    throw(XLSXError("Internal error: could not locate table part for `$name`."))
+    return throw(XLSXError("Internal error: could not locate table part for `$name`."))
 end
 
 # Convenience wrapper for callers that don't need the relationship id.
-_table_part_path(sheet::Worksheet, name::AbstractString)::String = last(_find_table_part(sheet, name))
+_table_part_path(sheet::Worksheet, name::AbstractString)::String =
+    last(_find_table_part(sheet, name))
 
 function parse_table_style_info(table_doc::XML.Node)
     i, j = get_idces(table_doc, "table", "tableStyleInfo")
@@ -158,7 +197,6 @@ function parse_table_style_info(table_doc::XML.Node)
         get(attrs, "showColumnStripes", "0") == "1",
     )
 end
-
 
 """
     _is_valid_table_display_name(name::AbstractString) -> Bool
@@ -190,18 +228,28 @@ function parse_table_columns(table_doc::XML.Node)
     return columns
 end
 
-function parse_table_xml(table_doc::XML.Node, filename::AbstractString, sheet::Worksheet)::Table
+function parse_table_xml(
+    table_doc::XML.Node, filename::AbstractString, sheet::Worksheet
+)::Table
     root_els = xml_elements(table_doc)
-    isempty(root_els) && throw(XLSXError("Malformed table part $filename: no root element."))
+    isempty(root_els) &&
+        throw(XLSXError("Malformed table part $filename: no root element."))
     table_node = last(root_els)
-    localname(table_node) != "table" &&
-        throw(XLSXError("Malformed table part $filename: root should be <table>, got <$(localname(table_node))>."))
+    localname(table_node) != "table" && throw(
+        XLSXError(
+            "Malformed table part $filename: root should be <table>, got <$(localname(table_node))>.",
+        ),
+    )
 
     attrs = XML.attributes(table_node)
-    isnothing(attrs) && throw(XLSXError("Malformed table part $filename: <table> has no attributes."))
-    haskey(attrs, "id")   || throw(XLSXError("<table> in $filename missing required `id` attribute."))
-    haskey(attrs, "name") || throw(XLSXError("<table> in $filename missing required `name` attribute."))
-    haskey(attrs, "ref")  || throw(XLSXError("<table> in $filename missing required `ref` attribute."))
+    isnothing(attrs) &&
+        throw(XLSXError("Malformed table part $filename: <table> has no attributes."))
+    haskey(attrs, "id") ||
+        throw(XLSXError("<table> in $filename missing required `id` attribute."))
+    haskey(attrs, "name") ||
+        throw(XLSXError("<table> in $filename missing required `name` attribute."))
+    haskey(attrs, "ref") ||
+        throw(XLSXError("<table> in $filename missing required `ref` attribute."))
 
     # totalsRowCount is the number of totals rows in `ref` now. totalsRowShown is
     # history — whether one has ever been shown — and defaults to true, so Excel
@@ -211,7 +259,7 @@ function parse_table_xml(table_doc::XML.Node, filename::AbstractString, sheet::W
     has_totals = something(tryparse(Int, get(attrs, "totalsRowCount", "0")), 0) > 0
     has_header_row = get(attrs, "headerRowCount", "1") != "0"
 
-return Table(
+    return Table(
         parse(Int, attrs["id"]),
         attrs["name"],
         get(attrs, "displayName", attrs["name"]),
@@ -343,7 +391,7 @@ function table(wb::Workbook, name::AbstractString)::Table
         idx = findfirst(t -> t.name == name, tables(ws))
         idx !== nothing && return tables(ws)[idx]
     end
-    throw(KeyError(name))
+    return throw(KeyError(name))
 end
 function table(wb::Workbook, id::Integer)::Table
     for ws in wb.sheets
@@ -351,19 +399,29 @@ function table(wb::Workbook, id::Integer)::Table
         idx = findfirst(t -> t.id == id, tables(ws))
         idx !== nothing && return tables(ws)[idx]
     end
-    throw(KeyError(id))
+    return throw(KeyError(id))
 end
 table(xf::XLSXFile, name::AbstractString) = table(get_workbook(xf), name)
 table(xf::XLSXFile, id::Integer) = table(get_workbook(xf), id)
 
-function build_table_xml(id::Int, name::String, display_name::String, ref::CellRange,
-                          columns::Vector{String}, has_totals_row::Bool,
-                          style::Union{TableStyleInfo,Nothing})::XML.Node
-
+function build_table_xml(
+    id::Int,
+    name::String,
+    display_name::String,
+    ref::CellRange,
+    columns::Vector{String},
+    has_totals_row::Bool,
+    style::Union{TableStyleInfo,Nothing},
+)::XML.Node
     buf = IOBuffer()
     print(buf, """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
-    print(buf, """<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" """)
-    print(buf, """id="$(id)" name="$(XML.escape(name; attribute = true))" displayName="$(XML.escape(display_name; attribute = true))" ref="$(ref)\"""")
+    print(
+        buf, """<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" """
+    )
+    print(
+        buf,
+        """id="$(id)" name="$(XML.escape(name; attribute = true))" displayName="$(XML.escape(display_name; attribute = true))" ref="$(ref)\"""",
+    )
     # in build_table_xml:
     if has_totals_row
         print(buf, """ totalsRowShown="1" totalsRowCount="1\"""")
@@ -372,13 +430,18 @@ function build_table_xml(id::Int, name::String, display_name::String, ref::CellR
 
     # autoFilter covers header+data rows only, excluding any totals row
     filter_stop_row = has_totals_row ? ref.stop.row_number - 1 : ref.stop.row_number
-    filter_ref = CellRange(CellRef(ref.start.row_number, ref.start.column_number),
-                            CellRef(filter_stop_row, ref.stop.column_number))
+    filter_ref = CellRange(
+        CellRef(ref.start.row_number, ref.start.column_number),
+        CellRef(filter_stop_row, ref.stop.column_number),
+    )
     print(buf, """<autoFilter ref="$(filter_ref)"/>""")
 
     print(buf, """<tableColumns count="$(length(columns))">""")
     for (i, col_name) in enumerate(columns)
-        print(buf, """<tableColumn id="$(i)" name="$(XML.escape(col_name; attribute = true))"/>""")
+        print(
+            buf,
+            """<tableColumn id="$(i)" name="$(XML.escape(col_name; attribute = true))"/>""",
+        )
     end
     print(buf, "</tableColumns>")
 
@@ -465,11 +528,13 @@ julia> XLSX.addtable!(sheet, "A1:C3"; name="Results", style="TableStyleMedium2")
 
 See also [`XLSX.tables`](@ref), [`XLSX.table`](@ref), [`XLSX.deletetable!`](@ref), [`XLSX.settotals!`](@ref).
 """
-function addtable!(sheet::Worksheet, ref::CellRange;
-                    name::AbstractString="",
-                    style::Union{AbstractString,Nothing}=nothing,
-                    has_totals_row::Bool=false)::Table
-
+function addtable!(
+    sheet::Worksheet,
+    ref::CellRange;
+    name::AbstractString="",
+    style::Union{AbstractString,Nothing}=nothing,
+    has_totals_row::Bool=false,
+)::Table
     _require_writable(get_xlsxfile(sheet), "add a table")
     name = _checked_new_table_name(sheet, name, ref)
 
@@ -487,28 +552,46 @@ end
 
 # The name of a new table over `ref` (see `_new_table_name`), checked to be one Excel
 # accepts, and `ref` checked to have a data row.
-function _checked_new_table_name(sheet::Worksheet, name::AbstractString, ref::CellRange)::String
+function _checked_new_table_name(
+    sheet::Worksheet, name::AbstractString, ref::CellRange
+)::String
     name = _new_table_name(get_workbook(sheet), sheet, name)
-    !_is_valid_table_display_name(name) &&
-        throw(XLSXError("Table displayName `$name` is not a valid identifier (must start with a letter or underscore, contain only letters, digits, underscores, or periods thereafter, and no spaces)."))
-    _is_cell_address_like(name) &&
-        throw(XLSXError("Table name `$name` is a cell address (such as `T1` or `R1C1`), which Excel does not allow."))
+    !_is_valid_table_display_name(name) && throw(
+        XLSXError(
+            "Table displayName `$name` is not a valid identifier (must start with a letter or underscore, contain only letters, digits, underscores, or periods thereafter, and no spaces).",
+        ),
+    )
+    _is_cell_address_like(name) && throw(
+        XLSXError(
+            "Table name `$name` is a cell address (such as `T1` or `R1C1`), which Excel does not allow.",
+        ),
+    )
 
-    ref.stop.row_number == ref.start.row_number &&
-        throw(XLSXError("Table `ref` must span at least two rows (a header row plus at least one data row) — Excel does not support header-only tables. Got `$ref`."))
+    ref.stop.row_number == ref.start.row_number && throw(
+        XLSXError(
+            "Table `ref` must span at least two rows (a header row plus at least one data row) — Excel does not support header-only tables. Got `$ref`.",
+        ),
+    )
     return name
 end
 
 # Write the part of a new table, checked already, and link it to `sheet`.
-function _add_table_part!(sheet::Worksheet, ref::CellRange, name::String, columns::Vector{String},
-                          style::Union{AbstractString,Nothing}, has_totals_row::Bool)
+function _add_table_part!(
+    sheet::Worksheet,
+    ref::CellRange,
+    name::String,
+    columns::Vector{String},
+    style::Union{AbstractString,Nothing},
+    has_totals_row::Bool,
+)
     xf = get_xlsxfile(sheet)
-    style_info = isnothing(style) ? nothing : TableStyleInfo(style, false, false, true, false)
+    style_info =
+        isnothing(style) ? nothing : TableStyleInfo(style, false, false, true, false)
 
     id = next_table_id!(get_workbook(sheet))
-    table_doc  = build_table_xml(id, name, name, ref, columns, has_totals_row, style_info)
+    table_doc = build_table_xml(id, name, name, ref, columns, has_totals_row, style_info)
     table_path = new_table_filename(xf)
-    xf.data[table_path]  = table_doc
+    xf.data[table_path] = table_doc
     xf.files[table_path] = true
     add_override!(xf, "/$table_path", MIME_TABLE)
 
@@ -518,7 +601,9 @@ function _add_table_part!(sheet::Worksheet, ref::CellRange, name::String, column
     return nothing
 end
 
-addtable!(sheet::Worksheet, ref::AbstractString; kw...) = addtable!(sheet, CellRange(ref); kw...)
+function addtable!(sheet::Worksheet, ref::AbstractString; kw...)
+    return addtable!(sheet, CellRange(ref); kw...)
+end
 
 # A name for a new table: `name`, checked unused (Excel compares table names
 # ignoring case, and they share a namespace with defined names), or for `""` the
@@ -536,13 +621,15 @@ function _new_table_name(wb::Workbook, sheet::Worksheet, name::AbstractString)::
         i = 1
         candidate = "Table$i"
         while uppercase(candidate) ∈ existing_names ||
-              is_workbook_defined_name(wb, candidate) || is_worksheet_defined_name(sheet, candidate)
+              is_workbook_defined_name(wb, candidate) ||
+              is_worksheet_defined_name(sheet, candidate)
             i += 1
             candidate = "Table$i"
         end
         name = candidate
     else
-        uppercase(name) ∈ existing_names && throw(XLSXError("Table name `$name` is already in use."))
+        uppercase(name) ∈ existing_names &&
+            throw(XLSXError("Table name `$name` is already in use."))
         (is_workbook_defined_name(wb, name) || is_worksheet_defined_name(sheet, name)) &&
             throw(XLSXError("Table name `$name` collides with an existing defined name."))
     end
@@ -557,8 +644,11 @@ function _table_header_columns(sheet::Worksheet, ref::CellRange)::Vector{String}
     columns = String[]
     for c in column_number(ref.start):column_number(ref.stop)
         v = getdata(sheet, CellRef(header_row, c))
-        (ismissing(v) || v == "") &&
-            throw(XLSXError("Table header cell $(CellRef(header_row, c)) is empty; every column needs a header value before calling `addtable!`."))
+        (ismissing(v) || v == "") && throw(
+            XLSXError(
+                "Table header cell $(CellRef(header_row, c)) is empty; every column needs a header value before calling `addtable!`.",
+            ),
+        )
         push!(columns, string(v))
     end
     _check_table_columns(columns)
@@ -566,8 +656,11 @@ function _table_header_columns(sheet::Worksheet, ref::CellRange)::Vector{String}
 end
 
 function _check_table_columns(columns::Vector{String})
-    any(isempty, columns) &&
-        throw(XLSXError("Table header row has an empty column name; every column of a table needs one."))
+    any(isempty, columns) && throw(
+        XLSXError(
+            "Table header row has an empty column name; every column of a table needs one.",
+        ),
+    )
     length(unique(uppercase.(columns))) != length(columns) &&   # case-insensitive, as in Excel
         throw(XLSXError("Table header row contains duplicate column names."))
     return nothing
@@ -577,19 +670,25 @@ end
 # requires. Excel refuses a file whose totals row holds a plain value, and content
 # there is most often a data row (e.g. written by `writetable!`) that the caller
 # forgot to exclude from `ref`.
-function _check_totals_row_empty(sheet::Worksheet, ref::CellRange, name::AbstractString, columns::Vector{String})
+function _check_totals_row_empty(
+    sheet::Worksheet, ref::CellRange, name::AbstractString, columns::Vector{String}
+)
     totals_row_num = ref.stop.row_number
     nonempty_cols = String[]
     for c in column_number(ref.start):column_number(ref.stop)
         v = getdata(sheet, CellRef(totals_row_num, c))
-        (!ismissing(v) && v != "") && push!(nonempty_cols, columns[c - column_number(ref.start) + 1])
+        (!ismissing(v) && v != "") &&
+            push!(nonempty_cols, columns[c - column_number(ref.start) + 1])
     end
-    isempty(nonempty_cols) ||
-        throw(XLSXError("Table `$name`: cannot mark the last row of `ref` (row $totals_row_num) as the " *
-              "totals row, because it already has content in column(s) $(join(nonempty_cols, ", ")). " *
-              "If that row is table data (e.g. written by `writetable!`), exclude it from `ref` " *
-              "or pass `has_totals_row=false`; otherwise clear it first, then use `settotals!` " *
-              "to set totals."))
+    isempty(nonempty_cols) || throw(
+        XLSXError(
+            "Table `$name`: cannot mark the last row of `ref` (row $totals_row_num) as the " *
+            "totals row, because it already has content in column(s) $(join(nonempty_cols, ", ")). " *
+            "If that row is table data (e.g. written by `writetable!`), exclude it from `ref` " *
+            "or pass `has_totals_row=false`; otherwise clear it first, then use `settotals!` " *
+            "to set totals.",
+        ),
+    )
     return nothing
 end
 
@@ -603,12 +702,19 @@ function _attach_table_part!(xf::XLSXFile, sheet::Worksheet, table_path::String)
 
     rid = new_relationship_id(rels_root)
     pfx_rels = get_prefix(rels_path, xf)
-    push!(rels_root, XML.Element(prefixed_tag(pfx_rels, "Relationship");
-        Id=rid, Type=REL_TABLE, Target=make_relative_target(sheet_dir, table_path)))
+    push!(
+        rels_root,
+        XML.Element(
+            prefixed_tag(pfx_rels, "Relationship");
+            Id=rid,
+            Type=REL_TABLE,
+            Target=make_relative_target(sheet_dir, table_path),
+        ),
+    )
 
-    sheet_doc  = get_xml_data(xf, sheet_path)
+    sheet_doc = get_xml_data(xf, sheet_path)
     sheet_root = xml_root_element(sheet_doc)
-    pfx   = get_prefix(sheet)
+    pfx = get_prefix(sheet)
     pfx_c = pfx == "" ? "" : "$(pfx):"
     _ensure_r_namespace!(sheet_root)   # the new <tablePart> is written with `r:id`
 
@@ -620,7 +726,11 @@ function _attach_table_part!(xf::XLSXFile, sheet::Worksheet, table_path::String)
         push!(tp_container, tp_node)
         children = XML.children(sheet_root)
         ext_idx = findfirst(c -> localname(c) == "extLst", children)
-        isnothing(ext_idx) ? push!(sheet_root, tp_container) : _insert_child!(sheet_root, ext_idx, tp_container)
+        if isnothing(ext_idx)
+            push!(sheet_root, tp_container)
+        else
+            _insert_child!(sheet_root, ext_idx, tp_container)
+        end
     else
         tp_container = tp_container_els[1]
         tp_node = XML.Element("$(pfx_c)tablePart")
@@ -635,15 +745,23 @@ end
 # Excel drops ("repairs") a table that overlaps a merged range or another table,
 # so refuse to create one. Nor may a table overlap the sheet's AutoFilter.
 # With `resized`, the table called `name` is itself being resized to `ref`.
-function _check_table_overlap(sheet::Worksheet, ref::CellRange, name::AbstractString; resized::Bool=false)
+function _check_table_overlap(
+    sheet::Worksheet, ref::CellRange, name::AbstractString; resized::Bool=false
+)
     for m in something(getMergedCells(sheet), CellRange[])
-        intersects(ref, m) &&
-            throw(XLSXError("Table `$name` (`$ref`) would overlap merged range `$m`, which Excel does not allow. Unmerge the range or place the table elsewhere."))
+        intersects(ref, m) && throw(
+            XLSXError(
+                "Table `$name` (`$ref`) would overlap merged range `$m`, which Excel does not allow. Unmerge the range or place the table elsewhere.",
+            ),
+        )
     end
     for t in tables(sheet)
         resized && t.name == name && continue
-        intersects(ref, t.ref) &&
-            throw(XLSXError("Table `$name` (`$ref`) would overlap table `$(t.name)` (`$(t.ref)`), which Excel does not allow."))
+        intersects(ref, t.ref) && throw(
+            XLSXError(
+                "Table `$name` (`$ref`) would overlap table `$(t.name)` (`$(t.ref)`), which Excel does not allow.",
+            ),
+        )
     end
     _check_table_autofilter(sheet, ref, name)
     return nothing
@@ -652,28 +770,36 @@ end
 # A table has its own filter, so it may not overlap the sheet's (see `setAutoFilter`).
 function _check_table_autofilter(sheet::Worksheet, ref::CellRange, name::AbstractString)
     af = getAutoFilter(sheet)
-    !isnothing(af) && intersects(ref, af) &&
-        throw(XLSXError("Table `$name` (`$ref`) would overlap the sheet's AutoFilter (`$af`). Remove it first with `removeAutoFilter`."))
+    !isnothing(af) &&
+        intersects(ref, af) &&
+        throw(
+            XLSXError(
+                "Table `$name` (`$ref`) would overlap the sheet's AutoFilter (`$af`). Remove it first with `deleteAutoFilter`.",
+            ),
+        )
     return nothing
 end
 
 # `Table[Column]` as a formula writes it: `[`, `]`, `#` and `'` in a column name are
 # escaped with `'`, so `Price [USD]` gives `Sales[Price '[USD']]`.
-_structured_ref(table::AbstractString, column::AbstractString) =
-    table * "[" * replace(column, r"(['\[\]#])" => s"'\1") * "]"
+function _structured_ref(table::AbstractString, column::AbstractString)
+    return table * "[" * replace(column, r"(['\[\]#])" => s"'\1") * "]"
+end
 
 # Replace each `Table[Column]` reference to table `t` in the workbook's cell formulas
 # by the column's data range, as Excel does when the table becomes a plain range.
 # Table names are compared without case, and a longer name (`MySales[...]`) is not
 # a reference to `Sales`.
 function _unstructure_column_refs!(wb::Workbook, t::Table)
-    col0  = _col_start(t)
+    col0 = _col_start(t)
     first_data, last_data = _first_data_row(t), _last_data_row(t)
     qsheet = quoteit(t.sheet.name)
-    reps = [Regex("(?<![\\w.])\\Q" * _structured_ref(t.name, col) * "\\E", "i") =>
-                (l = encode_column_number(col0 + j - 1);
-                 "$(qsheet)!\$$(l)\$$(first_data):\$$(l)\$$(last_data)")
-            for (j, col) in enumerate(t.columns)]
+    reps = [
+        Regex("(?<![\\w.])\\Q" * _structured_ref(t.name, col) * "\\E", "i") => (
+            l=encode_column_number(col0 + j - 1);
+            "$(qsheet)!\$$(l)\$$(first_data):\$$(l)\$$(last_data)"
+        ) for (j, col) in enumerate(t.columns)
+    ]
     needle = lowercase(t.name) * "["
     for f in values(wb.formulas)
         f isa ExplicitFormula || continue
@@ -725,17 +851,17 @@ Other tables on the same sheet, and tables on other sheets, are unaffected.
 
 See also [`XLSX.addtable!`](@ref), [`XLSX.tables`](@ref), [`XLSX.table`](@ref).
 """
-deletetable!(t::Table)                                = _deletetable!(table(t.sheet, t.name))
-deletetable!(sheet::Worksheet, name::AbstractString)  = _deletetable!(table(sheet, name))
-deletetable!(sheet::Worksheet, id::Integer)           = _deletetable!(table(sheet, id))
+deletetable!(t::Table) = _deletetable!(table(t.sheet, t.name))
+deletetable!(sheet::Worksheet, name::AbstractString) = _deletetable!(table(sheet, name))
+deletetable!(sheet::Worksheet, id::Integer) = _deletetable!(table(sheet, id))
 
-function _deletetable!(t::Table; convert_refs::Bool = true)
+function _deletetable!(t::Table; convert_refs::Bool=true)
     sheet = t.sheet
     name = t.name
     xf = get_xlsxfile(sheet)
     _require_writable(xf, "delete a table")
 
-    t=table(sheet, name)  # throws KeyError if not found — fail fast
+    t = table(sheet, name)  # throws KeyError if not found — fail fast
 
     # Before removing the Table: formulas refer to its columns by name (e.g.
     # SUBTOTAL(109,Sales[amount]) in its totals row, or SUM(Sales[amount]) anywhere
@@ -747,29 +873,43 @@ function _deletetable!(t::Table; convert_refs::Bool = true)
 
     target_rid, target_path = _find_table_part(sheet, name)
 
-    sheet_path = get_relationship_target_by_id("xl", get_workbook(sheet), sheet.relationship_id)
+    sheet_path = get_relationship_target_by_id(
+        "xl", get_workbook(sheet), sheet.relationship_id
+    )
     sheet_dir, sheet_file = rsplit(sheet_path, "/"; limit=2)
-    rels_path  = "$sheet_dir/_rels/$sheet_file.rels"
-    rels_root  = xml_root_element(xf.data[rels_path])
+    rels_path = "$sheet_dir/_rels/$sheet_file.rels"
+    rels_root = xml_root_element(xf.data[rels_path])
     sheet_root = xml_root_element(get_xml_data(xf, sheet_path))
 
     # remove <tablePart>, shrink/drop <tableParts>
     tp_container = elements_with_tag(sheet_root, "tableParts")[1]
     tp_children = XML.children(tp_container)
-    tp_idx = findfirst(tp -> XML.nodetype(tp) === XML.Element && get_prefixed_attr(tp, "id") == target_rid, tp_children)
-    isnothing(tp_idx) && throw(XLSXError("Internal error: <tablePart> for `$name` not found."))
+    tp_idx = findfirst(
+        tp -> XML.nodetype(tp) === XML.Element && get_prefixed_attr(tp, "id") == target_rid,
+        tp_children,
+    )
+    isnothing(tp_idx) &&
+        throw(XLSXError("Internal error: <tablePart> for `$name` not found."))
     _delete_child!(tp_container, tp_idx)
 
     if isempty(tp_children)
-        _delete_child!(sheet_root, findfirst(c -> localname(c) == "tableParts", XML.children(sheet_root)))
+        _delete_child!(
+            sheet_root,
+            findfirst(c -> localname(c) == "tableParts", XML.children(sheet_root)),
+        )
     else
         tp_container["count"] = string(length(tp_children))
     end
 
     # remove the relationship entry itself
     rel_children = XML.children(rels_root)
-    rel_idx = findfirst(r -> XML.nodetype(r) === XML.Element && get_attr(r, "Id") == target_rid, rel_children)
-    isnothing(rel_idx) && throw(XLSXError("Internal error: relationship `$target_rid` not found in $rels_path."))
+    rel_idx = findfirst(
+        r -> XML.nodetype(r) === XML.Element && get_attr(r, "Id") == target_rid,
+        rel_children,
+    )
+    isnothing(rel_idx) && throw(
+        XLSXError("Internal error: relationship `$target_rid` not found in $rels_path.")
+    )
     _delete_child!(rels_root, rel_idx)
 
     delete_part_and_orphans!(xf, target_path)  # handles the table part + its Content_Types override
@@ -862,18 +1002,22 @@ julia> # A custom formula MUST aggregate each column reference itself
 
 See also [`XLSX.addtable!`](@ref), [`XLSX.tables`](@ref), [`XLSX.table`](@ref).
 """
-settotals!(t::Table, settings::Pair...)                                = _settotals!(table(t.sheet, t.name), settings...)
-settotals!(t::Table; kwargs...) =
-    _settotals!(t, (String(k) => v for (k, v) in kwargs)...)
+settotals!(t::Table, settings::Pair...) = _settotals!(table(t.sheet, t.name), settings...)
+settotals!(t::Table; kwargs...) = _settotals!(t, (String(k) => v for (k, v) in kwargs)...)
 
-settotals!(sheet::Worksheet, name::AbstractString, settings::Pair...)  = _settotals!(table(sheet, name), settings...)
-settotals!(sheet::Worksheet, name::AbstractString; kwargs...) =
-    _settotals!(table(sheet, name), (String(k) => v for (k, v) in kwargs)...)
+function settotals!(sheet::Worksheet, name::AbstractString, settings::Pair...)
+    return _settotals!(table(sheet, name), settings...)
+end
+function settotals!(sheet::Worksheet, name::AbstractString; kwargs...)
+    return _settotals!(table(sheet, name), (String(k) => v for (k, v) in kwargs)...)
+end
 
-settotals!(sheet::Worksheet, id::Integer, settings::Pair...)           = _settotals!(table(sheet, id), settings...)
-settotals!(sheet::Worksheet, id::Integer; kwargs...) =
-    _settotals!(table(sheet, id), (String(k) => v for (k, v) in kwargs)...)
-
+function settotals!(sheet::Worksheet, id::Integer, settings::Pair...)
+    return _settotals!(table(sheet, id), settings...)
+end
+function settotals!(sheet::Worksheet, id::Integer; kwargs...)
+    return _settotals!(table(sheet, id), (String(k) => v for (k, v) in kwargs)...)
+end
 
 function _settotals!(t::Table, settings::Pair...)
     sheet = t.sheet
@@ -881,15 +1025,19 @@ function _settotals!(t::Table, settings::Pair...)
     xf = get_xlsxfile(sheet)
     _require_writable(xf, "set a totals row")
 
-    sheet = t.sheet 
+    sheet = t.sheet
     name = t.name
 
     for (col, _) in settings
-        col ∈ t.columns || throw(XLSXError("Column `$col` not found in table `$name`. Available columns: $(join(t.columns, ", "))."))
+        col ∈ t.columns || throw(
+            XLSXError(
+                "Column `$col` not found in table `$name`. Available columns: $(join(t.columns, ", ")).",
+            ),
+        )
     end
 
     table_path = _table_part_path(sheet, name)
-    table_doc  = get_xml_data(xf, table_path)
+    table_doc = get_xml_data(xf, table_path)
     table_root = xml_root_element(table_doc)
 
     old_ref = t.ref
@@ -897,17 +1045,29 @@ function _settotals!(t::Table, settings::Pair...)
 
     if !t.has_totals_row
         new_last_row = old_ref.stop.row_number + 1
-        new_last_row > EXCEL_MAX_ROWS &&
-            throw(XLSXError("Cannot add a totals row to table `$name`: table already reaches the last worksheet row."))
-        _check_table_autofilter(sheet, CellRange(old_ref.start, CellRef(new_last_row, old_ref.stop.column_number)), name)
+        new_last_row > EXCEL_MAX_ROWS && throw(
+            XLSXError(
+                "Cannot add a totals row to table `$name`: table already reaches the last worksheet row.",
+            ),
+        )
+        _check_table_autofilter(
+            sheet,
+            CellRange(old_ref.start, CellRef(new_last_row, old_ref.stop.column_number)),
+            name,
+        )
 
         for c in column_number(old_ref.start):column_number(old_ref.stop)
             v = getdata(sheet, CellRef(new_last_row, c))
-            (!ismissing(v) && v != "") &&
-                throw(XLSXError("Cannot add a totals row to table `$name`: row $new_last_row already has content at $(CellRef(new_last_row, c)). Clear that row first, or use `addtable!` with `has_totals_row=true` if this row was always meant to be part of the table."))
+            (!ismissing(v) && v != "") && throw(
+                XLSXError(
+                    "Cannot add a totals row to table `$name`: row $new_last_row already has content at $(CellRef(new_last_row, c)). Clear that row first, or use `addtable!` with `has_totals_row=true` if this row was always meant to be part of the table.",
+                ),
+            )
         end
 
-        new_ref = CellRange(old_ref.start, CellRef(new_last_row, old_ref.stop.column_number))
+        new_ref = CellRange(
+            old_ref.start, CellRef(new_last_row, old_ref.stop.column_number)
+        )
         table_root["ref"] = string(new_ref)
         table_root["totalsRowShown"] = "1"
         table_root["totalsRowCount"] = "1"
@@ -921,7 +1081,7 @@ function _settotals!(t::Table, settings::Pair...)
     column_nodes = collect(xml_elements(table_doc[i][j]))
 
     for (col_name, value) in settings
-        col_idx  = findfirst(==(col_name), t.columns)
+        col_idx = findfirst(==(col_name), t.columns)
         col_node = column_nodes[col_idx]
         cell_ref = CellRef(totals_row_num, column_number(old_ref.start) + col_idx - 1)
 
@@ -934,15 +1094,26 @@ function _settotals!(t::Table, settings::Pair...)
             sheet[cell_ref] = missing
 
         elseif value isa Symbol
-            haskey(TOTALS_ROW_FUNCTIONS, value) ||
-                throw(XLSXError("Unknown totals function `:$value`. Supported: $(join(sort(string.(keys(TOTALS_ROW_FUNCTIONS))), ", ")), or pass `(:custom, \"formula\")` for a custom function."))
+            haskey(TOTALS_ROW_FUNCTIONS, value) || throw(
+                XLSXError(
+                    "Unknown totals function `:$value`. Supported: $(join(sort(string.(keys(TOTALS_ROW_FUNCTIONS))), ", ")), or pass `(:custom, \"formula\")` for a custom function.",
+                ),
+            )
             func_name, subtotal_code = TOTALS_ROW_FUNCTIONS[value]
             col_node["totalsRowFunction"] = func_name
-            setFormula(sheet, cell_ref; val="SUBTOTAL($subtotal_code,$(_structured_ref(name, col_name)))")
+            setFormula(
+                sheet,
+                cell_ref;
+                val="SUBTOTAL($subtotal_code,$(_structured_ref(name, col_name)))",
+            )
 
         elseif value isa Tuple{Symbol,S} where {S<:AbstractString}
             fn, formula_str = value
-            fn == :custom || throw(XLSXError("Tuple totals setting for column `$col_name` must be `(:custom, formula)`; got `(:$fn, ...)`."))
+            fn == :custom || throw(
+                XLSXError(
+                    "Tuple totals setting for column `$col_name` must be `(:custom, formula)`; got `(:$fn, ...)`.",
+                ),
+            )
             col_node["totalsRowFunction"] = "custom"
             setFormula(sheet, cell_ref; val=formula_str)
 
@@ -951,7 +1122,11 @@ function _settotals!(t::Table, settings::Pair...)
             sheet[cell_ref] = value
 
         else
-            throw(XLSXError("Totals setting for column `$col_name` must be a Symbol (built-in function), a `(:custom, formula)` tuple, or a String (label); got $(typeof(value))."))
+            throw(
+                XLSXError(
+                    "Totals setting for column `$col_name` must be a Symbol (built-in function), a `(:custom, formula)` tuple, or a String (label); got $(typeof(value)).",
+                ),
+            )
         end
     end
 
@@ -994,11 +1169,11 @@ julia> tot.revenue.value
 
 `gettotals` requires the `XLSXFile` to have `enable_cache=true` (the default). It throws otherwise.
 
-See also [`XLSX.settotals!`](@ref), [`XLSX.removetotals!`](@ref), [`XLSX.table`](@ref).
+See also [`XLSX.settotals!`](@ref), [`XLSX.deletetotals!`](@ref), [`XLSX.table`](@ref).
 """
-gettotals(t::Table)                                = _gettotals(table(t.sheet, t.name))
-gettotals(sheet::Worksheet, name::AbstractString)  = _gettotals(table(sheet, name))
-gettotals(sheet::Worksheet, id::Integer)           = _gettotals(table(sheet, id))
+gettotals(t::Table) = _gettotals(table(t.sheet, t.name))
+gettotals(sheet::Worksheet, name::AbstractString) = _gettotals(table(sheet, name))
+gettotals(sheet::Worksheet, id::Integer) = _gettotals(table(sheet, id))
 
 function _gettotals(t::Table)
     t.has_totals_row || return NamedTuple()
@@ -1014,7 +1189,7 @@ function _gettotals(t::Table)
     # read-only file's raw XML string to a parsed node and breaks the lazy
     # per-sheet cache fill that `getcell`/`getFormula` rely on.
     formulas = Vector{Union{Nothing,String}}(undef, ncols)
-    values   = Vector{Any}(undef, ncols)
+    values = Vector{Any}(undef, ncols)
     for idx in 1:ncols
         cell_ref = CellRef(totals_row, col0 + idx - 1)
         raw_f = getFormula(sheet, cell_ref)
@@ -1030,8 +1205,8 @@ function _gettotals(t::Table)
     names = Symbol[]
     entries = Any[]
     for (idx, col_name) in enumerate(t.columns)
-        node  = column_nodes[idx]
-        func  = get_attr(node, "totalsRowFunction", "")
+        node = column_nodes[idx]
+        func = get_attr(node, "totalsRowFunction", "")
         label = get_attr(node, "totalsRowLabel", "")
 
         setting = if func == "custom"
@@ -1052,9 +1227,9 @@ function _gettotals(t::Table)
 end
 
 """
-    removetotals!(t::Table) -> Table
-    removetotals!(sheet::Worksheet, name::AbstractString) -> Table
-    removetotals!(sheet::Worksheet, id::Integer) -> Table
+    deletetotals!(t::Table) -> Table
+    deletetotals!(sheet::Worksheet, name::AbstractString) -> Table
+    deletetotals!(sheet::Worksheet, id::Integer) -> Table
 
 Remove the totals row from the Excel Table given directly as `t` or by `name` or `id` on 
 `sheet`, shrinking the Table by one row. Every column's totals function or label is 
@@ -1064,11 +1239,11 @@ Does nothing if the Table has no totals row.
 
 See also [`XLSX.settotals!`](@ref), [`XLSX.addtable!`](@ref).
 """
-removetotals!(t::Table)                                = _removetotals!(table(t.sheet, t.name))
-removetotals!(sheet::Worksheet, name::AbstractString)  = _removetotals!(table(sheet, name))
-removetotals!(sheet::Worksheet, id::Integer)           = _removetotals!(table(sheet, id))
+deletetotals!(t::Table) = _deletetotals!(table(t.sheet, t.name))
+deletetotals!(sheet::Worksheet, name::AbstractString) = _deletetotals!(table(sheet, name))
+deletetotals!(sheet::Worksheet, id::Integer) = _deletetotals!(table(sheet, id))
 
-function _removetotals!(t::Table)
+function _deletetotals!(t::Table)
     sheet = t.sheet
     name = t.name
     xf = get_xlsxfile(sheet)
@@ -1077,7 +1252,7 @@ function _removetotals!(t::Table)
     t.has_totals_row || return t
 
     table_path = _table_part_path(sheet, name)
-    table_doc  = get_xml_data(xf, table_path)
+    table_doc = get_xml_data(xf, table_path)
     table_root = xml_root_element(table_doc)
 
     totals_row = t.ref.stop.row_number
@@ -1146,14 +1321,20 @@ julia> df = DataFrame(XLSX.gettable(t))
 
 See also: [`XLSX.table`](@ref), [`XLSX.tables`](@ref), [`XLSX.eachtablerow`](@ref), [`XLSX.readtable`](@ref).
 """
-function gettable(t::Table;
+function gettable(
+    t::Table;
     infer_eltypes::Bool=true,
     normalizenames::Bool=false,
-    missing_strings::Union{AbstractString,AbstractVector{<:AbstractString},Nothing}=nothing
+    missing_strings::Union{AbstractString,AbstractVector{<:AbstractString},Nothing}=nothing,
 )::DataTable
     t = _resolve(t)
-    missing_set = missing_strings === nothing ? nothing :
-                  missing_strings isa AbstractString ? Set([missing_strings]) : Set(missing_strings)
+    missing_set = if missing_strings === nothing
+        nothing
+    elseif missing_strings isa AbstractString
+        Set([missing_strings])
+    else
+        Set(missing_strings)
+    end
 
     m = _table_data_matrix(t)
 
@@ -1203,12 +1384,16 @@ otherwise. Pass `check_empty=false` to overwrite whatever is there.
 
 See also [`XLSX.addtable!`](@ref), [`XLSX.settotals!`](@ref).
 """
-appendtable!(t::Table, data; kw...)                                = _appendtable!(table(t.sheet, t.name), data; kw...)
-appendtable!(sheet::Worksheet, name::AbstractString, data; kw...)  = _appendtable!(table(sheet, name), data; kw...)
-appendtable!(sheet::Worksheet, id::Integer, data; kw...)           = _appendtable!(table(sheet, id), data; kw...)
+appendtable!(t::Table, data; kw...) = _appendtable!(table(t.sheet, t.name), data; kw...)
+function appendtable!(sheet::Worksheet, name::AbstractString, data; kw...)
+    return _appendtable!(table(sheet, name), data; kw...)
+end
+function appendtable!(sheet::Worksheet, id::Integer, data; kw...)
+    return _appendtable!(table(sheet, id), data; kw...)
+end
 
-function _appendtable!(t::Table, data; check_empty::Bool=true, kw... )
-    sheet = t.sheet 
+function _appendtable!(t::Table, data; check_empty::Bool=true, kw...)
+    sheet = t.sheet
     name = t.name
     xf = get_xlsxfile(sheet)
     _require_writable(xf, "append to a table")
@@ -1222,9 +1407,12 @@ function _appendtable!(t::Table, data; check_empty::Bool=true, kw... )
     col0 = _col_start(t)
     old_stop = t.ref.stop.row_number
     new_stop = old_stop + n
-    new_stop > EXCEL_MAX_ROWS &&
-        throw(XLSXError("Appending $n rows to table `$name` would exceed Excel's row limit."))
-    _check_table_autofilter(sheet, CellRange(t.ref.start, CellRef(new_stop, t.ref.stop.column_number)), name)
+    new_stop > EXCEL_MAX_ROWS && throw(
+        XLSXError("Appending $n rows to table `$name` would exceed Excel's row limit.")
+    )
+    _check_table_autofilter(
+        sheet, CellRange(t.ref.start, CellRef(new_stop, t.ref.stop.column_number)), name
+    )
 
     # capture totals settings before we overwrite the old totals row
     totals_settings = parse_totals_settings(sheet, t)
@@ -1232,9 +1420,12 @@ function _appendtable!(t::Table, data; check_empty::Bool=true, kw... )
     if check_empty
         for r in (old_stop + 1):new_stop, c in col0:(col0 + ncols - 1)
             v = getdata(sheet, CellRef(r, c))
-            (!ismissing(v) && v != "") && throw(XLSXError(
-                "Cannot append to table `$name`: cell $(CellRef(r, c)) is not empty. " *
-                "Clear the rows below the table, or pass `check_empty=false` to overwrite."))
+            (!ismissing(v) && v != "") && throw(
+                XLSXError(
+                    "Cannot append to table `$name`: cell $(CellRef(r, c)) is not empty. " *
+                    "Clear the rows below the table, or pass `check_empty=false` to overwrite.",
+                ),
+            )
         end
     end
 
@@ -1260,7 +1451,7 @@ function _appendtable!(t::Table, data; check_empty::Bool=true, kw... )
     end
 
     # extend ref and autoFilter in the table part
-    table_doc  = get_xml_data(xf, _table_part_path(sheet, name))
+    table_doc = get_xml_data(xf, _table_part_path(sheet, name))
     table_root = xml_root_element(table_doc)
     new_ref = CellRange(t.ref.start, CellRef(new_stop, t.ref.stop.column_number))
     table_root["ref"] = string(new_ref)
@@ -1268,7 +1459,9 @@ function _appendtable!(t::Table, data; check_empty::Bool=true, kw... )
     af = elements_with_tag(table_root, "autoFilter")
     if !isempty(af)
         af_stop = t.has_totals_row ? new_stop - 1 : new_stop
-        af[1]["ref"] = string(CellRange(t.ref.start, CellRef(af_stop, t.ref.stop.column_number)))
+        af[1]["ref"] = string(
+            CellRange(t.ref.start, CellRef(af_stop, t.ref.stop.column_number))
+        )
     end
 
     sheet.tables_cache = nothing
@@ -1279,7 +1472,6 @@ function _appendtable!(t::Table, data; check_empty::Bool=true, kw... )
     sheet.tables_cache = nothing
     return table(sheet, name)
 end
-
 
 """
 Normalize whatever was passed as `data` into a vector of row-value vectors,
@@ -1292,13 +1484,16 @@ column (`optional`) may be missing, and is then `missing` in every row. Matrices
 vectors of tuples and vectors of vectors carry no names, so those are matched
 **positionally**.
 """
-function _normalize_append_rows(data, t::Table, name::AbstractString, optional::AbstractVector{Bool})
+function _normalize_append_rows(
+    data, t::Table, name::AbstractString, optional::AbstractVector{Bool}
+)
     ncols = length(t.columns)
 
     rows = if data isa AbstractMatrix
         [collect(data[r, :]) for r in axes(data, 1)]
 
-    elseif data isa AbstractVector && (isempty(data) || first(data) isa Union{AbstractVector,Tuple})
+    elseif data isa AbstractVector &&
+        (isempty(data) || first(data) isa Union{AbstractVector,Tuple})
         [collect(r) for r in data]
 
     else
@@ -1310,7 +1505,11 @@ function _normalize_append_rows(data, t::Table, name::AbstractString, optional::
             # implementing schema (e.g. anything relying on the column-access
             # interface alone). Ask a source that offers column access before
             # giving up and going positional; asking any other is an error.
-            Tables.columnaccess(data) ? Tables.columnnames(Tables.columns(data)) : nothing
+            if Tables.columnaccess(data)
+                Tables.columnnames(Tables.columns(data))
+            else
+                nothing
+            end
         end
         if isnothing(src_names)
             # Unnamed Tables.jl source — fall back to positional matching.
@@ -1320,23 +1519,35 @@ function _normalize_append_rows(data, t::Table, name::AbstractString, optional::
             tbl = Symbol.(t.columns)
 
             missing_cols = setdiff(tbl[.!optional], src)
-            isempty(missing_cols) || throw(XLSXError(
-                "Source is missing column(s) $(join(missing_cols, ", ")) required by table `$name`. " *
-                "Table columns are: $(join(t.columns, ", "))."))
+            isempty(missing_cols) || throw(
+                XLSXError(
+                    "Source is missing column(s) $(join(missing_cols, ", ")) required by table `$name`. " *
+                    "Table columns are: $(join(t.columns, ", ")).",
+                ),
+            )
 
             extra_cols = setdiff(src, tbl)
-            isempty(extra_cols) || throw(XLSXError(
-                "Source has column(s) $(join(extra_cols, ", ")) that table `$name` does not have. " *
-                "Table columns are: $(join(t.columns, ", "))."))
+            isempty(extra_cols) || throw(
+                XLSXError(
+                    "Source has column(s) $(join(extra_cols, ", ")) that table `$name` does not have. " *
+                    "Table columns are: $(join(t.columns, ", ")).",
+                ),
+            )
 
             # Match by name, emitting values in the table's column order.
-            [Any[nm in src ? Tables.getcolumn(r, nm) : missing for nm in tbl] for r in Tables.rows(data)]
+            [
+                Any[nm in src ? Tables.getcolumn(r, nm) : missing for nm in tbl] for
+                r in Tables.rows(data)
+            ]
         end
     end
 
     for (ri, r) in enumerate(rows)
-        length(r) == ncols || throw(XLSXError(
-            "Row $ri has $(length(r)) values but table `$name` has $ncols columns."))
+        length(r) == ncols || throw(
+            XLSXError(
+                "Row $ri has $(length(r)) values but table `$name` has $ncols columns."
+            ),
+        )
     end
 
     return rows
@@ -1365,16 +1576,24 @@ These are the ranges to pass to a chart:
 function gettablerange(t::Table)
     t = table(t.sheet, t.name)
     top, bottom = _table_data_rows(t)
-    return SheetCellRange(t.sheet.name, CellRange(CellRef(top, column_number(t.ref.start)),
-                                                  CellRef(bottom, column_number(t.ref.stop))))
+    return SheetCellRange(
+        t.sheet.name,
+        CellRange(
+            CellRef(top, column_number(t.ref.start)),
+            CellRef(bottom, column_number(t.ref.stop)),
+        ),
+    )
 end
 
-function gettablerange(t::Table, column; header::Bool = false)
-    t   = table(t.sheet, t.name)
+function gettablerange(t::Table, column; header::Bool=false)
+    t = table(t.sheet, t.name)
     col = column_number(t.ref.start) + _table_column_index(t, column) - 1
-     if header
-        t.has_header_row || throw(XLSXError(
-            "Table `$(t.name)` has its header row hidden, so column `$column` has no header cell on the sheet."))
+    if header
+        t.has_header_row || throw(
+            XLSXError(
+                "Table `$(t.name)` has its header row hidden, so column `$column` has no header cell on the sheet.",
+            ),
+        )
         return SheetCellRef(t.sheet.name, CellRef(row_number(t.ref.start), col))
     end
     top, bottom = _table_data_rows(t)
@@ -1382,11 +1601,13 @@ function gettablerange(t::Table, column; header::Bool = false)
 end
 
 function gettablerange(t::Table, first, last)
-    t    = table(t.sheet, t.name)
+    t = table(t.sheet, t.name)
     a, b = minmax(_table_column_index(t, first), _table_column_index(t, last))
-    c0   = column_number(t.ref.start) - 1
+    c0 = column_number(t.ref.start) - 1
     top, bottom = _table_data_rows(t)
-    return SheetCellRange(t.sheet.name, CellRange(CellRef(top, c0 + a), CellRef(bottom, c0 + b)))
+    return SheetCellRange(
+        t.sheet.name, CellRange(CellRef(top, c0 + a), CellRef(bottom, c0 + b))
+    )
 end
 
 # First and last data rows: below the header row, above any totals row.
@@ -1398,13 +1619,21 @@ end
 
 function _table_column_index(t::Table, column)::Int
     if column isa Integer
-        1 <= column <= length(t.columns) || throw(XLSXError(
-            "Table `$(t.name)` has $(length(t.columns)) columns; asked for column $column."))
+        1 <= column <= length(t.columns) || throw(
+            XLSXError(
+                "Table `$(t.name)` has $(length(t.columns)) columns; asked for column $column.",
+            ),
+        )
         return column
     end
     i = findfirst(==(String(column)), t.columns)
-    isnothing(i) && throw(XLSXError(
-        "Table `$(t.name)` has no column `$column`. Its columns are: " * join(t.columns, ", ") * "."))
+    isnothing(i) && throw(
+        XLSXError(
+            "Table `$(t.name)` has no column `$column`. Its columns are: " *
+            join(t.columns, ", ") *
+            ".",
+        ),
+    )
     return i
 end
 

@@ -1,5 +1,7 @@
 define_cf_address_methods(:setCfDataBar)
-function setCfDataBar(ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}())::Int
+function setCfDataBar(
+    ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict{Symbol,Any}()
+)::Int
     kw = _databar_keywords(allkws)
 
     _check_cf_range(ws, rng)
@@ -26,15 +28,36 @@ function setCfDataBar(ws::Worksheet, rng::CfRange; allkws::Dict{Symbol,Any}=Dict
 end
 
 # The keywords `setCfDataBar` accepts (`priority` aside: see `setCfDataBar`).
-const DATABAR_KEYWORDS = (:databar, :showVal, :gradient, :borders, :sameNegFill, :sameNegBorders,
-    :direction, :axis_pos, :axis_col, :min_type, :min_val, :max_type, :max_val,
-    :fill_col, :border_col, :neg_fill_col, :neg_border_col)
+const DATABAR_KEYWORDS = (
+    :databar,
+    :showVal,
+    :gradient,
+    :borders,
+    :sameNegFill,
+    :sameNegBorders,
+    :direction,
+    :axis_pos,
+    :axis_col,
+    :min_type,
+    :min_val,
+    :max_type,
+    :max_val,
+    :fill_col,
+    :border_col,
+    :neg_fill_col,
+    :neg_border_col,
+)
 
 # Read `setCfDataBar`'s keywords from `allkws`, rejecting any it doesn't accept.
 function _databar_keywords(allkws)
     for k in keys(allkws)
-        k in DATABAR_KEYWORDS || k == :priority ||
-            throw(XLSXError("Invalid keyword argument: $k. Valid options are: $(join(("`$v`" for v in DATABAR_KEYWORDS), ", "))."))
+        k in DATABAR_KEYWORDS ||
+            k == :priority ||
+            throw(
+                XLSXError(
+                    "Invalid keyword argument: $k. Valid options are: $(join(("`$v`" for v in DATABAR_KEYWORDS), ", ")).",
+                ),
+            )
     end
     databar::Union{Nothing,String} = get(allkws, :databar, "bluegrad")
     priority::Union{Nothing,Int} = get(allkws, :priority, nothing)
@@ -54,9 +77,26 @@ function _databar_keywords(allkws)
     border_col::Union{Nothing,CellColor} = get(allkws, :border_col, nothing)
     neg_fill_col::Union{Nothing,CellColor} = get(allkws, :neg_fill_col, nothing)
     neg_border_col::Union{Nothing,CellColor} = get(allkws, :neg_border_col, nothing)
-    return (; databar, priority, showVal, gradient, borders, sameNegFill, sameNegBorders,
-              direction, axis_pos, axis_col, min_type, min_val, max_type, max_val,
-              fill_col, border_col, neg_fill_col, neg_border_col)
+    return (;
+        databar,
+        priority,
+        showVal,
+        gradient,
+        borders,
+        sameNegFill,
+        sameNegBorders,
+        direction,
+        axis_pos,
+        axis_col,
+        min_type,
+        min_val,
+        max_type,
+        max_val,
+        fill_col,
+        border_col,
+        neg_fill_col,
+        neg_border_col,
+    )
 end
 
 # Validate the keywords and fill any not given from the `databar` preset, returning the
@@ -66,14 +106,28 @@ function _databar_settings(ws::Worksheet, kw)
 
     min_type in ("least", "automatic") && (min_val = nothing)
     max_type in ("highest", "automatic") && (max_val = nothing)
-    _check_cfvo("min", min_type, min_val, ("least", "percentile", "percent", "num", "formula", "automatic"))
-    _check_cfvo("max", max_type, max_val, ("highest", "percentile", "percent", "num", "formula", "automatic"))
+    _check_cfvo(
+        "min",
+        min_type,
+        min_val,
+        ("least", "percentile", "percent", "num", "formula", "automatic"),
+    )
+    _check_cfvo(
+        "max",
+        max_type,
+        max_val,
+        ("highest", "percentile", "percent", "num", "formula", "automatic"),
+    )
 
     min_val = _normalise_cfvo_val(ws, min_val)
     max_val = _normalise_cfvo_val(ws, max_val)
 
     if !haskey(databars, databar)
-        throw(XLSXError("Invalid dataBar option chosen: $databar. Valid options are: $(keys(databars))"))
+        throw(
+            XLSXError(
+                "Invalid dataBar option chosen: $databar. Valid options are: $(keys(databars))",
+            ),
+        )
     end
 
     settings = Dict{String,Any}(
@@ -92,7 +146,7 @@ function _databar_settings(ws::Worksheet, kw)
         "neg_fill_col" => kw.neg_fill_col,
         "neg_border_col" => kw.neg_border_col,
         "axis_pos" => kw.axis_pos,
-        "axis_col" => kw.axis_col
+        "axis_col" => kw.axis_col,
     )
 
     for (k, w) in settings # Allow user input to override any default value
@@ -105,27 +159,39 @@ function _databar_settings(ws::Worksheet, kw)
     for k in ["showVal", "gradient", "borders", "sameNegFill", "sameNegBorders"]
         haskey(settings, k) && isValidKw(k, settings[k], ["true", "false"])
     end
-    haskey(settings, "direction") && isValidKw("direction", settings["direction"], ["leftToRight", "rightToLeft"])
-    haskey(settings, "axis_pos") && isValidKw("axis_pos", settings["axis_pos"], ["middle", "none"])
+    haskey(settings, "direction") &&
+        isValidKw("direction", settings["direction"], ["leftToRight", "rightToLeft"])
+    haskey(settings, "axis_pos") &&
+        isValidKw("axis_pos", settings["axis_pos"], ["middle", "none"])
     return settings
 end
 
 # The 2007 `<cfRule>`: the bar's range and fill color, and an `<extLst>` linking it by
 # `id` to the x14 rule that carries everything else.
-function _databar_rule(pfx::String, s::Dict{String,Any}, priority::String, id::AbstractString)
+function _databar_rule(
+    pfx::String, s::Dict{String,Any}, priority::String, id::AbstractString
+)
     mnt = s["min_type"] ∈ ["automatic", "least"] ? "min" : s["min_type"]
     mxt = s["max_type"] ∈ ["automatic", "highest"] ? "max" : s["max_type"]
 
     cfx = XML.Element("$(pfx)cfRule"; type="dataBar", priority=priority)
     cdb = XML.Element("$(pfx)dataBar")
-    push!(cdb, isnothing(s["min_val"]) ?
-            XML.Element("$(pfx)cfvo"; type=mnt) :
+    push!(
+        cdb,
+        if isnothing(s["min_val"])
+            XML.Element("$(pfx)cfvo"; type=mnt)
+        else
             XML.Element("$(pfx)cfvo"; type=mnt, val=s["min_val"])
+        end,
     )
 
-    push!(cdb, isnothing(s["max_val"]) ?
-            XML.Element("$(pfx)cfvo"; type=mxt) :
+    push!(
+        cdb,
+        if isnothing(s["max_val"])
+            XML.Element("$(pfx)cfvo"; type=mxt)
+        else
             XML.Element("$(pfx)cfvo"; type=mxt, val=s["max_val"])
+        end,
     )
 
     push!(cdb, _color_element("$(pfx)color", s["fill_col"]))
@@ -150,15 +216,27 @@ end
 
 # The x14 `<cfRule>`: gradient, borders, direction, negative bars and axis.
 function _databar_ext_rule(s::Dict{String,Any}, id::AbstractString)
-    emnt = s["min_type"] == "automatic" ? "autoMin" : s["min_type"] == "least" ? "min" : s["min_type"]
-    emxt = s["max_type"] == "automatic" ? "autoMax" : s["max_type"] == "highest" ? "max" : s["max_type"]
+    emnt = if s["min_type"] == "automatic"
+        "autoMin"
+    elseif s["min_type"] == "least"
+        "min"
+    else
+        s["min_type"]
+    end
+    emxt = if s["max_type"] == "automatic"
+        "autoMax"
+    elseif s["max_type"] == "highest"
+        "max"
+    else
+        s["max_type"]
+    end
     emnv = s["min_type"] == "formula" ? "(" * s["min_val"] * ")" : s["min_val"]
     emxv = s["max_type"] == "formula" ? "(" * s["max_val"] * ")" : s["max_val"]
-    ext_cfx = XML.Element("x14:cfRule", type="dataBar", id=id)
-    ext_db = XML.Element("x14:dataBar", minLength="0", maxLength="100")
-    valmin = XML.Element("x14:cfvo", type=emnt)
+    ext_cfx = XML.Element("x14:cfRule"; type="dataBar", id=id)
+    ext_db = XML.Element("x14:dataBar"; minLength="0", maxLength="100")
+    valmin = XML.Element("x14:cfvo"; type=emnt)
     !isnothing(emnv) && push!(valmin, XML.Element("xm:f", XML.Text(emnv)))
-    valmax = XML.Element("x14:cfvo", type=emxt)
+    valmax = XML.Element("x14:cfvo"; type=emxt)
     !isnothing(emxv) && push!(valmax, XML.Element("xm:f", XML.Text(emxv)))
     push!(ext_db, valmin)
     push!(ext_db, valmax)
@@ -168,7 +246,12 @@ function _databar_ext_rule(s::Dict{String,Any}, id::AbstractString)
     do_borders = haskey(s, "borders") && s["borders"] == "true"
     if do_borders
         ext_db["border"] = "1"
-        push!(ext_db, _color_element("x14:borderColor", something(get(s, "border_col", nothing), "FF638EC6")))
+        push!(
+            ext_db,
+            _color_element(
+                "x14:borderColor", something(get(s, "border_col", nothing), "FF638EC6")
+            ),
+        )
     end
     if haskey(s, "direction")
         if s["direction"] == "leftToRight"
@@ -180,11 +263,23 @@ function _databar_ext_rule(s::Dict{String,Any}, id::AbstractString)
     if haskey(s, "sameNegFill") && s["sameNegFill"] == "true"
         ext_db["negativeBarColorSameAsPositive"] = "1"
     else
-        push!(ext_db, _color_element("x14:negativeFillColor", something(get(s, "neg_fill_col", nothing), "FFFF0000")))
+        push!(
+            ext_db,
+            _color_element(
+                "x14:negativeFillColor",
+                something(get(s, "neg_fill_col", nothing), "FFFF0000"),
+            ),
+        )
     end
     if do_borders && haskey(s, "sameNegBorders") && s["sameNegBorders"] == "false"
         ext_db["negativeBarBorderColorSameAsPositive"] = "0"
-        push!(ext_db, _color_element("x14:negativeBorderColor", something(get(s, "neg_border_col", nothing), "FFFF0000")))
+        push!(
+            ext_db,
+            _color_element(
+                "x14:negativeBorderColor",
+                something(get(s, "neg_border_col", nothing), "FFFF0000"),
+            ),
+        )
     end
     if haskey(s, "axis_pos")
         if s["axis_pos"] == "none"
@@ -197,8 +292,6 @@ function _databar_ext_rule(s::Dict{String,Any}, id::AbstractString)
     push!(ext_cfx, ext_db)
     return ext_cfx
 end
-
-
 
 # ---------------------------------------------------------------------------
 # setColoredDataBars
@@ -278,36 +371,43 @@ julia> XLSX.setColoredDataBars(sheet, "B2:B101"; breaks=[10, 50], colors=["green
 julia> XLSX.setColoredDataBars(sheet, "B2:B101"; bands=8, min_val="0", max_val="100")
 ```
 
-See also [`setConditionalFormat`](@ref), [`clearConditionalFormats`](@ref).
+See also [`setConditionalFormat`](@ref), [`deleteConditionalFormats`](@ref).
 """
 function setColoredDataBars end
 
-setColoredDataBars(ws::Worksheet, rng::AbstractString; kw...) =
-    setColoredDataBars(ws, CellRange(rng); kw...)
-setColoredDataBars(ws::Worksheet, cell::CellRef; kw...) =
-    setColoredDataBars(ws, CellRange(cell, cell); kw...)
-setColoredDataBars(ws::Worksheet, rng::SheetCellRange; kw...) =
-    do_sheet_names_match(ws, rng) && setColoredDataBars(ws, rng.rng; kw...)
+function setColoredDataBars(ws::Worksheet, rng::AbstractString; kw...)
+    return setColoredDataBars(ws, CellRange(rng); kw...)
+end
+function setColoredDataBars(ws::Worksheet, cell::CellRef; kw...)
+    return setColoredDataBars(ws, CellRange(cell, cell); kw...)
+end
+function setColoredDataBars(ws::Worksheet, rng::SheetCellRange; kw...)
+    return do_sheet_names_match(ws, rng) && setColoredDataBars(ws, rng.rng; kw...)
+end
 
-function setColoredDataBars(ws::Worksheet, rng::CellRange;
-                            bands::Int=5,
-                            colors=["green", "red"],
-                            breaks=nothing,
-                            gte::Union{Bool,AbstractVector{Bool}}=true,
-                            showVal::Union{Nothing,AbstractString}=nothing,
-                            direction::Union{Nothing,AbstractString}=nothing,
-                            min_type::Union{Nothing,AbstractString}=nothing,
-                            min_val::Union{Nothing,AbstractString}=nothing,
-                            max_type::Union{Nothing,AbstractString}=nothing,
-                            max_val::Union{Nothing,AbstractString}=nothing,
-                            clear::Bool=true)
+function setColoredDataBars(
+    ws::Worksheet,
+    rng::CellRange;
+    bands::Int=5,
+    colors=["green", "red"],
+    breaks=nothing,
+    gte::Union{Bool,AbstractVector{Bool}}=true,
+    showVal::Union{Nothing,AbstractString}=nothing,
+    direction::Union{Nothing,AbstractString}=nothing,
+    min_type::Union{Nothing,AbstractString}=nothing,
+    min_val::Union{Nothing,AbstractString}=nothing,
+    max_type::Union{Nothing,AbstractString}=nothing,
+    max_val::Union{Nothing,AbstractString}=nothing,
+    clear::Bool=true,
+)
 
     # any AbstractString, e.g. a SubString (#498)
-    showVal, direction, min_type, min_val, max_type, max_val =
-        _str_or_nothing.((showVal, direction, min_type, min_val, max_type, max_val))
+    showVal, direction, min_type, min_val, max_type, max_val = _str_or_nothing.((
+        showVal, direction, min_type, min_val, max_type, max_val
+    ))
     _check_cf_areas(ws, rng)
-    
-    clear && clearConditionalFormats(ws, rng)
+
+    clear && deleteConditionalFormats(ws, rng)
 
     vals = filter(v -> v isa Real && !isnan(v), vec(getdata(ws, rng)))
     isempty(vals) && throw(XLSXError("No numeric values in `$rng` to band."))
@@ -315,10 +415,23 @@ function setColoredDataBars(ws::Worksheet, rng::CellRange;
 
     brk = if isnothing(breaks)
         bands < 1 && throw(XLSXError("`bands` must be at least 1, got $bands."))
-        bands == 1 && return _single_bar(ws, rng, colors, lo, hi,
-                                         showVal, direction, min_type, min_val, max_type, max_val)
-        hi > lo || throw(XLSXError("All numeric values in `$rng` are equal; cannot form bands."))
-        collect(range(lo, hi; length=bands + 1))[2:end-1]
+        bands == 1 && return _single_bar(
+            ws,
+            rng,
+            colors,
+            lo,
+            hi,
+            showVal,
+            direction,
+            min_type,
+            min_val,
+            max_type,
+            max_val,
+        )
+        hi > lo || throw(
+            XLSXError("All numeric values in `$rng` are equal; cannot form bands.")
+        )
+        collect(range(lo, hi; length=bands + 1))[2:(end - 1)]
     else
         bands = length(breaks) + 1
         collect(breaks)
@@ -327,9 +440,14 @@ function setColoredDataBars(ws::Worksheet, rng::CellRange;
     cols = _band_colors(colors, bands)
 
     for (t, name) in ((min_type, "min_type"), (max_type, "max_type"))
-        isnothing(t) || t in ["num", "formula"] || throw(XLSXError(
-            "`$name` must be `num` or `formula` for colored data bars; `$t` is evaluated " *
-            "separately for each band, which makes bar lengths incomparable between bands."))
+        isnothing(t) ||
+            t in ["num", "formula"] ||
+            throw(
+                XLSXError(
+                    "`$name` must be `num` or `formula` for colored data bars; `$t` is evaluated " *
+                    "separately for each band, which makes bar lengths incomparable between bands.",
+                ),
+            )
     end
     mnt = something(min_type, "num")
     mxt = something(max_type, "num")
@@ -350,8 +468,10 @@ function setColoredDataBars(ws::Worksheet, rng::CellRange;
             :gradient => "false",
             :borders => "false",
             :sameNegFill => "true",
-            :min_type => mnt, :min_val => mnv,
-            :max_type => mxt, :max_val => mxv,
+            :min_type => mnt,
+            :min_val => mnv,
+            :max_type => mxt,
+            :max_val => mxv,
         )
         isnothing(showVal) || (kws[:showVal] = showVal)
         isnothing(direction) || (kws[:direction] = direction)
@@ -362,15 +482,18 @@ end
 
 # `bands=1` degenerates to an ordinary data bar over the whole contiguous range:
 # no partition, no non-contiguous sqref.
-function _single_bar(ws, rng, colors, lo, hi, showVal, direction,
-                     min_type, min_val, max_type, max_val)
+function _single_bar(
+    ws, rng, colors, lo, hi, showVal, direction, min_type, min_val, max_type, max_val
+)
     kws = Dict{Symbol,Any}(
         :fill_col => only(_band_colors(colors, 1)),
         :gradient => "false",
         :borders => "false",
         :sameNegFill => "true",
-        :min_type => something(min_type, "num"), :min_val => something(min_val, string(lo)),
-        :max_type => something(max_type, "num"), :max_val => something(max_val, string(hi)),
+        :min_type => something(min_type, "num"),
+        :min_val => something(min_val, string(lo)),
+        :max_type => something(max_type, "num"),
+        :max_val => something(max_val, string(hi)),
     )
     isnothing(showVal) || (kws[:showVal] = showVal)
     isnothing(direction) || (kws[:direction] = direction)

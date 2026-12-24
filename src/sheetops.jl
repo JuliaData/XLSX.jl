@@ -15,24 +15,25 @@ See also [`addsheet!`](@ref), [`copysheet!`](@ref), [`deletesheet!`](@ref), [`mo
 
 """
 function renamesheet!(ws::Worksheet, name::AbstractString)
-
     name = String(name)   # accept any AbstractString, e.g. a SubString (#498)
     xf = get_xlsxfile(ws)
 
     # no-op if the name has not changed
     if ws.name == name
-        return
+        return nothing
     end
-    
+
     _require_writable(xf, "rename a sheet")
     # Excel compares sheet names case-insensitively; renaming a sheet to a new case of its own name is fine.
-    any(s -> s !== ws && _same_sheetname(s.name, name), get_workbook(xf).sheets) &&
-        throw(XLSXError("Sheetname $name is already in use."))
+    _check_new_sheetname((s.name for s in get_workbook(xf).sheets if s !== ws), name)
     isempty(name) && throw(XLSXError("A sheet name cannot be empty."))
     check_valid_sheetname(name)
 
     _rename_pivot_sheet!(ws, name)
-    for p in (parts_with_content_type(xf, MIME_CHART)..., parts_with_content_type(xf, MIME_CHARTEX)...)
+    for p in (
+        parts_with_content_type(xf, MIME_CHART)...,
+        parts_with_content_type(xf, MIME_CHARTEX)...,
+    )
         repoint_chart_refs!(xf, p, ws.name, name)
     end
 
@@ -40,7 +41,6 @@ function renamesheet!(ws::Worksheet, name::AbstractString)
     xroot = xml_root_element(xmlroot(xf, "xl/workbook.xml"))
     for node in XML.children(xroot)
         if localname(node) == "sheets"
-
             for sheet_node in xml_elements(node)
                 if sheet_node["name"] == ws.name
                     # assign new name
@@ -59,7 +59,7 @@ function renamesheet!(ws::Worksheet, name::AbstractString)
 
     # updates the new name in the worksheet instance
     ws.name = name
-    nothing
+    return nothing
 end
 
 include_dependency(joinpath(@__DIR__, "data", "sheet_template.xml"))
@@ -70,18 +70,20 @@ const SHEET_TEMPLATE_XML_DATA = read(joinpath(@__DIR__, "data", "sheet_template.
     addsheet!(xf::XLSXFile, [name::AbstractString=""]) --> ::Worksheet
 
 Create a new worksheet named `name`.
-If `name` is not provided, a unique name is created.
+If `name` is not provided, a unique name is created. A name the workbook already has is
+an error.
 
 See also [`renamesheet!`](@ref), [`copysheet!`](@ref), [`deletesheet!`](@ref), [`movesheet!`](@ref)
 
 """
-addsheet!(xl::XLSXFile, name::AbstractString="")::Worksheet = addsheet!(get_workbook(xl), name)::Worksheet
-function addsheet!(wb::Workbook, name::AbstractString=""; sheet_template_data::Vector{UInt8}=SHEET_TEMPLATE_XML_DATA)::Worksheet
-    xml_str = String(copy(sheet_template_data))
+addsheet!(xl::XLSXFile, name::AbstractString="")::Worksheet =
+    addsheet!(get_workbook(xl), name)::Worksheet
+function addsheet!(wb::Workbook, name::AbstractString="")::Worksheet
+    xml_str = String(copy(SHEET_TEMPLATE_XML_DATA))
     stripped_xml = splitNode(xml_str, "sheetData")
     xdoc = parse(stripped_xml, XML.Node)   # always parse immediately — write path
 
-    new_cache = XLSX.WorksheetCache(
+    new_cache = WorksheetCache(
         true,
         CellCache(),
         Int[],
@@ -89,7 +91,7 @@ function addsheet!(wb::Workbook, name::AbstractString=""; sheet_template_data::V
         Dict{Int,Int}(),
         SheetRowStreamIterator(get_xlsxfile(wb)[1]),
         nothing,
-        false
+        false,
     )
     new_ws = insertsheet!(wb, xdoc, new_cache, 0, "", name)
     return new_ws
@@ -169,10 +171,19 @@ function copysheet!(ws::Worksheet, name::AbstractString="")::Worksheet
     # make sure cache and XML are consistent
     update_worksheets_xml!(xl)
 
-    ws.cache.is_full == true || throw(XLSXError("Cannot copy worksheet that does not have a full cache"))
+    ws.cache.is_full == true ||
+        throw(XLSXError("Cannot copy worksheet that does not have a full cache"))
     name == "" && (name = _copy_name(wb, ws.name))
 
-    new_ws = insertsheet!(wb, _copied_sheet_xml(ws), _copied_cache(ws), ws.sst_count, get_prefix(ws), name; dim)
+    new_ws = insertsheet!(
+        wb,
+        _copied_sheet_xml(ws),
+        _copied_cache(ws),
+        ws.sst_count,
+        get_prefix(ws),
+        name;
+        dim,
+    )
     new_ws.unhandled_attributes = deepcopy(ws.unhandled_attributes)   # row styles, hidden rows, outline levels
 
     sheet_path = get_relationship_target_by_id("xl", wb, ws.relationship_id)
@@ -196,7 +207,7 @@ end
 function _copy_name(wb::Workbook, name::AbstractString)::String
     k = 1
     while true
-        sfx  = k == 1 ? " (copy)" : " (copy) $k"
+        sfx = k == 1 ? " (copy)" : " (copy) $k"
         cand = first(name, 31 - length(sfx)) * sfx
         any(n -> _same_sheetname(n, cand), sheetnames(wb)) || return cand
         k += 1
@@ -215,8 +226,15 @@ end
 #  - the r:id of `pageSetup`, which names the printer settings part; the page setup
 #    itself is kept.
 # Hyperlinks keep their r:ids, which `_copy_hyperlink_rels!` gives relationships.
-const _COPY_DROPPED_ELEMENTS = ("drawing", "tableParts", "legacyDrawing", "legacyDrawingHF",
-                                "picture", "oleObjects", "controls")
+const _COPY_DROPPED_ELEMENTS = (
+    "drawing",
+    "tableParts",
+    "legacyDrawing",
+    "legacyDrawingHF",
+    "picture",
+    "oleObjects",
+    "controls",
+)
 
 function _copied_sheet_xml(ws::Worksheet)::XML.Node
     xdoc = copynode(get_worksheet_xml_document(ws))
@@ -224,99 +242,138 @@ function _copied_sheet_xml(ws::Worksheet)::XML.Node
     for c in XML.children(root)
         localname(c) == "sheetViews" || continue
         for v in XML.children(c)
-            localname(v) == "sheetView" && haskey(v, "tabSelected") && (v["tabSelected"] = "0")
+            localname(v) == "sheetView" &&
+                haskey(v, "tabSelected") &&
+                (v["tabSelected"] = "0")
         end
     end
     kids = XML.children(root)
-    _filter_children!(c -> !(XML.nodetype(c) == XML.Element && localname(c) in _COPY_DROPPED_ELEMENTS), root)
+    _filter_children!(
+        c -> !(XML.nodetype(c) == XML.Element && localname(c) in _COPY_DROPPED_ELEMENTS),
+        root,
+    )
     i = findfirst(c -> XML.nodetype(c) == XML.Element && localname(c) == "pageSetup", kids)
     if !isnothing(i)
-        kids[i] = _with_atts(kids[i], (k => nothing for (k, _) in _atts_vector(kids[i]) if endswith(k, ":id")))
+        kids[i] = _with_atts(
+            kids[i],
+            (k => nothing for (k, _) in _atts_vector(kids[i]) if endswith(k, ":id")),
+        )
     end
     return xdoc
 end
 
 # A deep copy of the sheet's full cache, so that writing to either sheet (values,
 # formats, row heights) leaves the other alone.
-_copied_cache(ws::Worksheet) = WorksheetCache(
-    true,
-    deepcopy(ws.cache.cells),
-    copy(ws.cache.rows_in_cache),
-    copy(ws.cache.row_ht),
-    copy(ws.cache.row_index),
-    SheetRowStreamIterator(ws), # Dummy - not needed because using full cache.
-    nothing,
-    ws.cache.dirty,
-)
+function _copied_cache(ws::Worksheet)
+    return WorksheetCache(
+        true,
+        deepcopy(ws.cache.cells),
+        copy(ws.cache.rows_in_cache),
+        copy(ws.cache.row_ht),
+        copy(ws.cache.row_index),
+        SheetRowStreamIterator(ws), # Dummy - not needed because using full cache.
+        nothing,
+        ws.cache.dirty,
+    )
+end
 
 # Give the copy `new_ws` a drawing of its own, copied from the original's, if it has one.
-function _copy_sheet_drawing!(xl::XLSXFile, ws::Worksheet, new_ws::Worksheet, sheet_path::AbstractString, new_sheet_path::AbstractString)
+function _copy_sheet_drawing!(
+    xl::XLSXFile,
+    ws::Worksheet,
+    new_ws::Worksheet,
+    sheet_path::AbstractString,
+    new_sheet_path::AbstractString,
+)
     drawing_path = _drawing_path_for_sheet(xl, sheet_path)
     drawing_path === nothing && return nothing
 
     # Pick a fresh drawing file name, and copy the drawing XML and rels verbatim
     i = 1
-    while haskey(xl.data, "xl/drawings/drawing$i.xml"); i += 1; end
+    while haskey(xl.data, "xl/drawings/drawing$i.xml")
+        i += 1
+    end
     new_drawing_file = "drawing$i.xml"
     new_drawing_path = "xl/drawings/$new_drawing_file"
     new_drawing_rels = _sheet_rels_path(new_drawing_path)
-    xl.data[new_drawing_path]  = copynode(xl.data[drawing_path])
+    xl.data[new_drawing_path] = copynode(xl.data[drawing_path])
     xl.files[new_drawing_path] = true
     # A drawing of shapes alone has no relationships, and Excel writes no part for them.
     old_drawing_rels = _sheet_rels_path(drawing_path)
     if haskey(xl.data, old_drawing_rels)
-        xl.data[new_drawing_rels]  = copynode(xl.data[old_drawing_rels])
+        xl.data[new_drawing_rels] = copynode(xl.data[old_drawing_rels])
         xl.files[new_drawing_rels] = true
     end
 
     # A chart part belongs to one drawing, unlike media, so the copy needs its own.
     # Clone each and repoint the copied rels at the clone; otherwise both sheets
     # render the same chart part and editing either changes both.
-    copied_rels = haskey(xl.data, new_drawing_rels) ?
-        elements_with_tag(xml_root_element(xl.data[new_drawing_rels]), "Relationship") : XML.Node[]
+    copied_rels = if haskey(xl.data, new_drawing_rels)
+        elements_with_tag(xml_root_element(xl.data[new_drawing_rels]), "Relationship")
+    else
+        XML.Node[]
+    end
     for n in copied_rels
         t = get_attr(n, "Type")
         (t == REL_CHART || t == REL_CHARTEX) || continue
         get_attr(n, "TargetMode") == "External" && continue
         target = get_attr(n, "Target")
-        old_t  = resolve_relative_target("xl/drawings", target)
+        old_t = resolve_relative_target("xl/drawings", target)
         haskey(xl.data, old_t) || continue
-        new_t  = clone_owned_part!(xl, old_t)
-        t == REL_CHART   && repoint_chart_refs!(xl, new_t, ws.name, new_ws.name)
+        new_t = clone_owned_part!(xl, old_t)
+        t == REL_CHART && repoint_chart_refs!(xl, new_t, ws.name, new_ws.name)
         t == REL_CHARTEX && repoint_chartex_refs!(xl, new_t, ws.name, new_ws.name)
         n["Target"] = _retarget(target, last(_split_zip_path(new_t)))
     end
 
     # Content types for the drawing and any media it references
-    register_content_type!(xl, "[Content_Types].xml";
-                           tag="Override", key="PartName", val="/$new_drawing_path",
-                           content_type=MIME_DRAWING)
+    register_content_type!(
+        xl,
+        "[Content_Types].xml";
+        tag="Override",
+        key="PartName",
+        val="/$new_drawing_path",
+        content_type=MIME_DRAWING,
+    )
     for img in _images_for_drawing(xl, drawing_path, ws)
         ext = detect_image_ext(xl.binary_data["xl/media/$(img.media_name)"])
         ext_no_dot = String(lstrip(ext, '.'))
-        register_content_type!(xl, "[Content_Types].xml";
-                               tag="Default", key="Extension", val=ext_no_dot,
-                               content_type=get(EXT_MIME, ext, "image/$ext_no_dot"))
+        register_content_type!(
+            xl,
+            "[Content_Types].xml";
+            tag="Default",
+            key="Extension",
+            val=ext_no_dot,
+            content_type=get(EXT_MIME, ext, "image/$ext_no_dot"),
+        )
     end
 
     # Link the drawing to the new sheet
     new_rels_path = _sheet_rels_path(new_sheet_path)
     if !haskey(xl.data, new_rels_path)
-        xl.data[new_rels_path]  = empty_rels_doc()
+        xl.data[new_rels_path] = empty_rels_doc()
         xl.files[new_rels_path] = true
     end
     new_rels_root = xml_root_element(xl.data[new_rels_path])
     rid = new_relationship_id(new_rels_root)
-    push!(new_rels_root, XML.Element(prefixed_tag(get_prefix(new_rels_path, xl), "Relationship");
-        Id=rid, Type=REL_DRAWING, Target="../drawings/$new_drawing_file",
-    ))
+    push!(
+        new_rels_root,
+        XML.Element(
+            prefixed_tag(get_prefix(new_rels_path, xl), "Relationship");
+            Id=rid,
+            Type=REL_DRAWING,
+            Target="../drawings/$new_drawing_file",
+        ),
+    )
     ensure_drawing_element!(xl, get_xml_data(xl, new_sheet_path), new_sheet_path, rid)
     return nothing
 end
 
 # Give the copy `new_ws` the original's sheet-scoped defined names and formulas,
 # with references to the original repointed by `repoint`.
-function _copy_sheet_names_and_formulas!(wb::Workbook, ws::Worksheet, new_ws::Worksheet, repoint)
+function _copy_sheet_names_and_formulas!(
+    wb::Workbook, ws::Worksheet, new_ws::Worksheet, repoint
+)
     for k in [x for x in keys(wb.worksheet_names) if first(x) == ws.sheetId]
         dnv = wb.worksheet_names[k]
         val = if dnv.value isa DefinedNameRangeTypes && dnv.value.sheet == ws.name
@@ -326,7 +383,9 @@ function _copy_sheet_names_and_formulas!(wb::Workbook, ws::Worksheet, new_ws::Wo
         else
             dnv.value
         end
-        wb.worksheet_names[(new_ws.sheetId, last(k))] = DefinedNameValue(val, copy(dnv.isabs), dnv.hidden)
+        wb.worksheet_names[(new_ws.sheetId, last(k))] = DefinedNameValue(
+            val, copy(dnv.isabs), dnv.hidden
+        )
     end
     for k in [x for x in keys(wb.formulas) if x.sheet == ws.name]
         f = copy(wb.formulas[k])
@@ -338,27 +397,56 @@ function _copy_sheet_names_and_formulas!(wb::Workbook, ws::Worksheet, new_ws::Wo
     return nothing
 end
 
-const REL_WORKSHEET   = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
-const REL_CHARTSHEET  = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet"
-const REL_CHART       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart"
-const REL_CHARTEX     = "http://schemas.microsoft.com/office/2014/relationships/chartEx"
-const MIME_WORKSHEET  = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
+const REL_WORKSHEET = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
+const REL_CHARTSHEET = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet"
+const REL_CHART = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart"
+const REL_CHARTEX = "http://schemas.microsoft.com/office/2014/relationships/chartEx"
+const MIME_WORKSHEET = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
 const MIME_CHARTSHEET = "application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml"
-const MIME_CHART      = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml"
-const MIME_CHARTEX    = "application/vnd.ms-office.chartex+xml"
+const MIME_CHART = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml"
+const MIME_CHARTEX = "application/vnd.ms-office.chartex+xml"
 
 # Whether two sheet names are the same to Excel, which ignores case.
 _same_sheetname(a::AbstractString, b::AbstractString) = uppercase(a) == uppercase(b)
 
-# A sheet name Excel accepts: at most 31 characters, none of : \ / ? * [ ].
+# A sheet name Excel accepts: at most 31 characters, none of : \ / ? * [ ], no apostrophe
+# at either end, and not `History`, which Excel keeps for itself.
 function check_valid_sheetname(n::AbstractString)
     max_length = 31
     if length(n) > max_length
-        throw(XLSXError("Invalid sheetname $n: must have at most $max_length characters. Found $(length(n))"))
+        throw(
+            XLSXError(
+                "Invalid sheetname $n: must have at most $max_length characters. Found $(length(n))",
+            ),
+        )
     end
     if occursin(r"[:\\/\?\*\[\]]+", n)
-        throw(XLSXError("Sheetname cannot contain characters: ':', '\\', '/', '?', '*', '[' or ']'."))
+        throw(
+            XLSXError(
+                "Sheetname cannot contain characters: ':', '\\', '/', '?', '*', '[' or ']'."
+            ),
+        )
     end
+    if startswith(n, '\'') || endswith(n, '\'')
+        throw(XLSXError("Sheetname `$n` cannot start or end with an apostrophe."))
+    end
+    if any(c -> _is_illegal_xml_char(c, false), n)
+        throw(
+            XLSXError(
+                "Sheetname $(repr(n)) contains a control character, which an Excel file cannot hold.",
+            ),
+        )
+    end
+    _same_sheetname(n, "History") &&
+        throw(XLSXError("Excel reserves the sheetname `History`: use another."))
+    return nothing
+end
+
+# Refuse a name another of the workbook's sheets has.
+function _check_new_sheetname(names, name::AbstractString)
+    any(n -> _same_sheetname(n, name), names) &&
+        throw(XLSXError("Sheetname $name is already in use."))
+    return nothing
 end
 
 # The next GUID from the file's seeded `rng` (see `uuid_rng`) not already in `used`.
@@ -376,7 +464,9 @@ function _sheet_uids(wb::Workbook)::Set{String}
     xf = get_xlsxfile(wb)
     uids = Set{String}()
     for s in wb.sheets
-        v = get(xf.data, get_relationship_target_by_id("xl", wb, s.relationship_id), nothing)
+        v = get(
+            xf.data, get_relationship_target_by_id("xl", wb, s.relationship_id), nothing
+        )
         isnothing(v) && continue
         root = v isa String ? xml_root_element(parse(v, XML.LazyNode)) : xml_root_element(v)
         uid = get_prefixed_attr(XML.attributes(root), "uid")   # `xr:uid`, under any prefix
@@ -389,61 +479,97 @@ end
 # the workbook relationship, the content-type override (for the file actually
 # written), and <sheets>. Returns the Worksheet entry; the caller adds a cache
 # if the sheet holds cells.
-function _register_sheet!(wb::Workbook, xdoc::XML.Node, name::AbstractString;
-                          dir::String, reltype::String, mime::String,
-                          default_name::String, pfx::String = "",
-                          dim::CellRange = CellRange("A1:A1"))::Worksheet
+function _register_sheet!(
+    wb::Workbook,
+    xdoc::XML.Node,
+    name::AbstractString;
+    dir::String,
+    reltype::String,
+    mime::String,
+    default_name::String,
+    pfx::String="",
+    dim::CellRange=CellRange("A1:A1"),
+)::Worksheet
     xf = get_xlsxfile(wb)
     _require_writable(xf, "add a sheet")
 
-    name = String(name)   # accept any AbstractString, e.g. a SubString (#498)
-    new_name = name
+    new_name = String(name)   # accept any AbstractString, e.g. a SubString (#498)
     existing = sheetnames(wb)
     i = 1
-    while new_name == "" || any(n -> _same_sheetname(n, new_name), existing)
-        new_name = (name == "" ? default_name : name * " ") * string(i)
+    while new_name == "" || (name == "" && any(n -> _same_sheetname(n, new_name), existing))
+        new_name = default_name * string(i)
         i += 1
     end
+    _check_new_sheetname(existing, new_name)
     check_valid_sheetname(new_name)
 
-    sheetId = maximum((ws.sheetId for ws in wb.sheets); init = 0) + 1
+    sheetId = maximum((ws.sheetId for ws in wb.sheets); init=0) + 1
 
     let root = xml_root_element(xdoc)
         # A copied sheet may already carry its uid under another prefix: replace that
         # one, as a second attribute in the same namespace would make the XML invalid.
         anames = String[first(p) for p in _atts_vector(root)]
-        i    = findfirst(k -> occursin(':', k) && !startswith(k, "xmlns:") && has_localname(k, "uid"), anames)
-        key  = isnothing(i) ? nothing : anames[i]
+        i = findfirst(
+            k -> occursin(':', k) && !startswith(k, "xmlns:") && has_localname(k, "uid"),
+            anames,
+        )
+        key = isnothing(i) ? nothing : anames[i]
         if isnothing(key)
-            haskey(root, "xmlns:xr") || (root["xmlns:xr"] = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision")
+            haskey(root, "xmlns:xr") || (
+                root["xmlns:xr"] = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision"
+            )
             key = "xr:uid"
         end
         root[key] = _unique_guid(wb.package.uuid_rng, _sheet_uids(wb))
     end
 
     j = 1
-    while haskey(xf.files, "$dir/sheet$j.xml") || haskey(xf.data, "$dir/sheet$j.xml"); j += 1; end
+    while haskey(xf.files, "$dir/sheet$j.xml") || haskey(xf.data, "$dir/sheet$j.xml")
+        j += 1
+    end
     xml_filename = "$dir/sheet$j.xml"
 
-    xf.files[xml_filename]     = true
-    xf.data[xml_filename]      = xdoc
+    xf.files[xml_filename] = true
+    xf.data[xml_filename] = xdoc
     xf.namespace[xml_filename] = pfx
 
     rId = add_relationship!(wb, xml_filename[4:end], reltype)
-    ws  = Worksheet(xf, sheetId, rId, new_name, dim, :visible)
+    ws = Worksheet(xf, sheetId, rId, new_name, dim, :visible)
     push!(wb.sheets, ws)
 
-    register_content_type!(xf, "[Content_Types].xml";
-                           tag = "Override", key = "PartName", val = "/$xml_filename", content_type = mime)
+    register_content_type!(
+        xf,
+        "[Content_Types].xml";
+        tag="Override",
+        key="PartName",
+        val="/$xml_filename",
+        content_type=mime,
+    )
     update_workbook_xml!(xf)
     return ws
 end
 
-function insertsheet!(wb::Workbook, xdoc::XML.Node, new_cache::WorksheetCache, sst_count::Int,
-                      pfx::String, name::AbstractString = ""; dim = CellRange("A1:A1"))::Worksheet
-    ws = _register_sheet!(wb, xdoc, name; dir = "xl/worksheets", reltype = REL_WORKSHEET,
-                          mime = MIME_WORKSHEET, default_name = "Sheet", pfx, dim)
-    ws.cache     = new_cache
+function insertsheet!(
+    wb::Workbook,
+    xdoc::XML.Node,
+    new_cache::WorksheetCache,
+    sst_count::Int,
+    pfx::String,
+    name::AbstractString="";
+    dim=CellRange("A1:A1"),
+)::Worksheet
+    ws = _register_sheet!(
+        wb,
+        xdoc,
+        name;
+        dir="xl/worksheets",
+        reltype=REL_WORKSHEET,
+        mime=MIME_WORKSHEET,
+        default_name="Sheet",
+        pfx,
+        dim,
+    )
+    ws.cache = new_cache
     ws.sst_count = sst_count
     return ws
 end
@@ -470,8 +596,12 @@ end
 # Delete the relationships part `rels_path` (of a part in `owner_dir`), then each part
 # it targeted that no other relationship still does. Some are shared: a pivot table's
 # cache definition belongs to the workbook too, and a slicer cache may serve several.
-function _delete_rels_and_orphans!(xf::XLSXFile, owner_dir::AbstractString, rels_path::AbstractString;
-                                   skip_type::Union{Nothing,String}=nothing)
+function _delete_rels_and_orphans!(
+    xf::XLSXFile,
+    owner_dir::AbstractString,
+    rels_path::AbstractString;
+    skip_type::Union{Nothing,String}=nothing,
+)
     targets = String[]
     for node in elements_with_tag(xml_root_element(xf.data[rels_path]), "Relationship")
         get_attr(node, "TargetMode") == "External" && continue  # e.g. hyperlinks — not a package part
@@ -487,15 +617,17 @@ function _delete_rels_and_orphans!(xf::XLSXFile, owner_dir::AbstractString, rels
     return nothing
 end
 
-add_override!(wb::Workbook, part::String, content::String) = add_override!(get_xlsxfile(wb), part, content)
+function add_override!(wb::Workbook, part::String, content::String)
+    return add_override!(get_xlsxfile(wb), part, content)
+end
 function add_override!(xf::XLSXFile, part::String, content::String)
     ctype_root = xml_root_element(xmlroot(xf, "[Content_Types].xml"))
-    XML.tag(ctype_root) != "Types" &&
-        throw(XLSXError("Malformed `[Content_Types].xml`: its root element is `$(XML.tag(ctype_root))`, not `Types`."))
-    override_node = XML.Element("Override";
-        PartName=part,
-        ContentType=content
+    XML.tag(ctype_root) != "Types" && throw(
+        XLSXError(
+            "Malformed `[Content_Types].xml`: its root element is `$(XML.tag(ctype_root))`, not `Types`.",
+        ),
     )
+    override_node = XML.Element("Override"; PartName=part, ContentType=content)
     push!(ctype_root, override_node)
     return nothing
 end
@@ -504,7 +636,9 @@ remove_override!(wb::Workbook, part::String) = remove_override!(get_xlsxfile(wb)
 function remove_override!(xf::XLSXFile, part::String)
     ctype_root = xml_root_element(xmlroot(xf, "[Content_Types].xml"))
     cont = XML.children(ctype_root)
-    idx = findfirst(i -> haskey(cont[i], "PartName") && cont[i]["PartName"] == part, eachindex(cont))
+    idx = findfirst(
+        i -> haskey(cont[i], "PartName") && cont[i]["PartName"] == part, eachindex(cont)
+    )
     idx !== nothing && _delete_child!(ctype_root, idx)
     return nothing
 end
@@ -514,7 +648,7 @@ end
 # each old position to its new one, or to `nothing` to leave it as it is.
 function _map_book_views!(f::Function, xf::XLSXFile)
     wbdoc = xmlroot(xf, "xl/workbook.xml")
-    i, j  = get_idces(wbdoc, "workbook", "bookViews")
+    i, j = get_idces(wbdoc, "workbook", "bookViews")
     isnothing(j) && return nothing
     for c in XML.children(wbdoc[i][j])
         localname(c) == "workbookView" || continue
@@ -528,7 +662,6 @@ function _map_book_views!(f::Function, xf::XLSXFile)
     end
     return nothing
 end
-
 
 """
     deletesheet!(ws::Worksheet) -> ::XLSXFile
@@ -625,24 +758,33 @@ XLSXFile("C:\\...\\general.xlsx") containing 10 Worksheets
 
 """
 deletesheet!(ws::Worksheet) = deletesheet!(get_workbook(ws), ws.name)
-deletesheet!(xl::XLSXFile, sheetId::Integer) = deletesheet!(get_workbook(xl), xl[sheetId].name)
+function deletesheet!(xl::XLSXFile, sheetId::Integer)
+    return deletesheet!(get_workbook(xl), xl[sheetId].name)
+end
 deletesheet!(xl::XLSXFile, name::AbstractString) = deletesheet!(get_workbook(xl), name)
 function deletesheet!(wb::Workbook, name::AbstractString)::XLSXFile
     hassheet(wb, name) || throw(XLSXError("Worksheet `$name` not found in workbook."))
     name = wb.sheets[_sheet_index(wb, name)].name    # the name as stored, whatever case was given
-    sheetcount(wb) > 1 || throw(XLSXError("`$name` is this workbook's only sheet. Cannot delete the only sheet!"))
+    sheetcount(wb) > 1 || throw(
+        XLSXError("`$name` is this workbook's only sheet. Cannot delete the only sheet!"),
+    )
     ischart = is_chartsheet(wb, name)
-    ischart || count(sh -> !is_chartsheet(wb, sh.name), wb.sheets) > 1 || throw(XLSXError(
-        "`$name` is this workbook's only worksheet. A workbook must keep at least one, " *
-        "even when it has chartsheets."))
+    ischart ||
+        count(sh -> !is_chartsheet(wb, sh.name), wb.sheets) > 1 ||
+        throw(
+            XLSXError(
+                "`$name` is this workbook's only worksheet. A workbook must keep at least one, " *
+                "even when it has chartsheets.",
+            ),
+        )
 
     xf = get_xlsxfile(wb)
 
     # Locate the sheet by its relationship's actual target, before anything is removed.
-    s          = findfirst(sh -> sh.name == name, wb.sheets)
-    pos        = s - 1                                    # 0-based position in <sheets>
-    sId        = wb.sheets[s].sheetId
-    rId        = wb.sheets[s].relationship_id
+    s = findfirst(sh -> sh.name == name, wb.sheets)
+    pos = s - 1                                    # 0-based position in <sheets>
+    sId = wb.sheets[s].sheetId
+    rId = wb.sheets[s].relationship_id
     sheet_path = get_worksheet_internal_file(wb.sheets[s])
 
     # Relationship and sheet list. Ids are unique, so the type needn't be checked.
@@ -669,7 +811,9 @@ end
 # so the charts can be emptied to match. A name defined by a formula keeps the
 # formula, with its references to the deleted sheet made #REF!. The sheet's own
 # names go with it.
-function _delete_sheet_names!(wb::Workbook, name::AbstractString, sId::Int)::Dict{String,String}
+function _delete_sheet_names!(
+    wb::Workbook, name::AbstractString, sId::Int
+)::Dict{String,String}
     missing_ref = _missing_sheet_ref(name)
     # A formula name with its references to the sheet made #REF!; `nothing` if it has none.
     function dead_formula_value(v)
@@ -680,7 +824,7 @@ function _delete_sheet_names!(wb::Workbook, name::AbstractString, sId::Int)::Dic
     dead_xlchart = Dict{String,String}()
     for (k, v) in collect(wb.workbook_names)
         dv = dead_formula_value(v)
-        isnothing(dv) || (wb.workbook_names[k] = dv; continue)
+        isnothing(dv) || (wb.workbook_names[k]=dv; continue)
         v.value isa DefinedNameRangeTypes && v.value.sheet == name || continue
         if startswith(k, "_xlchart.")
             dead_xlchart[k] = string(v.value)
@@ -707,12 +851,14 @@ end
 # drawings); everything else the sheet's rels hold belongs to this sheet alone and
 # is removed recursively. Worksheets and chartsheets alike: a chartsheet's rels
 # hold only its drawing.
-function _delete_sheet_parts!(xf::XLSXFile, name::AbstractString, sheet_path::AbstractString)
+function _delete_sheet_parts!(
+    xf::XLSXFile, name::AbstractString, sheet_path::AbstractString
+)
     _delete_sheet_drawing!(xf, name, sheet_path)
     sheet_dir = first(_split_zip_path(sheet_path))
     sheet_rels = _sheet_rels_path(sheet_path)
     if haskey(xf.data, sheet_rels)
-        _delete_rels_and_orphans!(xf, sheet_dir, sheet_rels; skip_type = REL_DRAWING)
+        _delete_rels_and_orphans!(xf, sheet_dir, sheet_rels; skip_type=REL_DRAWING)
     end
     for store in (xf.files, xf.data)
         delete!(store, sheet_rels)
@@ -724,7 +870,9 @@ function _delete_sheet_parts!(xf::XLSXFile, name::AbstractString, sheet_path::Ab
     return nothing
 end
 
-function _delete_sheet_drawing!(xf::XLSXFile, name::AbstractString, sheet_path::AbstractString)
+function _delete_sheet_drawing!(
+    xf::XLSXFile, name::AbstractString, sheet_path::AbstractString
+)
     drawing_path = _drawing_path_for_sheet(xf, sheet_path)
     drawing_path === nothing && return nothing
     drawing_rels = _sheet_rels_path(drawing_path)
@@ -744,15 +892,22 @@ function _delete_sheet_drawing!(xf::XLSXFile, name::AbstractString, sheet_path::
 end
 
 _sheet_to_move(wb::Workbook, s::AbstractString) = getsheet(wb, String(s))
-_sheet_to_move(::Workbook, s::Bool) =
-    throw(XLSXError("A sheet must be given as a name, a position or a Worksheet, not `$s`."))
+function _sheet_to_move(::Workbook, s::Bool)
+    return throw(
+        XLSXError("A sheet must be given as a name, a position or a Worksheet, not `$s`.")
+    )
+end
 function _sheet_to_move(wb::Workbook, s::Integer)
-    1 <= s <= sheetcount(wb) ||
-        throw(XLSXError("$(get_xlsxfile(wb).source) has no sheet $s: it has $(sheetcount(wb)) sheet(s)."))
+    1 <= s <= sheetcount(wb) || throw(
+        XLSXError(
+            "$(get_xlsxfile(wb).source) has no sheet $s: it has $(sheetcount(wb)) sheet(s).",
+        ),
+    )
     return getsheet(wb, Int(s))
 end
 function _sheet_to_move(wb::Workbook, s::Worksheet)
-    any(w -> w === s, wb.sheets) || throw(XLSXError("Worksheet `$(s.name)` is not in this workbook."))
+    any(w -> w === s, wb.sheets) ||
+        throw(XLSXError("Worksheet `$(s.name)` is not in this workbook."))
     return s
 end
 
@@ -806,11 +961,14 @@ julia> XLSX.sheetnames(xf)
 movesheet!(ws::Worksheet; kw...) = movesheet!(get_workbook(ws), ws; kw...)
 movesheet!(xf::XLSXFile, sheet; kw...) = movesheet!(get_workbook(xf), sheet; kw...)
 function movesheet!(wb::Workbook, sheet; before=nothing, after=nothing)::XLSXFile
-    isnothing(before) == isnothing(after) &&
-        throw(XLSXError("Give exactly one of `before` or `after` to say where to move the sheet."))
+    isnothing(before) == isnothing(after) && throw(
+        XLSXError(
+            "Give exactly one of `before` or `after` to say where to move the sheet."
+        ),
+    )
     xf = get_xlsxfile(wb)
     _require_writable(xf, "move a sheet")
-    ws     = _sheet_to_move(wb, sheet)
+    ws = _sheet_to_move(wb, sheet)
     target = _sheet_to_move(wb, something(before, after))
     ws === target && return xf
 
@@ -819,7 +977,11 @@ function movesheet!(wb::Workbook, sheet; before=nothing, after=nothing)::XLSXFil
     t = findfirst(w -> w === target, wb.sheets)
     insert!(wb.sheets, isnothing(before) ? t + 1 : t, ws)
 
-    _map_book_views!(t -> 0 <= t < length(old_order) ? findfirst(s -> s === old_order[t + 1], wb.sheets) - 1 : nothing, xf)
+    _map_book_views!(t -> if 0 <= t < length(old_order)
+        findfirst(s -> s === old_order[t + 1], wb.sheets) - 1
+    else
+        nothing
+    end, xf)
     update_workbook_xml!(xf)
     return xf
 end

@@ -96,7 +96,7 @@ become `#REF!` too.
 Some deletions are refused, because a table can't be left without them:
 
 - its header row, without the rest of the table;
-- its totals row: remove it with [`XLSX.removetotals!`](@ref) first;
+- its totals row: remove it with [`XLSX.deletetotals!`](@ref) first;
 - all its data rows: a table keeps at least one.
 
 ## Pivot tables on the sheet

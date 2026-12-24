@@ -91,7 +91,15 @@ A resolved series reference: a `SheetCellRef`, `SheetCellRange`, `SheetRowRange`
 reference with `#REF!`; or `nothing` where the series has no reference of that
 kind or it could not be resolved.
 """
-const ChartRange = Union{Nothing,CellErrorType,SheetCellRef,SheetCellRange,SheetRowRange,SheetColumnRange,NonContiguousRange}
+const ChartRange = Union{
+    Nothing,
+    CellErrorType,
+    SheetCellRef,
+    SheetCellRange,
+    SheetRowRange,
+    SheetColumnRange,
+    NonContiguousRange,
+}
 
 """
     ChartRanges
@@ -111,7 +119,6 @@ const ChartRanges = @NamedTuple{
     values::ChartRange,
     bubble_sizes::ChartRange,
 }
-
 
 """
     AbstractChart
@@ -300,7 +307,7 @@ Anything that can specify a color where one is written: a parsed
 The parser only ever produces `DrawingColor`, so a value read from a file is
 always that. The other two exist for construction.
 """
-const ColorSpec = Union{DrawingColor, SchemeColor, String}
+const ColorSpec = Union{DrawingColor,SchemeColor,String}
 
 # A value from a fixed list of words, such as a dash or an underline, is held as a Symbol.
 # The keyword constructors below take a String as well.
@@ -349,8 +356,9 @@ A fill read from a file carries a DrawingColor with `rgb` resolved; one built
 by hand may carry a SchemeColor or a string, which has no resolved value until
 it is written and read back.
 """
-DrawingFill(kind::Symbol; fgcolor = nothing, bgcolor = nothing, preset = nothing) =
-    DrawingFill(kind, fgcolor, bgcolor, _word(preset), nothing)
+function DrawingFill(kind::Symbol; fgcolor=nothing, bgcolor=nothing, preset=nothing)
+    return DrawingFill(kind, fgcolor, bgcolor, _word(preset), nothing)
+end
 
 """
     DrawingLine
@@ -386,9 +394,26 @@ struct DrawingLine
     raw::Union{Nothing,XML.Node}
 end
 
-DrawingLine(; fill = nothing, width = nothing, dash = nothing, cap = nothing,
-              compound = nothing, join = nothing, miter_limit = nothing) =
-    DrawingLine(fill, width, _word(dash), _word(cap), _word(compound), _word(join), miter_limit, nothing)
+function DrawingLine(;
+    fill=nothing,
+    width=nothing,
+    dash=nothing,
+    cap=nothing,
+    compound=nothing,
+    join=nothing,
+    miter_limit=nothing,
+)
+    return DrawingLine(
+        fill,
+        width,
+        _word(dash),
+        _word(cap),
+        _word(compound),
+        _word(join),
+        miter_limit,
+        nothing,
+    )
+end
 
 """
     DrawingShapeProps
@@ -472,13 +497,42 @@ struct DrawingRunProps
     raw::Union{Nothing,XML.Node}
 end
 
-DrawingRunProps(; lang = nothing, size = nothing, bold = nothing, italic = nothing,
-                  under = nothing, strike = nothing, caps = nothing,
-                  baseline = nothing, kern = nothing, spacing = nothing,
-                  fill = nothing, line = nothing,
-                  latin = nothing, ea = nothing, cs = nothing) =
-    DrawingRunProps(lang, size, bold, italic, _word(under), _word(strike), _word(caps), baseline,
-                    kern, spacing, fill, line, latin, ea, cs, nothing)
+function DrawingRunProps(;
+    lang=nothing,
+    size=nothing,
+    bold=nothing,
+    italic=nothing,
+    under=nothing,
+    strike=nothing,
+    caps=nothing,
+    baseline=nothing,
+    kern=nothing,
+    spacing=nothing,
+    fill=nothing,
+    line=nothing,
+    latin=nothing,
+    ea=nothing,
+    cs=nothing,
+)
+    return DrawingRunProps(
+        lang,
+        size,
+        bold,
+        italic,
+        _word(under),
+        _word(strike),
+        _word(caps),
+        baseline,
+        kern,
+        spacing,
+        fill,
+        line,
+        latin,
+        ea,
+        cs,
+        nothing,
+    )
+end
 
 """
     DrawingParaProps
@@ -502,14 +556,32 @@ struct DrawingParaProps
     raw::Union{Nothing,XML.Node}
 end
 
-DrawingParaProps(; align = nothing, level = nothing,
-                   marginleft = nothing, marginright = nothing, indent = nothing,
-                   rtl = nothing, linespacing = nothing,
-                   spacebefore = nothing, spaceafter = nothing,
-                   defprops = nothing) =
-    DrawingParaProps(_word(align), level, marginleft, marginright, indent, rtl,
-                     linespacing, spacebefore, spaceafter, defprops, nothing)
-
+function DrawingParaProps(;
+    align=nothing,
+    level=nothing,
+    marginleft=nothing,
+    marginright=nothing,
+    indent=nothing,
+    rtl=nothing,
+    linespacing=nothing,
+    spacebefore=nothing,
+    spaceafter=nothing,
+    defprops=nothing,
+)
+    return DrawingParaProps(
+        _word(align),
+        level,
+        marginleft,
+        marginright,
+        indent,
+        rtl,
+        linespacing,
+        spacebefore,
+        spaceafter,
+        defprops,
+        nothing,
+    )
+end
 
 """
     DrawingRun
@@ -531,9 +603,9 @@ end
 One run of text. `kind` is `:run`, `:br` (line-break) or `:fld` (field); a break carries `"\\n"` as
 its text.
 """
-DrawingRun(text::AbstractString; props = nothing, kind::Symbol = :run) =
-    DrawingRun(kind, String(text), props, nothing)
-
+function DrawingRun(text::AbstractString; props=nothing, kind::Symbol=:run)
+    return DrawingRun(kind, String(text), props, nothing)
+end
 
 """
     DrawingParagraph
@@ -557,10 +629,13 @@ in a string is a line break within the paragraph: the string becomes one run
 per line with an `a:br` between them, as Excel writes Shift+Enter. To start a
 new paragraph instead, pass separate paragraphs to [`DrawingText`](@ref).
 """
-DrawingParagraph(runs::Union{DrawingRun,AbstractString}...;
-                 props = nothing, endprops = nothing) =
-    DrawingParagraph(props, DrawingRun[x for r in runs for x in _as_runs(r)],
-                     endprops, nothing)
+function DrawingParagraph(
+    runs::Union{DrawingRun,AbstractString}...; props=nothing, endprops=nothing
+)
+    return DrawingParagraph(
+        props, DrawingRun[x for r in runs for x in _as_runs(r)], endprops, nothing
+    )
+end
 
 # A line break in user text: \r\n, a lone \r, or \n. XML parsers normalise all
 # three to \n, so treating them alike keeps a stray \r out of the written text.
@@ -577,7 +652,7 @@ function _as_runs(s::AbstractString)
     occursin(_NEWLINE, s) || return (DrawingRun(s),)
     out = DrawingRun[]
     for (i, piece) in enumerate(split(s, _NEWLINE))
-        i > 1 && push!(out, DrawingRun("\n"; kind = :br))
+        i > 1 && push!(out, DrawingRun("\n"; kind=:br))
         isempty(piece) || push!(out, DrawingRun(piece))
     end
     return out
@@ -591,7 +666,7 @@ function _as_runs(rts::RichTextString)
     for r in rts.runs
         props = _rich_run_props(r.atts)
         for (i, piece) in enumerate(split(r.text, _NEWLINE))
-            i > 1 && push!(out, DrawingRun("\n"; kind = :br, props))
+            i > 1 && push!(out, DrawingRun("\n"; kind=:br, props))
             isempty(piece) || push!(out, DrawingRun(piece; props))
         end
     end
@@ -602,13 +677,18 @@ end
 # takes the props of the run its newline fell in as its end-of-paragraph props.
 function _as_paragraphs(rts::RichTextString)
     paras = DrawingParagraph[]
-    runs  = DrawingRun[]
+    runs = DrawingRun[]
     props = nothing
     for r in rts.runs
         props = _rich_run_props(r.atts)
         for (i, piece) in enumerate(split(r.text, _NEWLINE))
             if i > 1
-                push!(paras, DrawingParagraph(nothing, runs, isempty(runs) ? props : nothing, nothing))
+                push!(
+                    paras,
+                    DrawingParagraph(
+                        nothing, runs, isempty(runs) ? props : nothing, nothing
+                    ),
+                )
                 runs = DrawingRun[]
             end
             isempty(piece) || push!(runs, DrawingRun(piece; props))
@@ -618,10 +698,23 @@ function _as_paragraphs(rts::RichTextString)
     return paras
 end
 
-_rich_flag(v, name) = v in (true, 1) ? true : v in (false, 0) ? false :
-    throw(XLSXError("Rich text attribute `:$name` is `true` or `false`, not `$(repr(v))`."))
+function _rich_flag(v, name)
+    if v in (true, 1)
+        true
+    elseif v in (false, 0)
+        false
+    else
+        throw(
+            XLSXError(
+                "Rich text attribute `:$name` is `true` or `false`, not `$(repr(v))`."
+            ),
+        )
+    end
+end
 
-const _VERTALIGN_BASELINE = Dict("superscript" => 0.30, "subscript" => -0.25, "baseline" => 0.0)
+const _VERTALIGN_BASELINE = Dict(
+    "superscript" => 0.30, "subscript" => -0.25, "baseline" => 0.0
+)
 
 """
     _rich_run_props(atts) -> Union{Nothing,DrawingRunProps}
@@ -633,26 +726,32 @@ run reads as written even where the element's default is, say, bold.
 function _rich_run_props(atts)
     (isnothing(atts) || isempty(atts)) && return nothing
     kw = Dict{Symbol,Any}()
-    haskey(atts, :bold)   && (kw[:bold]   = _rich_flag(atts[:bold], :bold))
+    haskey(atts, :bold) && (kw[:bold] = _rich_flag(atts[:bold], :bold))
     haskey(atts, :italic) && (kw[:italic] = _rich_flag(atts[:italic], :italic))
-    haskey(atts, :under)  && (kw[:under]  = _rich_flag(atts[:under], :under) ? :sng : :none)
-    haskey(atts, :strike) && (kw[:strike] = _rich_flag(atts[:strike], :strike) ? :sngStrike : :noStrike)
+    haskey(atts, :under) && (kw[:under] = _rich_flag(atts[:under], :under) ? :sng : :none)
+    haskey(atts, :strike) &&
+        (kw[:strike] = _rich_flag(atts[:strike], :strike) ? :sngStrike : :noStrike)
     if haskey(atts, :vertAlign)
         va = string(atts[:vertAlign])
-        haskey(_VERTALIGN_BASELINE, va) || throw(XLSXError(
-            "Rich text attribute `:vertAlign` is \"superscript\", \"subscript\" or \"baseline\", not `$(repr(atts[:vertAlign]))`."))
+        haskey(_VERTALIGN_BASELINE, va) || throw(
+            XLSXError(
+                "Rich text attribute `:vertAlign` is \"superscript\", \"subscript\" or \"baseline\", not `$(repr(atts[:vertAlign]))`.",
+            ),
+        )
         kw[:baseline] = _VERTALIGN_BASELINE[va]
     end
-    haskey(atts, :size)  && (kw[:size]  = convert(Float64, atts[:size]))
-    haskey(atts, :name)  && (kw[:latin] = string(atts[:name]))
-    haskey(atts, :color) && (kw[:fill]  = DrawingFill(:solid; fgcolor = _rich_fgcolor(atts[:color])))
+    haskey(atts, :size) && (kw[:size] = convert(Float64, atts[:size]))
+    haskey(atts, :name) && (kw[:latin] = string(atts[:name]))
+    haskey(atts, :color) &&
+        (kw[:fill] = DrawingFill(:solid; fgcolor=_rich_fgcolor(atts[:color])))
     return DrawingRunProps(; kw...)
 end
 
 # A run color as a chart fill color: theme colors stay theme colors.
 _rich_fgcolor(c::SchemeColor) = c
-_rich_fgcolor(c::Union{AbstractString,Symbol}) =
-    Symbol(c) in SCHEME_TOKENS ? SchemeColor(Symbol(c)) : get_color(c)
+function _rich_fgcolor(c::Union{AbstractString,Symbol})
+    return Symbol(c) in SCHEME_TOKENS ? SchemeColor(Symbol(c)) : get_color(c)
+end
 _rich_fgcolor(c) = get_color(c)
 
 """
@@ -684,18 +783,44 @@ struct DrawingBodyProps
     raw::Union{Nothing,XML.Node}
 end
 
-DrawingBodyProps(; rotation = nothing, vertical = nothing, wrap = nothing,
-                   anchor = nothing, anchorctr = nothing, upright = nothing,
-                   spcfirstlastpara = nothing, vertoverflow = nothing,
-                   horzoverflow = nothing,
-                   insetleft = nothing, insettop = nothing,
-                   insetright = nothing, insetbottom = nothing,
-                   autofit = nothing, fontscale = nothing,
-                   linespacereduction = nothing) =
-    DrawingBodyProps(rotation, _word(vertical), _word(wrap), _word(anchor), anchorctr, upright,
-                     spcfirstlastpara, _word(vertoverflow), _word(horzoverflow),
-                     insetleft, insettop, insetright, insetbottom,
-                     autofit, fontscale, linespacereduction, nothing)
+function DrawingBodyProps(;
+    rotation=nothing,
+    vertical=nothing,
+    wrap=nothing,
+    anchor=nothing,
+    anchorctr=nothing,
+    upright=nothing,
+    spcfirstlastpara=nothing,
+    vertoverflow=nothing,
+    horzoverflow=nothing,
+    insetleft=nothing,
+    insettop=nothing,
+    insetright=nothing,
+    insetbottom=nothing,
+    autofit=nothing,
+    fontscale=nothing,
+    linespacereduction=nothing,
+)
+    return DrawingBodyProps(
+        rotation,
+        _word(vertical),
+        _word(wrap),
+        _word(anchor),
+        anchorctr,
+        upright,
+        spcfirstlastpara,
+        _word(vertoverflow),
+        _word(horzoverflow),
+        insetleft,
+        insettop,
+        insetright,
+        insetbottom,
+        autofit,
+        fontscale,
+        linespacereduction,
+        nothing,
+    )
+end
 
 """
     DrawingText
@@ -726,11 +851,16 @@ per line, so the two forms below are the same text body:
     DrawingText(DrawingParagraph("Revenue", DrawingRun(" 2026",
                     props = DrawingRunProps(bold = true))))
 """
-DrawingText(paras::Union{DrawingParagraph,AbstractString}...;
-            body = nothing, liststyle = nothing) =
-    DrawingText(body, liststyle,
-                DrawingParagraph[q for p in paras for q in _as_paragraphs(p)],
-                nothing)
+function DrawingText(
+    paras::Union{DrawingParagraph,AbstractString}...; body=nothing, liststyle=nothing
+)
+    return DrawingText(
+        body,
+        liststyle,
+        DrawingParagraph[q for p in paras for q in _as_paragraphs(p)],
+        nothing,
+    )
+end
 
 """
     ChartMarker
@@ -1008,16 +1138,37 @@ const SchemaKey = Tuple{String,String}
 # Chart and ChartEx are handles, compared by package and path in discovery.jl;
 # ChartGroup is its key alone and SchemeColor normalizes its token, so both define
 # their own.
-for T in (ChartRef, ChartSeries, ChartAxis, ChartDataPoint, ChartDataLabel, ChartTrendline,
-          ChartErrorBars, ChartMarker, ChartUpDownBars,
-          ChartExDimension, ChartExData, ChartExBinning,
-          DrawingColor, DrawingFill, DrawingLine, DrawingShapeProps, DrawingText,
-          DrawingBodyProps, DrawingParagraph, DrawingParaProps, DrawingRun, DrawingRunProps)
+for T in (
+    ChartRef,
+    ChartSeries,
+    ChartAxis,
+    ChartDataPoint,
+    ChartDataLabel,
+    ChartTrendline,
+    ChartErrorBars,
+    ChartMarker,
+    ChartUpDownBars,
+    ChartExDimension,
+    ChartExData,
+    ChartExBinning,
+    DrawingColor,
+    DrawingFill,
+    DrawingLine,
+    DrawingShapeProps,
+    DrawingText,
+    DrawingBodyProps,
+    DrawingParagraph,
+    DrawingParaProps,
+    DrawingRun,
+    DrawingRunProps,
+)
     @eval begin
         Base.:(==)(a::$T, b::$T) =
             all(f -> f === :raw || isequal(getfield(a, f), getfield(b, f)), fieldnames($T))
-        Base.hash(x::$T, h::UInt) =
-            foldl((h, f) -> f === :raw ? h : hash(getfield(x, f), h), fieldnames($T);
-                  init = hash($(QuoteNode(nameof(T))), h))
+        Base.hash(x::$T, h::UInt) = foldl(
+            (h, f) -> f === :raw ? h : hash(getfield(x, f), h),
+            fieldnames($T);
+            init=hash($(QuoteNode(nameof(T))), h),
+        )
     end
 end

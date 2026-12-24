@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **Changed:** errors print as `SpreadsheetError: …` instead of `XLSXError: …`. `XLSXError` is still the type to catch or test for, as in `e isa XLSX.XLSXError`, and `e.msg` still holds the message. Code that looks for `XLSXError` in the printed text no longer finds it. The wording of some messages has changed, such as those for a table too large for a sheet
+- **Changed:** `CellRef`s and `CellRange`s sort by row, then by column: `A1`, `B1`, `A2`, `A10`. Before, they sorted as text, with `A10` before `A2`
+- **Changed:** a `DataTable` displays as `DataTable with 2 columns and 3 rows.`, without `XLSX.` in front. The types of cell references show as `XLSX.SheetCore.CellRange` and so on, as in `Vector{XLSX.SheetCore.CellRange}`. `XLSX.CellRange` is the same type
+- Cell references, table reading, number formats and other code that doesn't depend on the file format is now in a module, `XLSX.SheetCore`, that OpenDocumentSpreadsheets.jl has an identical copy of. It is internal: use the names in `XLSX`, as before
+- **Changed:** functions that remove something are all named `delete…`: `deleteAutoFilter`, `deleteCheckbox`, `deleteHeaderFooter`, `deleteIgnoredErrors`, `deleteMergedCells`, `deletePanes`, `deletePrintArea`, `deletePrintTitles`, `deleteTabColor`, `deletetotals!` and `deleteConditionalFormats`. The older names (`remove…`, and `clearConditionalFormats`) still work, as the same functions
+- **Breaking:** `getRowHeight` of an empty row is `nothing`, as for any row with no height set. Before, it was `-1`
+- Comments, threaded comments, hyperlinks, images, `getDataValidation` and `getConditionalFormats` take a workbook and a reference with its sheet, as in `addComment(xf, "Sheet1!A1", "text")`
+- `getRowHeight(ws, 3)`, and `getColumnWidth(ws, "C")` or `getColumnWidth(ws, 3)`, take a row or column on its own
+- `getConditionalFormats(ws, "A1:B10")` gives only the conditional formats that apply to any of those cells
+- `readtransposedtable` reads from an `IO`, and takes a sheet's number, as `readtable` does
+- `setdata!` and `getSparklines` are exported. `Cell`, `EmptyCell`, `TableRow` and `get_dimension` are public
+- **Fix:** `openxlsx` with a `do` block, given an `IO` to change, leaves it as it was if saving fails. Before, it was emptied first, and what it held was lost
+- **Changed:** a cell off the sheet, such as `ws[0, 1]`, row 1048577 or `CellRef("XFE1")`, is an error. Before, writing one was accepted, and saving could then make a file Excel can't open, or never finish
+- **Changed:** `addsheet!`, `copysheet!` and `streamxlsx`, given the name of a sheet already in the workbook, throw an `XLSXError`, as `renamesheet!` does. Before, they quietly added a number to the name. A sheet given no name still gets one that isn't in use
+- **Changed:** sheet names Excel refuses are errors: one that starts or ends with an apostrophe, that holds a control character, or `History`
+- **Fix:** dates from 1900-01-01 to 1900-02-28 are written and read as Excel numbers them. Before, they were a day out: 1900-01-01 showed in Excel as 2 January. **Changed:** a date before 1900-01-01, or before 1904-01-01 in a workbook using the 1904 date system, is an error, as Excel can't show one. Before, it was written as a negative number
+- **Fix:** control characters, which XML can't hold, are left out of comments, formulas, defined names, properties, number formats, rich text and chart titles, as they are from other cell text. Before, Excel couldn't open the file
+- `getColumnWidth`, `getRowHeight`, `getMergedCells`, `isMergedCell` and `getMergedBaseCell` work on a file open only for reading. Before, they were errors
+- **Fix:** `getFont`, `getColumnWidth` and the other functions that read formatting take a name scoped to the sheet, as those that set it do, and a name on a sheet called something like `O'Brien`. Before, both were errors
+- **Fix:** `getText` works on number formats with more than 3 decimals of a second, such as `ss.0000`. Before, it was a `BoundsError`
+- **Fix:** a true or false cell saved as `true` or `false`, rather than `1` or `0`, is read. Before, it was an error
+- **Fix:** writing an integer too large for an `Int64` is an `XLSXError` that says so. Before, it was an `InexactError`
+- Code nothing used is removed, and the longest functions are split. Nothing changes for code that uses the package
 - **Breaking:** chart settings that are one of a fixed list of words, such as a line's `dash` or a font's `under`, read back as a `Symbol`, as they are set. Before, they were a `String`. **Code such as `line.dash == "dash"` now gives `false`, with no error.** The *Migration Guide* lists the fields
 - **Breaking:** the `value_type` of error bars is `:fixed`, `:percent` or `:range`, as `setSeriesErrorBars` takes. Before, it was `:fixedVal`, `:percentage` or `:cust`
 - **Breaking:** `chartType`, `chartSchema`, `chart.title`, `chart.series` and `chart.charttypes`, deprecated in v0.13.0, are removed. Use `getChartType`, `getChartSchema`, `getChartTitle`, `getChartSeries` and `getChartTypes`
@@ -16,7 +39,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Fix:** `:x` and `:y` find the axes of charts made by openpyxl, which records both as being on the left, and titles given to them are turned the right way. Before, both were errors
 - **Fix:** chart and axis titles can be set in files made by LibreOffice, and in files with no theme, such as Apache POI's. Before, both were errors. Theme colors in a file with no theme are read as those Excel 365 gives it
 - **Changed:** a chart function used on a chart it isn't for, such as `setAxisMax` on a waterfall chart, throws an `XLSXError` that says which charts it is for. Before, it was a `MethodError`. Errors about markers, gap widths and axis units name the kind of chart or axis instead of its XML
-- **Fix:** on 32-bit Julia, `:x`, `:y` and the other axis positions work on charts whose axis ids are past 2³¹, as Excel often writes them. Before, they could be an `InexactError`
+- **Fix:** on 32-bit Julia, `:x`, `:y` and the other axis positions work on charts whose axis ids are past 2³¹, which the file format allows. Before, they could be an `InexactError`
 - `setSeriesRange` changes the cells a series of a chart plots, its categories or its bubble sizes, and keeps its name and formatting
 - `refreshChartData` updates a chart's own copy of the cells it plots, for one chart, a sheet or a workbook, so that `getChartData` and programs other than Excel see values changed since. It doesn't calculate formulas
 - `addSeries` and `addChartEx` take categories in several columns, or several rows, as levels

@@ -162,13 +162,13 @@ XLSX.setTabColor(xf["Summary"], "FF0000")   # or "red", :accent2, ...
 
 The colour can be given in any of the forms described in
 [Specifying colors](@ref). [`XLSX.getTabColor`](@ref) returns it as an
-`"FFRRGGBB"` hex string, and [`XLSX.removeTabColor`](@ref) removes it:
+`"FFRRGGBB"` hex string, and [`XLSX.deleteTabColor`](@ref) removes it:
 
 ```jldoctest tab; setup = :(import XLSX; xf = XLSX.newxlsx("Summary"); XLSX.setTabColor(xf["Summary"], "FF0000"))
 julia> XLSX.getTabColor(xf["Summary"])
 "FFFF0000"
 
-julia> XLSX.removeTabColor(xf["Summary"])
+julia> XLSX.deleteTabColor(xf["Summary"])
 true
 ```
 

@@ -58,9 +58,15 @@
     @test !XLSX.is_valid_non_contiguous_range("Sheet1!B3")
     @test !XLSX.is_valid_non_contiguous_range("Sheet1!B3:C6")
 
-    @test in(XLSX.SheetCellRef("Sheet1!A1"), XLSX.NonContiguousRange("Sheet1!A1,Sheet1!B2")) == true
-    @test in(XLSX.SheetCellRef("Sheet1!B2"), XLSX.NonContiguousRange("Sheet1!A1,Sheet1!B2")) == true
-    @test in(XLSX.SheetCellRef("Sheet1!A2"), XLSX.NonContiguousRange("Sheet1!A1,Sheet1!B2")) == false
+    @test in(
+        XLSX.SheetCellRef("Sheet1!A1"), XLSX.NonContiguousRange("Sheet1!A1,Sheet1!B2")
+    ) == true
+    @test in(
+        XLSX.SheetCellRef("Sheet1!B2"), XLSX.NonContiguousRange("Sheet1!A1,Sheet1!B2")
+    ) == true
+    @test in(
+        XLSX.SheetCellRef("Sheet1!A2"), XLSX.NonContiguousRange("Sheet1!A1,Sheet1!B2")
+    ) == false
 
     ncrng_mixed = XLSX.NonContiguousRange("Sheet1!A1,Sheet1!C3:E5")
     @test in(XLSX.SheetCellRef("Sheet1!D4"), ncrng_mixed) == true  # interior of the range piece
@@ -95,9 +101,213 @@
         @test XLSX.row_number(cn) == XLSX.EXCEL_MAX_ROWS
         @test XLSX.column_number(cn) == XLSX.EXCEL_MAX_COLS
 
-        v_column_numbers = [1, 15, 22, 23, 24, 25, 26, 27, 28, 29, 30, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 284, 285, 286, 287, 288, 289, 296, 297, 299, 300, 301, 700, 701, 702, 703, 704, 705, 706, 727, 728, 729, 730, 731, 1008, 1013, 1014, 1015, 1016, 1017, 1018, 1023, 1024, 1376, 1377, 1378, 1379, 1380, 1381, 3379, 3380, 3381, 3382, 3383, 3403, 3404, 3405, 3406, 3407, 16250, 16251, 16354, 16355, 16384]
+        v_column_numbers = [
+            1,
+            15,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            74,
+            75,
+            76,
+            77,
+            78,
+            79,
+            80,
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            284,
+            285,
+            286,
+            287,
+            288,
+            289,
+            296,
+            297,
+            299,
+            300,
+            301,
+            700,
+            701,
+            702,
+            703,
+            704,
+            705,
+            706,
+            727,
+            728,
+            729,
+            730,
+            731,
+            1008,
+            1013,
+            1014,
+            1015,
+            1016,
+            1017,
+            1018,
+            1023,
+            1024,
+            1376,
+            1377,
+            1378,
+            1379,
+            1380,
+            1381,
+            3379,
+            3380,
+            3381,
+            3382,
+            3383,
+            3403,
+            3404,
+            3405,
+            3406,
+            3407,
+            16250,
+            16251,
+            16354,
+            16355,
+            16384,
+        ]
 
-        v_column_names = ["A", "O", "V", "W", "X", "Y", "Z", "AA", "AB", "AC", "AD", "AL", "AM", "AN", "AO", "AP", "AQ", "AR", "AS", "AT", "AU", "AV", "AW", "AX", "AY", "AZ", "BA", "BB", "BC", "BD", "BE", "BF", "BG", "BH", "BI", "BV", "BW", "BX", "BY", "BZ", "CA", "CB", "CC", "CD", "CE", "CF", "CG", "CH", "JX", "JY", "JZ", "KA", "KB", "KC", "KJ", "KK", "KM", "KN", "KO", "ZX", "ZY", "ZZ", "AAA", "AAB", "AAC", "AAD", "AAY", "AAZ", "ABA", "ABB", "ABC", "ALT", "ALY", "ALZ", "AMA", "AMB", "AMC", "AMD", "AMI", "AMJ", "AZX", "AZY", "AZZ", "BAA", "BAB", "BAC", "DYY", "DYZ", "DZA", "DZB", "DZC", "DZW", "DZX", "DZY", "DZZ", "EAA", "WZZ", "XAA", "XDZ", "XEA", "XFD"]
+        v_column_names = [
+            "A",
+            "O",
+            "V",
+            "W",
+            "X",
+            "Y",
+            "Z",
+            "AA",
+            "AB",
+            "AC",
+            "AD",
+            "AL",
+            "AM",
+            "AN",
+            "AO",
+            "AP",
+            "AQ",
+            "AR",
+            "AS",
+            "AT",
+            "AU",
+            "AV",
+            "AW",
+            "AX",
+            "AY",
+            "AZ",
+            "BA",
+            "BB",
+            "BC",
+            "BD",
+            "BE",
+            "BF",
+            "BG",
+            "BH",
+            "BI",
+            "BV",
+            "BW",
+            "BX",
+            "BY",
+            "BZ",
+            "CA",
+            "CB",
+            "CC",
+            "CD",
+            "CE",
+            "CF",
+            "CG",
+            "CH",
+            "JX",
+            "JY",
+            "JZ",
+            "KA",
+            "KB",
+            "KC",
+            "KJ",
+            "KK",
+            "KM",
+            "KN",
+            "KO",
+            "ZX",
+            "ZY",
+            "ZZ",
+            "AAA",
+            "AAB",
+            "AAC",
+            "AAD",
+            "AAY",
+            "AAZ",
+            "ABA",
+            "ABB",
+            "ABC",
+            "ALT",
+            "ALY",
+            "ALZ",
+            "AMA",
+            "AMB",
+            "AMC",
+            "AMD",
+            "AMI",
+            "AMJ",
+            "AZX",
+            "AZY",
+            "AZZ",
+            "BAA",
+            "BAB",
+            "BAC",
+            "DYY",
+            "DYZ",
+            "DZA",
+            "DZB",
+            "DZC",
+            "DZW",
+            "DZX",
+            "DZY",
+            "DZZ",
+            "EAA",
+            "WZZ",
+            "XAA",
+            "XDZ",
+            "XEA",
+            "XFD",
+        ]
 
         @assert length(v_column_names) == length(v_column_numbers) "Test script is wrong."
 
@@ -169,7 +379,8 @@
     @test ref.rng == XLSX.CellRange("A1:B4")
     @test_throws XLSX.XLSXError XLSX.SheetCellRange("Sheet1!B4:A1")
     @test XLSX.SheetCellRange("Sheet1!A1:B4") == XLSX.SheetCellRange("Sheet1!A1:B4")
-    @test hash(XLSX.SheetCellRange("Sheet1!A1:B4")) == hash(XLSX.SheetCellRange("Sheet1!A1:B4"))
+    @test hash(XLSX.SheetCellRange("Sheet1!A1:B4")) ==
+        hash(XLSX.SheetCellRange("Sheet1!A1:B4"))
     show(IOBuffer(), ref)
 
     ref = XLSX.SheetColumnRange("Sheet1!A:B")
@@ -177,7 +388,8 @@
     @test ref.sheet == "Sheet1"
     @test ref.colrng == XLSX.ColumnRange("A:B")
     @test XLSX.SheetColumnRange("Sheet1!A:B") == XLSX.SheetColumnRange("Sheet1!A:B")
-    @test hash(XLSX.SheetColumnRange("Sheet1!A:B")) == hash(XLSX.SheetColumnRange("Sheet1!A:B"))
+    @test hash(XLSX.SheetColumnRange("Sheet1!A:B")) ==
+        hash(XLSX.SheetColumnRange("Sheet1!A:B"))
     show(IOBuffer(), ref)
 
     ref = XLSX.SheetColumnRange("Sheet1!A:AA")
@@ -185,7 +397,8 @@
     @test ref.sheet == "Sheet1"
     @test ref.colrng == XLSX.ColumnRange("A:AA")
     @test XLSX.SheetColumnRange("Sheet1!A:AA") == XLSX.SheetColumnRange("Sheet1!A:AA")
-    @test hash(XLSX.SheetColumnRange("Sheet1!A:AA")) == hash(XLSX.SheetColumnRange("Sheet1!A:AA"))
+    @test hash(XLSX.SheetColumnRange("Sheet1!A:AA")) ==
+        hash(XLSX.SheetColumnRange("Sheet1!A:AA"))
     show(IOBuffer(), ref)
 
     ref = XLSX.SheetColumnRange("Sheet1!AA:AA")
@@ -193,7 +406,8 @@
     @test ref.sheet == "Sheet1"
     @test ref.colrng == XLSX.ColumnRange("AA:AA")
     @test XLSX.SheetColumnRange("Sheet1!AA:AA") == XLSX.SheetColumnRange("Sheet1!AA:AA")
-    @test hash(XLSX.SheetColumnRange("Sheet1!AA:AA")) == hash(XLSX.SheetColumnRange("Sheet1!AA:AA"))
+    @test hash(XLSX.SheetColumnRange("Sheet1!AA:AA")) ==
+        hash(XLSX.SheetColumnRange("Sheet1!AA:AA"))
     show(IOBuffer(), ref)
 
     @test XLSX.is_valid_fixed_sheet_cellname("named_ranges!\$A\$2")
@@ -201,7 +415,8 @@
     @test !XLSX.is_valid_fixed_sheet_cellname("named_ranges!A2")
     @test !XLSX.is_valid_fixed_sheet_cellrange("named_ranges!B4:C5")
     @test XLSX.SheetCellRef("named_ranges!\$A\$2") == XLSX.SheetCellRef("named_ranges!A2")
-    @test XLSX.SheetCellRange("named_ranges!\$B\$4:\$C\$5") == XLSX.SheetCellRange("named_ranges!B4:C5")
+    @test XLSX.SheetCellRange("named_ranges!\$B\$4:\$C\$5") ==
+        XLSX.SheetCellRange("named_ranges!B4:C5")
 
     @testset "out-of-range and malformed references are rejected" begin
         # out-of-range column and row numbers are rejected

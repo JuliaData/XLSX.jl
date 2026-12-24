@@ -17,26 +17,37 @@
 # discovery only: type, title and source ranges, but no cached values.
 #
 
-const REL_CHART_STYLE   = "http://schemas.microsoft.com/office/2011/relationships/chartStyle"
-const REL_CHART_COLORS  = "http://schemas.microsoft.com/office/2011/relationships/chartColorStyle"
-const MIME_CHART_STYLE  = "application/vnd.ms-office.chartstyle+xml"
+const REL_CHART_STYLE = "http://schemas.microsoft.com/office/2011/relationships/chartStyle"
+const REL_CHART_COLORS = "http://schemas.microsoft.com/office/2011/relationships/chartColorStyle"
+const MIME_CHART_STYLE = "application/vnd.ms-office.chartstyle+xml"
 const MIME_CHART_COLORS = "application/vnd.ms-office.chartcolorstyle+xml"
-const NS_MC             = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+const NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 
-const NS_C  = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+const NS_C = "http://schemas.openxmlformats.org/drawingml/2006/chart"
 const NS_CX = "http://schemas.microsoft.com/office/drawing/2014/chartex"
 
 # The <c:plotArea> children that group series. Series live one level below these.
 const CHART_GROUP_TAGS = Set([
-    "areaChart", "area3DChart", "lineChart", "line3DChart", "stockChart",
-    "radarChart", "scatterChart", "pieChart", "pie3DChart", "doughnutChart",
-    "barChart", "bar3DChart", "ofPieChart", "surfaceChart", "surface3DChart",
+    "areaChart",
+    "area3DChart",
+    "lineChart",
+    "line3DChart",
+    "stockChart",
+    "radarChart",
+    "scatterChart",
+    "pieChart",
+    "pie3DChart",
+    "doughnutChart",
+    "barChart",
+    "bar3DChart",
+    "ofPieChart",
+    "surfaceChart",
+    "surface3DChart",
     "bubbleChart",
 ])
 
 # Drawing anchor children that can hold a graphic frame, directly or nested.
 const SHAPE_TAGS = ("graphicFrame", "pic", "sp", "grpSp", "cxnSp", "contentPart")
-
 
 Base.:(==)(a::Chart, b::Chart) = a.package === b.package && a.path == b.path
 Base.hash(c::Chart, h::UInt) = hash(c.path, hash(objectid(c.package), h))
@@ -53,7 +64,9 @@ Id => (resolved target path, relationship type) for the relationships of
 own directory, so `../charts/chart1.xml` from `xl/drawings/drawing1.xml` gives
 `xl/charts/chart1.xml`.
 """
-function rid_to_target(xf::XLSXFile, part_path::String, reltypes)::Dict{String,Tuple{String,String}}
+function rid_to_target(
+    xf::XLSXFile, part_path::String, reltypes
+)::Dict{String,Tuple{String,String}}
     dir, fname = _split_zip_path(part_path)
     rels_path = isempty(dir) ? "_rels/$fname.rels" : "$dir/_rels/$fname.rels"
     targets = Dict{String,Tuple{String,String}}()
@@ -138,7 +151,6 @@ function frame_chart_element(shape::XML.Node)::Union{Nothing,XML.Node}
     return first_element_with_tag(graphicdata, "chart")
 end
 
-
 """
 Resolve a `cx:f` source reference to a range.
 
@@ -176,7 +188,9 @@ end
 
 # A cached point is one of: a number, a known Excel error, or (rarely) text that
 # is neither. Errors are recorded separately and stored as `missing`.
-function parse_cached_point!(errors::Dict{Int,UInt64}, i::Int, s::AbstractString, numeric::Bool)
+function parse_cached_point!(
+    errors::Dict{Int,UInt64}, i::Int, s::AbstractString, numeric::Bool
+)
     if haskey(ERROR_STRING_TO_CODE, s)
         errors[i] = ERROR_STRING_TO_CODE[s]
         return missing
@@ -211,16 +225,28 @@ cache_ptcount(cache::Union{Nothing,XML.Node})::Int = child_val(cache, "ptCount",
 Parse a series-role container (`c:tx`, `c:cat`, `c:val`, `c:xVal`, `c:yVal`,
 `c:bubbleSize`) into a `ChartRef`, or `nothing` if it holds no cache.
 """
-function parse_chart_ref(container::Union{Nothing,XML.Node}; read_cached_values::Bool=true)::Union{Nothing,ChartRef}
+function parse_chart_ref(
+    container::Union{Nothing,XML.Node}; read_cached_values::Bool=true
+)::Union{Nothing,ChartRef}
     isnothing(container) && return nothing
     for node in XML.eachelement(container)
         tag = localname(node)
         if tag == "numRef" || tag == "strRef"
             numeric = tag == "numRef"
             cnode = first_element_with_tag(node, numeric ? "numCache" : "strCache")
-            pts, errs = (read_cached_values && !isnothing(cnode)) ? parse_cached_points(cnode, numeric) : (Any[], Dict{Int,UInt64}())
-            return ChartRef(numeric ? :num : :str, child_text(node, "f"), child_text(cnode, "formatCode"),
-                            cache_ptcount(cnode), pts, errs)
+            pts, errs = if (read_cached_values && !isnothing(cnode))
+                parse_cached_points(cnode, numeric)
+            else
+                (Any[], Dict{Int,UInt64}())
+            end
+            return ChartRef(
+                numeric ? :num : :str,
+                child_text(node, "f"),
+                child_text(cnode, "formatCode"),
+                cache_ptcount(cnode),
+                pts,
+                errs,
+            )
         elseif tag == "multiLvlStrRef"
             cnode = first_element_with_tag(node, "multiLvlStrCache")
             levels = Any[]
@@ -231,17 +257,39 @@ function parse_chart_ref(container::Union{Nothing,XML.Node}; read_cached_values:
                     push!(levels, pts)
                 end
             end
-            return ChartRef(:multiLvlStr, child_text(node, "f"), nothing, cache_ptcount(cnode), levels, Dict{Int,UInt64}())
+            return ChartRef(
+                :multiLvlStr,
+                child_text(node, "f"),
+                nothing,
+                cache_ptcount(cnode),
+                levels,
+                Dict{Int,UInt64}(),
+            )
         elseif tag == "numLit" || tag == "strLit"
             numeric = tag == "numLit"
-            pts, errs = read_cached_values ? parse_cached_points(node, numeric) : (Any[], Dict{Int,UInt64}())
-            return ChartRef(numeric ? :numLit : :strLit, nothing,
-                            numeric ? child_text(node, "formatCode") : nothing,
-                            cache_ptcount(node), pts, errs)
+            pts, errs = if read_cached_values
+                parse_cached_points(node, numeric)
+            else
+                (Any[], Dict{Int,UInt64}())
+            end
+            return ChartRef(
+                numeric ? :numLit : :strLit,
+                nothing,
+                numeric ? child_text(node, "formatCode") : nothing,
+                cache_ptcount(node),
+                pts,
+                errs,
+            )
         elseif tag == "v"
             # <c:tx><c:v>Literal name</c:v></c:tx>
-            return ChartRef(:strLit, nothing, nothing, 1,
-                            Any[something(XML.is_simple_value(node), "")], Dict{Int,UInt64}())
+            return ChartRef(
+                :strLit,
+                nothing,
+                nothing,
+                1,
+                Any[something(XML.is_simple_value(node), "")],
+                Dict{Int,UInt64}(),
+            )
         end
     end
     return nothing
@@ -254,7 +302,6 @@ function first_cached_string(r::Union{Nothing,ChartRef})::Union{Nothing,String}
     return string(v)
 end
 
-
 # ===========================================================================
 # External references
 # ===========================================================================
@@ -262,7 +309,9 @@ end
 # Replace the `[n]` index of an external workbook reference with the workbook
 # path recorded in xl/externalLinks, as `getFormula(...; get_external_refs=true)`
 # does for formulas.
-function materialise_external_ref(xf::XLSXFile, ref::Union{Nothing,String})::Union{Nothing,String}
+function materialise_external_ref(
+    xf::XLSXFile, ref::Union{Nothing,String}
+)::Union{Nothing,String}
     isnothing(ref) && return nothing
     occursin('[', ref) || return ref
     out = ref
@@ -281,9 +330,15 @@ end
 function materialise(xf::XLSXFile, r::Union{Nothing,ChartRef})::Union{Nothing,ChartRef}
     isnothing(r) && return nothing
     isnothing(r.ref) && return r
-    return ChartRef(r.kind, materialise_external_ref(xf, r.ref), r.format_code, r.ptCount, r.data, r.errors)
+    return ChartRef(
+        r.kind,
+        materialise_external_ref(xf, r.ref),
+        r.format_code,
+        r.ptCount,
+        r.data,
+        r.errors,
+    )
 end
-
 
 # ===========================================================================
 # Part enumeration
@@ -291,23 +346,40 @@ end
 
 chart_name(path::AbstractString) = first(splitext(last(_split_zip_path(String(path)))))
 
-chart_parts(xf::XLSXFile)   = filter(p -> haskey(xf.data, p), parts_with_content_type(xf, MIME_CHART))
-chartex_parts(xf::XLSXFile) = filter(p -> haskey(xf.data, p), parts_with_content_type(xf, MIME_CHARTEX))
-
+function chart_parts(xf::XLSXFile)
+    return filter(p -> haskey(xf.data, p), parts_with_content_type(xf, MIME_CHART))
+end
+function chartex_parts(xf::XLSXFile)
+    return filter(p -> haskey(xf.data, p), parts_with_content_type(xf, MIME_CHARTEX))
+end
 
 # ===========================================================================
 # Chart part parsing (c: schema)
 # ===========================================================================
 
-function parse_chart_series(ser::XML.Node, charttype::Symbol; read_cached_values::Bool=true)::ChartSeries
+function parse_chart_series(
+    ser::XML.Node, charttype::Symbol; read_cached_values::Bool=true
+)::ChartSeries
     # The series name always needs its cache, even under `read_cached_values=false`: it is metadata.
     name_ref = parse_chart_ref(first_element_with_tag(ser, "tx"); read_cached_values=true)
 
-    categories = parse_chart_ref(first_element_with_tag(ser, "cat"); read_cached_values=read_cached_values)
-    isnothing(categories) && (categories = parse_chart_ref(first_element_with_tag(ser, "xVal"); read_cached_values=read_cached_values))
+    categories = parse_chart_ref(
+        first_element_with_tag(ser, "cat"); read_cached_values=read_cached_values
+    )
+    isnothing(categories) && (
+        categories = parse_chart_ref(
+            first_element_with_tag(ser, "xVal"); read_cached_values=read_cached_values
+        )
+    )
 
-    values = parse_chart_ref(first_element_with_tag(ser, "val"); read_cached_values=read_cached_values)
-    isnothing(values) && (values = parse_chart_ref(first_element_with_tag(ser, "yVal"); read_cached_values=read_cached_values))
+    values = parse_chart_ref(
+        first_element_with_tag(ser, "val"); read_cached_values=read_cached_values
+    )
+    isnothing(values) && (
+        values = parse_chart_ref(
+            first_element_with_tag(ser, "yVal"); read_cached_values=read_cached_values
+        )
+    )
 
     return ChartSeries(
         child_val(ser, "idx", -1),
@@ -317,8 +389,10 @@ function parse_chart_series(ser::XML.Node, charttype::Symbol; read_cached_values
         name_ref,
         categories,
         values,
-        parse_chart_ref(first_element_with_tag(ser, "bubbleSize"); read_cached_values=read_cached_values),
-        ser
+        parse_chart_ref(
+            first_element_with_tag(ser, "bubbleSize"); read_cached_values=read_cached_values
+        ),
+        ser,
     )
 end
 
@@ -330,17 +404,25 @@ function parse_chart_title(chartnode::Union{Nothing,XML.Node})::Union{Nothing,St
     return first_cached_string(parse_chart_ref(tx; read_cached_values=true))
 end
 
-function parse_chart_part(xf::XLSXFile, path::String;
-        rId::Union{Nothing,String}=nothing, sheet::Union{Nothing,String}=nothing,
-        from::Union{Nothing,String}=nothing, to::Union{Nothing,String}=nothing)::Chart
-    haskey(xf.data, path) || throw(XLSXError("Chart part `$path` not found in the package."))
+function parse_chart_part(
+    xf::XLSXFile,
+    path::String;
+    rId::Union{Nothing,String}=nothing,
+    sheet::Union{Nothing,String}=nothing,
+    from::Union{Nothing,String}=nothing,
+    to::Union{Nothing,String}=nothing,
+)::Chart
+    haskey(xf.data, path) ||
+        throw(XLSXError("Chart part `$path` not found in the package."))
     chartspace = xml_root_element(get_xml_data(xf, path))
-    !has_localname(chartspace, "chartSpace") &&
-        throw(XLSXError("Malformed chart part $path. Root node name should be `chartSpace`. Found $(localname(chartspace))."))
+    !has_localname(chartspace, "chartSpace") && throw(
+        XLSXError(
+            "Malformed chart part $path. Root node name should be `chartSpace`. Found $(localname(chartspace)).",
+        ),
+    )
     _, fname = _split_zip_path(path)
     return Chart(xf, path, first(splitext(fname)), rId, sheet, from, to)
 end
-
 
 # ===========================================================================
 # Chart part parsing (cx: schema)
@@ -354,10 +436,14 @@ function parse_chartex_part(
     from::Union{Nothing,String}=nothing,
     to::Union{Nothing,String}=nothing,
 )::ChartEx
-    haskey(xf.data, path) || throw(XLSXError("Chart part `$path` not found in the package."))
+    haskey(xf.data, path) ||
+        throw(XLSXError("Chart part `$path` not found in the package."))
     chartspace = xml_root_element(get_xml_data(xf, path))
-    !has_localname(chartspace, "chartSpace") &&
-        throw(XLSXError("Malformed chartEx part $path. Root node name should be `chartSpace`. Found $(localname(chartspace))."))
+    !has_localname(chartspace, "chartSpace") && throw(
+        XLSXError(
+            "Malformed chartEx part $path. Root node name should be `chartSpace`. Found $(localname(chartspace)).",
+        ),
+    )
     _, fname = _split_zip_path(path)
     return ChartEx(xf, path, first(splitext(fname)), rId, sheet, from, to)
 end
@@ -372,7 +458,8 @@ _cx_chart(c::ChartEx) = first_element_with_tag(_cx_root(c), "chart")
 function _cx_series_nodes(root::XML.Node)
     region = first_element_with_tag(
         first_element_with_tag(first_element_with_tag(root, "chart"), "plotArea"),
-        "plotAreaRegion")
+        "plotAreaRegion",
+    )
     return isnothing(region) ? XML.Node[] : elements_with_tag(region, "series")
 end
 _cx_series_nodes(c::ChartEx) = _cx_series_nodes(_cx_root(c))
@@ -384,12 +471,16 @@ function _plotarea_children(root::XML.Node)
     return isnothing(pa) ? XML.Node[] : collect(XML.eachelement(pa))
 end
 
-_group_nodes(root::XML.Node) =
-    [g for g in _plotarea_children(root) if localname(g) in CHART_GROUP_TAGS]
+function _group_nodes(root::XML.Node)
+    return [g for g in _plotarea_children(root) if localname(g) in CHART_GROUP_TAGS]
+end
 
 # (group, ser) pairs in document order, the same order `i` has always counted in.
-_series_nodes(root::XML.Node) =
-    Tuple{XML.Node,XML.Node}[(g, s) for g in _group_nodes(root) for s in elements_with_tag(g, "ser")]
+function _series_nodes(root::XML.Node)
+    return Tuple{XML.Node,XML.Node}[
+        (g, s) for g in _group_nodes(root) for s in elements_with_tag(g, "ser")
+    ]
+end
 
 function _series_pick(c::Chart, root::XML.Node, i::Integer)
     pairs = _series_nodes(root)
@@ -399,18 +490,27 @@ function _series_pick(c::Chart, root::XML.Node, i::Integer)
     return pairs[i]
 end
 
-_with_external_refs(xf::XLSXFile, s::ChartSeries) =
-    ChartSeries(s.idx, s.order, s.charttype, s.name,
-                materialise(xf, s.name_ref), materialise(xf, s.categories),
-                materialise(xf, s.values),   materialise(xf, s.bubble_sizes), s.raw)
-                
+function _with_external_refs(xf::XLSXFile, s::ChartSeries)
+    return ChartSeries(
+        s.idx,
+        s.order,
+        s.charttype,
+        s.name,
+        materialise(xf, s.name_ref),
+        materialise(xf, s.categories),
+        materialise(xf, s.values),
+        materialise(xf, s.bubble_sizes),
+        s.raw,
+    )
+end
+
 # layoutId of each series, as written.
 _cx_layouts(c::ChartEx)::Vector{String} =
     filter!(!isempty, [get_attr(s, "layoutId") for s in _cx_series_nodes(c)])
 
 # cx:binning lives inside cx:layoutPr, not directly under cx:series.
 _cx_has_binning(c::ChartEx)::Bool = any(_cx_series_nodes(c)) do s
-    !isnothing(first_element_with_tag(first_element_with_tag(s, "layoutPr"), "binning"))
+    return !isnothing(first_element_with_tag(first_element_with_tag(s, "layoutPr"), "binning"))
 end
 
 # Formula of every data dimension, and its resolved range, in document order.
@@ -430,13 +530,13 @@ end
 # cell, with a cached cx:v). `nothing` when the title has no text of its own.
 _cx_title(c::ChartEx) = _cx_tx_text(_cx_title_tx(c))
 
-
 # ===========================================================================
 # Discovery: sheet -> drawing -> chart
 # ===========================================================================
 
-function charts_for_sheet!(found::Vector{ChartLocation}, xf::XLSXFile,
-                           sheet_path::String, ws::Worksheet)
+function charts_for_sheet!(
+    found::Vector{ChartLocation}, xf::XLSXFile, sheet_path::String, ws::Worksheet
+)
     drawing_path = _drawing_path_for_sheet(xf, sheet_path)
     isnothing(drawing_path) && return found
     haskey(xf.data, drawing_path) || return found
@@ -456,9 +556,14 @@ function charts_for_sheet!(found::Vector{ChartLocation}, xf::XLSXFile,
             isnothing(entry) && continue        # a picture or shape, not a chart
             chart_path, reltype = entry
             haskey(xf.data, chart_path) || continue
-            push!(found, ChartLocation(chart_path,
-                                       (sheet=ws.name, from=from, to=to, rId=rId),
-                                       reltype == REL_CHARTEX ? :cx : :c))
+            push!(
+                found,
+                ChartLocation(
+                    chart_path,
+                    (sheet=ws.name, from=from, to=to, rId=rId),
+                    reltype == REL_CHARTEX ? :cx : :c,
+                ),
+            )
         end
     end
 
@@ -487,9 +592,8 @@ function chart_positions(xf::XLSXFile)::Vector{ChartLocation}
         push!(out, loc)
     end
     for (path, sch) in Iterators.flatten((
-            ((p, :c)  for p in chart_parts(xf)),
-            ((p, :cx) for p in chartex_parts(xf)),
-        ))
+        ((p, :c) for p in chart_parts(xf)), ((p, :cx) for p in chartex_parts(xf))
+    ))
         path in seen && continue
         push!(seen, path)
         push!(out, ChartLocation(path, nothing, sch))
@@ -515,11 +619,17 @@ end
 function parse_chart_at(xf::XLSXFile, loc::ChartLocation)::AbstractChart
     a = loc.anchor
     if loc.schema === :cx
-        return isnothing(a) ? parse_chartex_part(xf, loc.path) :
-                              parse_chartex_part(xf, loc.path; a...)
+        return if isnothing(a)
+            parse_chartex_part(xf, loc.path)
+        else
+            parse_chartex_part(xf, loc.path; a...)
+        end
     end
-    return isnothing(a) ? parse_chart_part(xf, loc.path) :
-                          parse_chart_part(xf, loc.path; a...)
+    return if isnothing(a)
+        parse_chart_part(xf, loc.path)
+    else
+        parse_chart_part(xf, loc.path; a...)
+    end
 end
 
 # ===========================================================================
@@ -531,7 +641,7 @@ end
 
 `:c` for charts in the original schema, `:cx` for newer `chartEx` charts.
 """
-getChartSchema(::Chart)   = :c
+getChartSchema(::Chart) = :c
 getChartSchema(::ChartEx) = :cx
 
 """
@@ -561,7 +671,8 @@ function getChartType(c::ChartEx)::Symbol
     isempty(ls) && return :unknown
     "paretoLine" in ls && return :pareto
     length(ls) == 1 || return :combo
-    only(ls) == "clusteredColumn" && return _cx_has_binning(c) ? :histogram : :clusteredColumn
+    only(ls) == "clusteredColumn" &&
+        return _cx_has_binning(c) ? :histogram : :clusteredColumn
     return Symbol(only(ls))
 end
 
@@ -605,9 +716,6 @@ function getChartKind(c::ChartEx)::Union{Nothing,Symbol}
     return haskey(CX_KINDS, t) ? t : nothing
 end
 
-chartpath(c::AbstractChart)  = c.path
-chartname(c::AbstractChart)  = c.name
-
 """
     getChartTitle(c::Chart) -> Union{Nothing,String}
     getChartTitle(c::ChartEx) -> Union{Nothing,String}
@@ -626,12 +734,11 @@ with its formatting, [`getChartTitleRef`](@ref) the formula behind a cell-bound
 one, [`getChartTitleRange`](@ref) the same for a `cx:` chart, and
 [`getChartTitleTextProps`](@ref) the `c:txPr` or `cx:txPr` that formats it.
 """
-getChartTitle(c::Chart)   = parse_chart_title(first_element_with_tag(chart_root(c), "chart"))
+getChartTitle(c::Chart) = parse_chart_title(first_element_with_tag(chart_root(c), "chart"))
 getChartTitle(c::ChartEx) = _cx_title(c)
 
 # The sheet the chart's drawing is anchored to; for a chart on a chartsheet, the chartsheet itself.
-sheetname(c::AbstractChart)  = c.sheet
-
+sheetname(c::AbstractChart) = c.sheet
 
 # ===========================================================================
 # Public API
@@ -718,13 +825,21 @@ function getChart(x::Union{Worksheet,XLSXFile}, name::AbstractString)::AbstractC
     # A relationship id is unique only within its drawing, so across a workbook it may
     # name a chart on each of several sheets.
     byrid = [loc for loc in positions if !isnothing(loc.anchor) && loc.anchor.rId == name]
-    length(byrid) > 1 && throw(XLSXError(
-        "`$name` is the relationship id of a chart on each of the sheets " *
-        join(unique(l.anchor.sheet for l in byrid), ", ") *
-        ". Give the chart's part name, or look it up on its Worksheet."))
+    length(byrid) > 1 && throw(
+        XLSXError(
+            "`$name` is the relationship id of a chart on each of the sheets " *
+            join(unique(l.anchor.sheet for l in byrid), ", ") *
+            ". Give the chart's part name, or look it up on its Worksheet.",
+        ),
+    )
     isempty(byrid) || return parse_chart_at(xf, only(byrid))
-    throw(XLSXError("No chart matching `$name`. Found: " *
-                    join((chart_name(l.path) for l in positions), ", ") * "."))
+    return throw(
+        XLSXError(
+            "No chart matching `$name`. Found: " *
+            join((chart_name(l.path) for l in positions), ", ") *
+            ".",
+        ),
+    )
 end
 
 # ===========================================================================
@@ -759,7 +874,6 @@ geterror(r::ChartRef)::Vector{String} = String[geterror(r, i) for i in 1:length(
 geterror(r::ChartRef, i::Integer)::String =
     haskey(r.errors, Int(i)) ? get_error_string(r.errors[Int(i)]) : ""
 
-
 # ===========================================================================
 # Cached data as a table
 # ===========================================================================
@@ -776,13 +890,9 @@ function unique_label!(labels::Vector{Symbol}, name::AbstractString)::Symbol
     return label
 end
 
-pad_to(v::AbstractVector, n::Int) =
-    length(v) >= n ? collect(v) : vcat(collect(v), fill(missing, n - length(v)))
-
-# A ref read with `cache=false` keeps its declared ptCount but no values. An
-# absent cache gives ptCount == 0; a cache of blanks gives a full-length vector
-# of `missing`. So this combination is unambiguous.
-no_cached_values(r::ChartRef)::Bool = r.ptCount > 0 && isempty(r.data)
+function pad_to(v::AbstractVector, n::Int)
+    return length(v) >= n ? collect(v) : vcat(collect(v), fill(missing, n - length(v)))
+end
 
 """
     getChartData(c::Chart) -> DataTable
@@ -827,8 +937,10 @@ function getChartData(c::Chart; get_external_refs::Bool=false)::DataTable
     isempty(series) && return DataTable(Any[], Symbol[])
 
     catrefs = [s.categories for s in series]
-    shared = !isnothing(first(catrefs)) && !isnothing(first(catrefs).ref) &&
-             all(r -> !isnothing(r) && r.ref == first(catrefs).ref, catrefs)
+    shared =
+        !isnothing(first(catrefs)) &&
+        !isnothing(first(catrefs).ref) &&
+        all(r -> !isnothing(r) && r.ref == first(catrefs).ref, catrefs)
 
     n = 0
     for s in series, r in (s.categories, s.values)
@@ -857,7 +969,10 @@ function getChartData(c::Chart; get_external_refs::Bool=false)::DataTable
         name = something(s.name, "Series$(i)")
         shared || isnothing(s.categories) || push_categories!(s.categories, "$(name)_x")
         unique_label!(labels, name)
-        push!(columns, isnothing(s.values) ? Vector{Any}(missing, n) : pad_to(s.values.data, n))
+        push!(
+            columns,
+            isnothing(s.values) ? Vector{Any}(missing, n) : pad_to(s.values.data, n),
+        )
         if !isnothing(s.bubble_sizes)
             unique_label!(labels, "$(name)_size")
             push!(columns, pad_to(s.bubble_sizes.data, n))
@@ -873,10 +988,15 @@ end
 `chartEx` charts do not carry a readable value cache. Throws
 [`XLSX.XLSXError`](@ref).
 """
-getChartData(c::ChartEx) =
-    throw(XLSXError("Cannot get data for chart `$(c.name)`: it is a $(getChartType(c)) chart, " *
-                    "which uses the `chartEx` schema and carries no readable value cache. " *
-                    "Use `getChartRanges` to find its source cells and `getdata` to read them."))
+function getChartData(c::ChartEx)
+    return throw(
+        XLSXError(
+            "Cannot get data for chart `$(c.name)`: it is a $(getChartType(c)) chart, " *
+            "which uses the `chartEx` schema and carries no readable value cache. " *
+            "Use `getChartRanges` to find its source cells and `getdata` to read them.",
+        ),
+    )
+end
 
 getChartData(x::Union{Worksheet,XLSXFile}, name::AbstractString; kw...)::DataTable =
     getChartData(getChart(x, name); kw...)
@@ -903,10 +1023,14 @@ function parse_chart_range(ref::Union{Nothing,AbstractString})
         s = s[nextind(s, firstindex(s)):prevind(s, lastindex(s))]
     end
     length(_split_refs(s)) > 1 && return NonContiguousRange(String(s))   # not a comma in 'Q1, Q2'!A1
-    (is_valid_fixed_sheet_cellrange(s)    || is_valid_sheet_cellrange(s))    && return SheetCellRange(s)
-    (is_valid_fixed_sheet_cellname(s)     || is_valid_sheet_cellname(s))     && return SheetCellRef(s)
-    (is_valid_fixed_sheet_column_range(s) || is_valid_sheet_column_range(s)) && return SheetColumnRange(s)
-    (is_valid_fixed_sheet_row_range(s)    || is_valid_sheet_row_range(s))    && return SheetRowRange(s)
+    (is_valid_fixed_sheet_cellrange(s) || is_valid_sheet_cellrange(s)) &&
+        return SheetCellRange(s)
+    (is_valid_fixed_sheet_cellname(s) || is_valid_sheet_cellname(s)) &&
+        return SheetCellRef(s)
+    (is_valid_fixed_sheet_column_range(s) || is_valid_sheet_column_range(s)) &&
+        return SheetColumnRange(s)
+    (is_valid_fixed_sheet_row_range(s) || is_valid_sheet_row_range(s)) &&
+        return SheetRowRange(s)
     return nothing                                      # defined name, or unrecognised
 end
 
@@ -915,19 +1039,20 @@ end
 
 The source range of a `ChartRef`, or `nothing` when it has none.
 """
-chart_range(r::Union{Nothing,ChartRef}) =
-    isnothing(r) ? nothing : parse_chart_range(r.ref)
+chart_range(r::Union{Nothing,ChartRef}) = isnothing(r) ? nothing : parse_chart_range(r.ref)
 
 # The range computation, independent of any chart or open file. `getChartRanges`
 # is the public entry point; this exists so the logic can be exercised without
 # constructing a Chart, which now requires a live XLSXFile.
-_chart_ranges(series::Vector{ChartSeries})::Vector{ChartRanges} =
-    [(idx = s.idx,
-      name = s.name,
-      categories = chart_range(s.categories),
-      values = chart_range(s.values),
-      bubble_sizes = chart_range(s.bubble_sizes))
-     for s in series]
+_chart_ranges(series::Vector{ChartSeries})::Vector{ChartRanges} = [
+    (
+        idx=s.idx,
+        name=s.name,
+        categories=chart_range(s.categories),
+        values=chart_range(s.values),
+        bubble_sizes=chart_range(s.bubble_sizes),
+    ) for s in series
+]
 
 """
     getChartRanges(c::Chart) -> Vector{ChartRanges}
@@ -992,32 +1117,53 @@ See also [`XLSX.Charts.getChart`](@ref), [`XLSX.Charts.getCharts`](@ref), [`XLSX
 """
 getChartRanges(c::Chart) = _chart_ranges(getChartSeries(c; read_cached_values=false))
 
-getChartRanges(c::ChartEx)::Vector{ChartRange} = [resolve_chartex_ref(c.package, r) for r in _cx_refs(c)]
+getChartRanges(c::ChartEx)::Vector{ChartRange} =
+    [resolve_chartex_ref(c.package, r) for r in _cx_refs(c)]
 
-getChartRanges(x::Union{Worksheet,XLSXFile}, name::AbstractString) =
-    getChartRanges(getChart(x, name))
+function getChartRanges(x::Union{Worksheet,XLSXFile}, name::AbstractString)
+    return getChartRanges(getChart(x, name))
+end
 
-getChartRanges(x::Union{Worksheet,XLSXFile}) =
-    [(chart = c.name, ranges = getChartRanges(c)) for c in getCharts(x)]
-
+function getChartRanges(x::Union{Worksheet,XLSXFile})
+    return [(chart=c.name, ranges=getChartRanges(c)) for c in getCharts(x)]
+end
 
 # ===========================================================================
 # Display
 # ===========================================================================
 
 function Base.show(io::IO, c::Chart)
-    print(io, "XLSX.Charts.Chart(\"", c.name, "\"",
-          isnothing(c.sheet) ? "" : ", \"" * c.sheet * "\"",
-          isnothing(c.from) ? "" : ", " * c.from,
-          ", ", join(string.(getChartTypes(c)), "+"),
-          ", ", length(_series_nodes(chart_root(c))), " series)")
+    return print(
+        io,
+        "XLSX.Charts.Chart(\"",
+        c.name,
+        "\"",
+        isnothing(c.sheet) ? "" : ", \"" * c.sheet * "\"",
+        isnothing(c.from) ? "" : ", " * c.from,
+        ", ",
+        join(string.(getChartTypes(c)), "+"),
+        ", ",
+        length(_series_nodes(chart_root(c))),
+        " series)",
+    )
 end
 
-Base.show(io::IO, s::ChartSeries) =
-    print(io, "XLSX.Charts.ChartSeries(", something(s.name, "<unnamed>"), ", ", s.charttype, ")")
+function Base.show(io::IO, s::ChartSeries)
+    return print(
+        io,
+        "XLSX.Charts.ChartSeries(",
+        something(s.name, "<unnamed>"),
+        ", ",
+        s.charttype,
+        ")",
+    )
+end
 
-Base.show(io::IO, r::ChartRef) =
-    print(io, "XLSX.Charts.ChartRef(", something(r.ref, "<literal>"), ", ", r.ptCount, " pts)")
+function Base.show(io::IO, r::ChartRef)
+    return print(
+        io, "XLSX.Charts.ChartRef(", something(r.ref, "<literal>"), ", ", r.ptCount, " pts)"
+    )
+end
 
 function Base.show(io::IO, ::MIME"text/plain", c::Chart)
     print(io, "XLSX.Charts.Chart \"", c.name, "\"")
@@ -1031,47 +1177,102 @@ function Base.show(io::IO, ::MIME"text/plain", c::Chart)
     println(io, "  series: ", length(series))
     for (i, s) in enumerate(series)
         print(io, "    [", i, "] ", something(s.name, "Series$(i)"))
-        isnothing(s.values) ||
-            print(io, " - ", something(s.values.ref, "<literal>"), " (", s.values.ptCount, " pts)")
+        isnothing(s.values) || print(
+            io,
+            " - ",
+            something(s.values.ref, "<literal>"),
+            " (",
+            s.values.ptCount,
+            " pts)",
+        )
         println(io)
     end
 end
 
 function Base.show(io::IO, ::MIME"text/plain", s::ChartSeries)
-    println(io, "XLSX.Charts.ChartSeries ", something(s.name, "<unnamed>"), " (", s.charttype, ")")
-    for (label, r) in (("categories", s.categories), ("values", s.values), ("sizes", s.bubble_sizes))
+    println(
+        io,
+        "XLSX.Charts.ChartSeries ",
+        something(s.name, "<unnamed>"),
+        " (",
+        s.charttype,
+        ")",
+    )
+    for (label, r) in
+        (("categories", s.categories), ("values", s.values), ("sizes", s.bubble_sizes))
         isnothing(r) && continue
-        println(io, "  ", label, ": ", something(r.ref, "<literal>"), " - ", r.ptCount, " pts, ", r.kind)
+        println(
+            io,
+            "  ",
+            label,
+            ": ",
+            something(r.ref, "<literal>"),
+            " - ",
+            r.ptCount,
+            " pts, ",
+            r.kind,
+        )
     end
 end
 
 function Base.show(io::IO, ::MIME"text/plain", r::ChartRef)
-    println(io, "XLSX.Charts.ChartRef ", something(r.ref, "<literal>"), " (", r.kind, ", ", r.ptCount, " pts)")
+    println(
+        io,
+        "XLSX.Charts.ChartRef ",
+        something(r.ref, "<literal>"),
+        " (",
+        r.kind,
+        ", ",
+        r.ptCount,
+        " pts)",
+    )
     isnothing(r.format_code) || println(io, "  format: ", r.format_code)
-    isempty(r.errors) || println(io, "  errors at: ", join(sort(collect(keys(r.errors))), ", "))
-    isempty(r.data) || println(io, "  data: ", r.data)
+    isempty(r.errors) ||
+        println(io, "  errors at: ", join(sort(collect(keys(r.errors))), ", "))
+    return isempty(r.data) || println(io, "  data: ", r.data)
 end
 
-Base.show(io::IO, m::ChartMarker) =
-    print(io, "XLSX.Charts.ChartMarker(",
-          isnothing(m.symbol) ? "symbol inherited" : string(m.symbol),
-          isnothing(m.size) ? "" : ", size $(m.size)",
-          isnothing(m.point_idx) ? "" : ", point idx $(m.point_idx)", ")")
+function Base.show(io::IO, m::ChartMarker)
+    return print(
+        io,
+        "XLSX.Charts.ChartMarker(",
+        isnothing(m.symbol) ? "symbol inherited" : string(m.symbol),
+        isnothing(m.size) ? "" : ", size $(m.size)",
+        isnothing(m.point_idx) ? "" : ", point idx $(m.point_idx)",
+        ")",
+    )
+end
 
 function Base.show(io::IO, ::MIME"text/plain", m::ChartMarker)
-    println(io, "XLSX.Charts.ChartMarker",
-            isnothing(m.point_idx) ? " (series idx $(m.series_idx))" :
-            " (series idx $(m.series_idx), point idx $(m.point_idx))")
+    println(
+        io,
+        "XLSX.Charts.ChartMarker",
+        if isnothing(m.point_idx)
+            " (series idx $(m.series_idx))"
+        else
+            " (series idx $(m.series_idx), point idx $(m.point_idx))"
+        end,
+    )
     println(io, "  symbol: ", isnothing(m.symbol) ? "inherited" : m.symbol)
-    isnothing(m.size)  || println(io, "  size: ", m.size, " pt")
-    isnothing(m.shape) || println(io, "  shape: ", m.shape)
+    isnothing(m.size) || println(io, "  size: ", m.size, " pt")
+    return isnothing(m.shape) || println(io, "  shape: ", m.shape)
 end
 
-Base.show(io::IO, c::ChartEx) =
-    print(io, "XLSX.Charts.ChartEx(\"", c.name, "\"",
-          isnothing(c.sheet) ? "" : ", \"" * c.sheet * "\"",
-          isnothing(c.from) ? "" : ", " * c.from,
-          ", ", getChartType(c), ", ", length(_cx_refs(c)), " refs)")
+function Base.show(io::IO, c::ChartEx)
+    return print(
+        io,
+        "XLSX.Charts.ChartEx(\"",
+        c.name,
+        "\"",
+        isnothing(c.sheet) ? "" : ", \"" * c.sheet * "\"",
+        isnothing(c.from) ? "" : ", " * c.from,
+        ", ",
+        getChartType(c),
+        ", ",
+        length(_cx_refs(c)),
+        " refs)",
+    )
+end
 
 function Base.show(io::IO, ::MIME"text/plain", c::ChartEx)
     # header, e.g.  XLSX.Charts.ChartEx "chartEx1" on sheet "Sheet1" at K9:R23
@@ -1087,5 +1288,5 @@ function Base.show(io::IO, ::MIME"text/plain", c::ChartEx)
     isempty(ls) || println(io, "  layouts: ", join(ls, ", "))
     println(io, "  series: ", getChartSeriesCount(c))
     refs = _cx_refs(c)
-    print(io, "  refs: ", isempty(refs) ? "none" : join(refs, ", "))
+    return print(io, "  refs: ", isempty(refs) ? "none" : join(refs, ", "))
 end

@@ -12,14 +12,30 @@
     s[:]
     dtable = XLSX.gettable(s)
     data, col_names = dtable.data, dtable.column_labels
-    @test col_names == [Symbol("Column B"), Symbol("Column C"), Symbol("Column D"), Symbol("Column E"), Symbol("Column F"), Symbol("Column G")]
+    @test col_names == [
+        Symbol("Column B"),
+        Symbol("Column C"),
+        Symbol("Column D"),
+        Symbol("Column E"),
+        Symbol("Column F"),
+        Symbol("Column G"),
+    ]
 
     test_data = Vector{Any}(undef, 6)
     test_data[1] = collect(1:8)
     test_data[2] = ["Str1", missing, "Str1", "Str1", "Str2", "Str2", "Str2", "Str2"]
     test_data[3] = [Date(2018, 4, 21) + Dates.Day(i) for i in 0:7]
     test_data[4] = [missing, missing, missing, missing, missing, "a", "b", missing]
-    test_data[5] = [0.2001132319, 0.2793987377, 0.0950591677, 0.0744023067, 0.8242278091, 0.6205883578, 0.9174151018, 0.6749604883]
+    test_data[5] = [
+        0.2001132319,
+        0.2793987377,
+        0.0950591677,
+        0.0744023067,
+        0.8242278091,
+        0.6205883578,
+        0.9174151018,
+        0.6749604883,
+    ]
     test_data[6] = [missing for i in 1:8]
     check_test_data(data, test_data)
     isfile(filename_copy) && rm(filename_copy)
@@ -48,10 +64,11 @@ end
     SAVE_FILES && save_outfile(f)
 
     @testset "save back to an IO" begin
-        src = XLSX.newxlsx(); src[1]["A1"] = "original"
+        src = XLSX.newxlsx()
+        src[1]["A1"] = "original"
         XLSX.addsheet!(src, "big")
         src["big"]["A1:A2000"] = [string(i, "-", i^2) for i in 1:2000, _ in 1:1]
-        bytes = (io = IOBuffer(); XLSX.writexlsx(io, src); take!(io))
+        bytes = (io=IOBuffer(); XLSX.writexlsx(io, src); take!(io))
 
         # do-block "rw" replaces the buffer's content, truncating when the result is shorter
         buf = IOBuffer(copy(bytes); read=true, write=true)
@@ -140,37 +157,57 @@ end
 
 @testset "sheet states and names" begin
     @testset "hidden sheets stay hidden" begin
-        f = XLSX.newxlsx("A"); s2 = XLSX.addsheet!(f, "B")
+        f = XLSX.newxlsx("A")
+        s2 = XLSX.addsheet!(f, "B")
         s2.is_hidden = true
         XLSX.writexlsx("hidden.xlsx", f; overwrite=true)
         @test XLSX.readxlsx("hidden.xlsx")["B"].is_hidden
         SAVE_FILES && save_outfile("hidden.xlsx")
     end
     @testset "hidden and veryHidden sheets read from a file survive an edit" begin
-        f = XLSX.newxlsx("Visible"); XLSX.addsheet!(f, "Hidden"); XLSX.addsheet!(f, "VeryHidden")
+        f = XLSX.newxlsx("Visible")
+        XLSX.addsheet!(f, "Hidden")
+        XLSX.addsheet!(f, "VeryHidden")
         XLSX.writexlsx("states_base.xlsx", f; overwrite=true)
         r = ZipReader(read("states_base.xlsx"))
         open("states.xlsx", "w") do io                      # mark them as Excel does
             ZipWriter(io) do w
                 for n in zip_names(r)
                     bytes = zip_readentry(r, n)
-                    n == "xl/workbook.xml" && (bytes = Vector{UInt8}(replace(String(bytes),
-                        r"(<sheet [^>]*name=\"Hidden\")" => s"\1 state=\"hidden\"",
-                        r"(<sheet [^>]*name=\"VeryHidden\")" => s"\1 state=\"veryHidden\"")))
-                    zip_newfile(w, n); write(w, bytes)
+                    n == "xl/workbook.xml" && (
+                        bytes = Vector{UInt8}(
+                            replace(
+                                String(bytes),
+                                r"(<sheet [^>]*name=\"Hidden\")" =>
+                                    s"\1 state=\"hidden\"",
+                                r"(<sheet [^>]*name=\"VeryHidden\")" =>
+                                    s"\1 state=\"veryHidden\"",
+                            ),
+                        )
+                    )
+                    zip_newfile(w, n)
+                    write(w, bytes)
                 end
             end
         end
         XLSX.openxlsx("states.xlsx"; mode="rw") do xf
             xf[1]["A1"] = "edited"
         end
-        states = Dict(m[1] => m[2] for m in eachmatch(r"<sheet [^>]*name=\"([^\"]+)\"[^>]*state=\"([^\"]+)\"",
-                      String(ZipReader(read("states.xlsx")) |> z -> zip_readentry(z, "xl/workbook.xml"))))
+        states = Dict(
+            m[1] => m[2] for m in eachmatch(
+                r"<sheet [^>]*name=\"([^\"]+)\"[^>]*state=\"([^\"]+)\"",
+                String(
+                    ZipReader(read("states.xlsx")) |>
+                    z -> zip_readentry(z, "xl/workbook.xml"),
+                ),
+            )
+        )
         @test states == Dict("Hidden" => "hidden", "VeryHidden" => "veryHidden")
         SAVE_FILES && save_outfile("states.xlsx")
     end
     @testset "dimension grows on all sides at once" begin
-        f = XLSX.newxlsx(); s = f[1]
+        f = XLSX.newxlsx()
+        s = f[1]
         s["B2:D10"] = 1
         XLSX.set_dimension!(s, XLSX.CellRange("B2:D10"))
         s["A20"] = 2
@@ -188,7 +225,8 @@ end
     end
     @testset "sheet names are unique ignoring case" begin
         f = XLSX.newxlsx("Sheet1")
-        @test XLSX.addsheet!(f, "SHEET1").name == "SHEET1 1"
+        @test_throws XLSX.XLSXError XLSX.addsheet!(f, "SHEET1")
+        XLSX.addsheet!(f, "other")
         @test_throws XLSX.XLSXError XLSX.renamesheet!(f[2], "sheet1")
         XLSX.renamesheet!(f[1], "SHEET1")                    # a new case of its own name
         @test XLSX.sheetnames(f)[1] == "SHEET1"
@@ -215,14 +253,16 @@ end
 @testset "an empty shared string table" begin
     xf = XLSX.newxlsx()
     XLSX.create_new_sst(xf.workbook, XLSX.get_sst(xf.workbook))   # the relationship, no strings
-    io = IOBuffer(); XLSX.writexlsx(io, xf)
+    io = IOBuffer()
+    XLSX.writexlsx(io, xf)
     z = ZipReader(take!(io))
     @test "xl/sharedStrings.xml" in zip_names(z)
 end
 
 @testset "a workbook without calcPr" begin
     function rezip(xf, part, f)
-        io = IOBuffer(); XLSX.writexlsx(io, xf)
+        io = IOBuffer()
+        XLSX.writexlsx(io, xf)
         src = ZipReader(take!(io))
         out = IOBuffer()
         ZipWriter(out) do w
@@ -234,12 +274,53 @@ end
         end
         return take!(out)
     end
-    for wbxml in (t -> replace(t, r"<calcPr[^>]*/>" => ""), t -> replace(t, r"<calcPr[^>]*/>" => "<calcPr/>"))
-        xf = XLSX.newxlsx(); xf[1]["A1"] = 1
+    for wbxml in (
+        t -> replace(t, r"<calcPr[^>]*/>" => ""),
+        t -> replace(t, r"<calcPr[^>]*/>" => "<calcPr/>"),
+    )
+        xf = XLSX.newxlsx()
+        xf[1]["A1"] = 1
         bytes = rezip(xf, "xl/workbook.xml", wbxml)
         f = XLSX.opentemplate(IOBuffer(bytes))
-        io = IOBuffer(); XLSX.writexlsx(io, f)
+        io = IOBuffer()
+        XLSX.writexlsx(io, f)
         w = zip_readentry(ZipReader(take!(io)), "xl/workbook.xml", String)
         @test occursin("fullCalcOnLoad=\"1\"", w)
     end
+end
+
+@testset "a failed save leaves an IO source as it was" begin
+    io = IOBuffer()
+    XLSX.writexlsx(io, XLSX.newxlsx("s"))
+    before = read(seekstart(io))
+    # without its part, the styles can't be written
+    @test_throws Exception XLSX.openxlsx(seekstart(io); mode="rw") do xf
+        delete!(xf.data, "xl/styles.xml")
+    end
+    @test read(seekstart(io)) == before
+end
+
+@testset "no part holds characters XML can't" begin
+    xf = XLSX.newxlsx("s")
+    ws = xf[1]
+    ws["A1:C1"] = [1 2 3]
+    XLSX.addComment(ws, "A1", "note\x01")
+    XLSX.setFormula(ws, "D1", "=\"for\x02mula\"")
+    ws["E1"] = XLSX.RichTextString(
+        XLSX.RichTextRun("ri\x03ch", [:bold => true]),
+        XLSX.RichTextRun("text", [:italic => true]),
+    )
+    XLSX.addDefinedName(ws, "nm", "na\x04me")
+    XLSX.setFormat(ws, "B1"; format="0\"\x05\"")
+    io = IOBuffer()
+    XLSX.writexlsx(io, xf)
+    r = ZipReader(take!(io))
+    for n in zip_names(r)
+        endswith(n, r"\.(xml|rels|vml)") || continue
+        @test !occursin(r"[\x01-\x08\x0b\x0c\x0e-\x1f]", zip_readentry(r, n, String))
+    end
+    XLSX.writexlsx(seekstart(io), xf)
+    back = XLSX.openxlsx(seekstart(io); mode="r", enable_cache=true)
+    @test XLSX.getFormula(back[1], "D1") == "=\"formula\""
+    @test back[1]["E1"] == "richtext"
 end

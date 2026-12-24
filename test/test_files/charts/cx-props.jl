@@ -41,7 +41,8 @@
         @testset "funnel" begin
             c = chart("funnel")
             @test XLSX.Charts.getSeriesLayout(c, 1) == :funnel
-            @test only(only(XLSX.Charts.getChartDataBlocks(c)).dimensions).formula == "_xlchart.v2.3"
+            @test only(only(XLSX.Charts.getChartDataBlocks(c)).dimensions).formula ==
+                "_xlchart.v2.3"
             @test isnothing(XLSX.Charts.getSeriesSubtotals(c, 1))
             @test isnothing(XLSX.Charts.getDataLabelPosition(c, 1))
             @test isnothing(XLSX.Charts.getLabelFlag(c, 1, :value))
@@ -66,7 +67,8 @@
             c = chart("histogram")
             @test XLSX.Charts.getChartType(c) == :histogram                    # binning read inside layoutPr
             @test XLSX.Charts.getSeriesLayout(c, 1) == :clusteredColumn
-            @test XLSX.Charts.getSeriesBinning(c, 1) == XLSX.Charts.ChartExBinning(:r, 0.0, 100.0, 10.0, nothing)
+            @test XLSX.Charts.getSeriesBinning(c, 1) ==
+                XLSX.Charts.ChartExBinning(:r, 0.0, 100.0, 10.0, nothing)
             @test XLSX.Charts.getChartTitle(c) == "Chart Title"                 # typed: txData without f
             @test isnothing(XLSX.Charts.getChartTitleRange(c))
             @test XLSX.Charts.getSeriesName(c, 1) == "Values"
@@ -157,39 +159,52 @@
 
         # Nothing written anywhere: no value, no site, but a full chain.
         g = XLSX.readxlsx(joinpath(data_directory, "chartex_layouts.xlsx"))
-        w = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall", XLSX.Charts.getCharts(g)))
+        w = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall",
+                XLSX.Charts.getCharts(g),
+            ),
+        )
         u = XLSX.Charts.getSeriesFill(w, 1)
         @test isnothing(u.value) && isnothing(u.site)
         @test length(u.chain) == 1
         @test isnothing(only(u.chain).props)
         @test isnothing(XLSX.Charts.getLabelTextProp(w, 1, :size).value)
-
     end
 
     # The expected colours are the fills in Excel 365's SVG exports of these
     # charts, test/data/chart_style_svg/cx_*.svg, under the workbook's theme
     # (accent1 156082, accent2 E97132, accent3 196B24, ...).
     @testset "style rung: the colours Excel draws" begin
-        f  = XLSX.readxlsx(joinpath(data_directory, "chartex_colors.xlsx"))
-        cs = Dict(basename(c.path) => c for c in XLSX.Charts.getCharts(f) if c isa XLSX.Charts.ChartEx)
-        rgb(c, i = 1; kw...) = (e = XLSX.Charts.getSeriesFill(c, i; kw...);
-                                isnothing(e.value) ? nothing : e.value.fgcolor.rgb)
-        cycle8  = ["156082", "E97132", "196B24", "0F9ED5", "A02B93", "4EA72E", "0D3A4E", "994010"]
-        regions = ["156082", "156082", "156082", "E97132", "E97132", "196B24", "196B24", "196B24"]
+        f = XLSX.readxlsx(joinpath(data_directory, "chartex_colors.xlsx"))
+        cs = Dict(
+            basename(c.path) => c for
+            c in XLSX.Charts.getCharts(f) if c isa XLSX.Charts.ChartEx
+        )
+        rgb(c, i=1; kw...) = (
+            e=XLSX.Charts.getSeriesFill(c, i; kw...);
+            isnothing(e.value) ? nothing : e.value.fgcolor.rgb
+        )
+        cycle8 = [
+            "156082", "E97132", "196B24", "0F9ED5", "A02B93", "4EA72E", "0D3A4E", "994010"
+        ]
+        regions = [
+            "156082", "156082", "156082", "E97132", "E97132", "196B24", "196B24", "196B24"
+        ]
 
         # cx_1: Start, Sales, Returns, Costs, Grants, End (set as total)
         w = cs["chartEx1.xml"]
-        @test [rgb(w; point = p) for p in 1:6] == ["156082", "156082", "E97132", "E97132", "156082", "196B24"]
+        @test [rgb(w; point=p) for p in 1:6] == ["156082", "156082", "E97132", "E97132", "156082", "196B24"]
         @test isnothing(rgb(w))                         # increase, decrease and total differ
-        @test isnothing(rgb(w; point = 7))              # beyond the data
+        @test isnothing(rgb(w; point=7))              # beyond the data
         @test rgb(cs["chartEx2.xml"]) == "156082"                                   # cx_2 funnel
-        @test [rgb(cs["chartEx3.xml"]; point = p) for p in 1:8] == cycle8           # cx_3 treemap, A..H
-        @test [rgb(cs["chartEx4.xml"]; point = p) for p in 1:8] == regions          # cx_4 sunburst, by region
+        @test [rgb(cs["chartEx3.xml"]; point=p) for p in 1:8] == cycle8           # cx_3 treemap, A..H
+        @test [rgb(cs["chartEx4.xml"]; point=p) for p in 1:8] == regions          # cx_4 sunburst, by region
         @test rgb(cs["chartEx5.xml"]) == "156082"                                   # cx_5 histogram
         @test rgb(cs["chartEx6.xml"]) == "156082"                                   # cx_6 Pareto bars
-        @test isnothing(rgb(cs["chartEx6.xml"]; pareto = true))                     # a line has no fill
+        @test isnothing(rgb(cs["chartEx6.xml"]; pareto=true))                     # a line has no fill
         @test [rgb(cs["chartEx7.xml"], i) for i in 1:8] == cycle8                   # cx_7 box & whisker
-        @test [rgb(cs["chartEx8.xml"]; point = p) for p in 1:8] == regions          # cx_8 two-level treemap
+        @test [rgb(cs["chartEx8.xml"]; point=p) for p in 1:8] == regions          # cx_8 two-level treemap
 
         # The rung: a :style site on the style's dataPoint entry, with the colour
         # as the theme colour and Excel's variation.
@@ -212,10 +227,14 @@
 
         # Monochromatic Palette 1 (withinLinear) is not reproduced.
         m = XLSX.readxlsx(joinpath(data_directory, "chartex_mono.xlsx"))
-        @test all(c -> nostyle(XLSX.Charts.getSeriesFill(c, 1; point = 1)), XLSX.Charts.getCharts(m))
+        @test all(
+            c -> nostyle(XLSX.Charts.getSeriesFill(c, 1; point=1)), XLSX.Charts.getCharts(m)
+        )
 
-        xf  = XLSX.openxlsx(joinpath(data_directory, "chartex_colors.xlsx"); mode = "rw")
-        box = only(filter(c -> basename(c.path) == "chartEx7.xml", XLSX.Charts.getCharts(xf)))
+        xf = XLSX.openxlsx(joinpath(data_directory, "chartex_colors.xlsx"); mode="rw")
+        box = only(
+            filter(c -> basename(c.path) == "chartEx7.xml", XLSX.Charts.getCharts(xf))
+        )
 
         # A series carrying formatIdx, which says its color once another is deleted.
         ser = XLSX.Charts._cx_series_node(box, 2)
@@ -226,22 +245,29 @@
         # Without its style part the chart ends its cascade where it did before.
         rels = xf.data["xl/charts/_rels/chartEx7.xml.rels"]
         kids = XLSX.XML.children(XLSX.xml_root_element(rels))
-        filter!(n -> XLSX.XML.nodetype(n) != XLSX.XML.Element ||
-                     XLSX.get_attr(n, "Type") != XLSX.Charts.REL_CHART_STYLE, kids)
+        filter!(
+            n ->
+                XLSX.XML.nodetype(n) != XLSX.XML.Element ||
+                XLSX.get_attr(n, "Type") != XLSX.Charts.REL_CHART_STYLE,
+            kids,
+        )
         @test nostyle(XLSX.Charts.getSeriesFill(box, 1))
     end
 
     @testset "style rung: charts made by addChartEx" begin
         xf = XLSX.newxlsx()
         ws = xf[1]
-        ws["A1"] = ["Item" "Amount" "s1" "s2" "s3"
-                    "a"     3       1    4    7
-                    "b"    -1       2    5    8
-                    "c"     2       3    6    9]
-        w = XLSX.Charts.addChartEx(ws, :waterfall, "B2:B4"; anchor = "G2:N16", categories = "A2:A4")
-        @test [XLSX.Charts.getSeriesFill(w, 1; point = p).value.fgcolor.val for p in 1:3] ==
-              ["accent1", "accent2", "accent1"]
-        b = XLSX.Charts.addChartEx(ws, :boxWhisker, "C2:C4"; anchor = "G20:N34")
+        ws["A1"] = [
+            "Item" "Amount" "s1" "s2" "s3"
+            "a" 3 1 4 7
+            "b" -1 2 5 8
+            "c" 2 3 6 9
+        ]
+        w = XLSX.Charts.addChartEx(
+            ws, :waterfall, "B2:B4"; anchor="G2:N16", categories="A2:A4"
+        )
+        @test [XLSX.Charts.getSeriesFill(w, 1; point=p).value.fgcolor.val for p in 1:3] == ["accent1", "accent2", "accent1"]
+        b = XLSX.Charts.addChartEx(ws, :boxWhisker, "C2:C4"; anchor="G20:N34")
         XLSX.Charts.addSeries(b, "D2:D4")
         XLSX.Charts.addSeries(b, "E2:E4")
         @test [XLSX.Charts.getSeriesFill(b, i).value.fgcolor.val for i in 1:3] == ["accent1", "accent2", "accent3"]
@@ -272,20 +298,22 @@
         @test XLSX.Charts.getSeriesFill(c, 1; point=2).site.level == :point
 
         # child order of the series follows the schema
-        @test [String(XLSX.localname(n)) for n in XLSX.XML.eachelement(ser)] ==
-            ["spPr", "dataPt", "dataPt", "dataPt", "dataLabels", "dataId", "layoutPr"]
+        @test [String(XLSX.localname(n)) for n in XLSX.XML.eachelement(ser)] == ["spPr", "dataPt", "dataPt", "dataPt", "dataLabels", "dataId", "layoutPr"]
 
         # :none is an explicit setting; :inherit on an unformatted point creates nothing
         XLSX.Charts.setSeriesFill(c, 1, :none; point=2)
         @test XLSX.Charts.getSeriesFill(c, 1; point=2).value.kind === :none
         XLSX.Charts.setSeriesFill(c, 1, :inherit; point=3)
-        @test length(XLSX.elements_with_tag(XLSX.Charts._cx_series_node(c, 1), "dataPt")) == 3
+        @test length(XLSX.elements_with_tag(XLSX.Charts._cx_series_node(c, 1), "dataPt")) ==
+            3
 
         @test_throws XLSX.XLSXError XLSX.Charts.setSeriesFill(c, 1, "red"; point=0)
         @test_throws XLSX.XLSXError XLSX.Charts.setSeriesFill(c, 2, "red")   # only one series
 
-        @test all(n -> XLSX.XML.tag(XLSX.first_element_with_tag(n, "spPr")) == "cx:spPr",
-            XLSX.elements_with_tag(XLSX.Charts._cx_series_node(c, 1), "dataPt"))
+        @test all(
+            n -> XLSX.XML.tag(XLSX.first_element_with_tag(n, "spPr")) == "cx:spPr",
+            XLSX.elements_with_tag(XLSX.Charts._cx_series_node(c, 1), "dataPt"),
+        )
 
         # the changes reach disk
         out = "cx_fill_out.xlsx"
@@ -304,9 +332,16 @@
         tmp = "cx_inherit.xlsx"
         cp(joinpath(data_directory, "chartex_layouts.xlsx"), tmp; force=true)
         xf = XLSX.openxlsx(tmp; mode="rw")
-        w = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall", XLSX.Charts.getCharts(xf)))
+        w = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall",
+                XLSX.Charts.getCharts(xf),
+            ),
+        )
         XLSX.Charts.setSeriesFill(w, 1, :inherit)
-        @test isnothing(XLSX.first_element_with_tag(XLSX.Charts._cx_series_node(w, 1), "spPr"))
+        @test isnothing(
+            XLSX.first_element_with_tag(XLSX.Charts._cx_series_node(w, 1), "spPr")
+        )
         SAVE_FILES && save_outfile(xf)
         isfile(tmp) && rm(tmp)
     end
@@ -318,7 +353,9 @@
         c = only(filter(x -> x isa XLSX.Charts.ChartEx, XLSX.Charts.getCharts(xf)))
 
         # several properties at once, on a series with no a:ln
-        XLSX.Charts.setSeriesLine(c, 1; color="FFC00000", width=2.25, dash=:dash, cap=:round)
+        XLSX.Charts.setSeriesLine(
+            c, 1; color="FFC00000", width=2.25, dash=:dash, cap=:round
+        )
         l = XLSX.Charts.getSeriesLine(c, 1).value
         @test l.fill.fgcolor.rgb == "C00000"
         @test l.width ≈ 2.25
@@ -337,16 +374,23 @@
         # a created point gets its own outline
         XLSX.Charts.setSeriesLine(c, 1; point=2, color="FF0070C0", width=1.5)
         @test XLSX.Charts.getSeriesLine(c, 1; point=2).site.level == :point
-        dp = only(filter(n -> XLSX.Charts._cx_idx(n) == 1,
-            XLSX.elements_with_tag(XLSX.Charts._cx_series_node(c, 1), "dataPt")))
+        dp = only(
+            filter(
+                n -> XLSX.Charts._cx_idx(n) == 1,
+                XLSX.elements_with_tag(XLSX.Charts._cx_series_node(c, 1), "dataPt"),
+            ),
+        )
         @test XLSX.XML.tag(XLSX.first_element_with_tag(dp, "spPr")) == "cx:spPr"
 
         # :none is explicit, :inherit removes the a:ln
         XLSX.Charts.setSeriesLine(c, 1, :none)
         @test XLSX.Charts.getSeriesLine(c, 1).value.fill.kind === :none
         XLSX.Charts.setSeriesLine(c, 1, :inherit)
-        @test isnothing(XLSX.first_element_with_tag(
-            XLSX.first_element_with_tag(XLSX.Charts._cx_series_node(c, 1), "spPr"), "ln"))
+        @test isnothing(
+            XLSX.first_element_with_tag(
+                XLSX.first_element_with_tag(XLSX.Charts._cx_series_node(c, 1), "spPr"), "ln"
+            ),
+        )
 
         # no keywords is a no-op; a bad symbol throws
         @test XLSX.Charts.setSeriesLine(c, 1) === c
@@ -355,7 +399,11 @@
         # reaches disk
         out = "cx_line_out.xlsx"
         XLSX.writexlsx(out, xf, overwrite=true)
-        d = only(filter(x -> x isa XLSX.Charts.ChartEx, XLSX.Charts.getCharts(XLSX.readxlsx(out))))
+        d = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx, XLSX.Charts.getCharts(XLSX.readxlsx(out))
+            ),
+        )
         @test XLSX.Charts.getSeriesLine(d, 1; point=2).value.width ≈ 1.5
         SAVE_FILES && save_outfile(xf)
         isfile(out) && rm(out)
@@ -387,7 +435,12 @@
         cp(joinpath(data_directory, "chartex_layouts.xlsx"), tmp; force=true)
         xf = XLSX.openxlsx(tmp; mode="rw")
         # the funnel has no cx:dataLabels at all
-        c = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "funnel", XLSX.Charts.getCharts(xf)))
+        c = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "funnel",
+                XLSX.Charts.getCharts(xf),
+            ),
+        )
 
         @test isnothing(XLSX.Charts.getLabelTextProp(c, 1, :size).value)
         XLSX.Charts.setLabelTextProp(c, 1, :size, 11)
@@ -397,8 +450,10 @@
         lbl = XLSX.first_element_with_tag(XLSX.Charts._cx_series_node(c, 1), "dataLabels")
         @test XLSX.XML.tag(lbl) == "cx:dataLabels"
         @test [String(XLSX.localname(n)) for n in XLSX.XML.eachelement(lbl)] == ["txPr", "visibility"]
-        @test all(f -> XLSX.Charts.getLabelFlag(c, 1, f) === false,
-            (:seriesName, :categoryName, :value))
+        @test all(
+            f -> XLSX.Charts.getLabelFlag(c, 1, f) === false,
+            (:seriesName, :categoryName, :value),
+        )
         @test XLSX.XML.tag(XLSX.first_element_with_tag(lbl, "txPr")) == "cx:txPr"
 
         # more fields, and a composite one
@@ -421,7 +476,12 @@
         @test XLSX.Charts.getLabelTextProp(c, 1, :under).value === :dbl
 
         # an existing cx:dataLabels keeps the flags Excel wrote
-        w = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall", XLSX.Charts.getCharts(xf)))
+        w = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall",
+                XLSX.Charts.getCharts(xf),
+            ),
+        )
         XLSX.Charts.setLabelTextProp(w, 1, :size, 9)
         @test XLSX.Charts.getLabelFlag(w, 1, :value) === true
         @test XLSX.Charts.getLabelTextProp(w, 1, :size).value ≈ 9.0
@@ -429,7 +489,12 @@
         out = "cx_label_out.xlsx"
         XLSX.writexlsx(out, xf, overwrite=true)
         f = XLSX.readxlsx(out)
-        d = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "funnel", XLSX.Charts.getCharts(f)))
+        d = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "funnel",
+                XLSX.Charts.getCharts(f),
+            ),
+        )
         @test XLSX.Charts.getLabelTextProp(d, 1, :bold).value === true
         SAVE_FILES && save_outfile(xf)
         isfile(out) && rm(out)
@@ -440,15 +505,23 @@
         tmp = "cx_text.xlsx"
         cp(joinpath(data_directory, "chartex_layouts.xlsx"), tmp; force=true)
         xf = XLSX.openxlsx(tmp; mode="rw")
-        w = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall", XLSX.Charts.getCharts(xf)))
+        w = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall",
+                XLSX.Charts.getCharts(xf),
+            ),
+        )
 
         # title: cx:title exists but has no txPr
         XLSX.Charts.setChartTitleTextProp(w, :size, 16)
         XLSX.Charts.setChartTitleTextProp(w, :fill, "FF7030A0")
         tp = XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(w))
         @test tp.size ≈ 16.0 && tp.fill.fgcolor.rgb == "7030A0"
-        @test XLSX.XML.tag(XLSX.first_element_with_tag(
-            XLSX.first_element_with_tag(XLSX.Charts._cx_chart(w), "title"), "txPr")) == "cx:txPr"
+        @test XLSX.XML.tag(
+            XLSX.first_element_with_tag(
+                XLSX.first_element_with_tag(XLSX.Charts._cx_chart(w), "title"), "txPr"
+            ),
+        ) == "cx:txPr"
 
         # legend
         XLSX.Charts.setLegendTextProp(w, :bold, true)
@@ -457,12 +530,18 @@
         # axes: by id, not position
         @test XLSX.Charts.getChartAxisIds(w) == [0, 1]
         XLSX.Charts.setAxisTitleTextProp(w, 1, :size, 12)
-        @test XLSX.Charts.default_run_props(XLSX.Charts.getAxisTitleTextProps(w, 1)).size ≈ 12.0
+        @test XLSX.Charts.default_run_props(XLSX.Charts.getAxisTitleTextProps(w, 1)).size ≈
+            12.0
         @test isnothing(XLSX.Charts.getAxisTitleTextProps(w, 0))          # untouched axis
         @test_throws XLSX.XLSXError XLSX.Charts.setAxisTitleTextProp(w, 7, :size, 12)
 
         # the legend is created where there is none (the funnel has no cx:legend)
-        fn = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "funnel", XLSX.Charts.getCharts(xf)))
+        fn = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "funnel",
+                XLSX.Charts.getCharts(xf),
+            ),
+        )
         XLSX.Charts.setLegendTextProp(fn, :size, 9)
         lg = XLSX.first_element_with_tag(XLSX.Charts._cx_chart(fn), "legend")
         @test XLSX.XML.tag(lg) == "cx:legend"
@@ -471,8 +550,13 @@
         # legend position: cx:legend's pos and align attributes, and overlay
         @test XLSX.Charts.getLegendPos(w) === :t                          # pos="t" align="ctr"
         @test XLSX.Charts.getLegendOverlay(w) === false
-        for (p, pa, al) in ((:b, "b", "ctr"), (:t, "t", "ctr"), (:l, "l", "ctr"),
-                            (:r, "r", "ctr"), (:tr, "r", "min"))
+        for (p, pa, al) in (
+            (:b, "b", "ctr"),
+            (:t, "t", "ctr"),
+            (:l, "l", "ctr"),
+            (:r, "r", "ctr"),
+            (:tr, "r", "min"),
+        )
             XLSX.Charts.setLegendPos(w, p)
             @test XLSX.Charts.getLegendPos(w) === p
             lg = XLSX.first_element_with_tag(XLSX.Charts._cx_chart(w), "legend")
@@ -493,16 +577,21 @@
 
         out = "cx_text_out.xlsx"
         XLSX.writexlsx(out, xf, overwrite=true)
-        d = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall",
-            XLSX.Charts.getCharts(XLSX.readxlsx(out))))
-        @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(d)).size ≈ 16.0
+        d = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall",
+                XLSX.Charts.getCharts(XLSX.readxlsx(out)),
+            ),
+        )
+        @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(d)).size ≈
+            16.0
         @test XLSX.Charts.getLegendPos(d) === :tr
         @test XLSX.Charts.getLegendOverlay(d) === true
-         
+
         x = XLSX.getCharts(XLSX.readxlsx(joinpath(data_directory, "chartex_kinds.xlsx")))[1]
         @test_throws XLSX.XLSXError XLSX.Charts.getAxisTitleTextProps(x, 999)     # no such axis id
         SAVE_FILES && save_outfile(xf)
-    
+
         isfile(out) && rm(out)
         isfile(tmp) && rm(tmp)
     end
@@ -515,7 +604,8 @@
         cs = XLSX.Charts.getCharts(xf["Sheet1"])
         @test map(typeof, cs) == repeat([XLSX.Charts.Chart, XLSX.Charts.ChartEx], 5)
         @test map(XLSX.Charts.getLegendPos, cs) == repeat([:b, :tr, :l, :r, :t]; inner=2)
-        @test map(XLSX.Charts.getLegendOverlay, cs) == repeat([false, true, false, false, false]; inner=2)
+        @test map(XLSX.Charts.getLegendOverlay, cs) ==
+            repeat([false, true, false, false, false]; inner=2)
 
         # The setters write the same XML
         tmp = "legend_positions_set.xlsx"
@@ -524,9 +614,11 @@
         cs = XLSX.Charts.getCharts(xf["Sheet1"])
         cx = cs[2]                                                        # bottom treemap
         XLSX.Charts.setLegendPos(cx, :tr; overlay=true)
-        @test XLSX.Charts._cx_legend(cx).attributes == XLSX.Charts._cx_legend(cs[4]).attributes
+        @test XLSX.Charts._cx_legend(cx).attributes ==
+            XLSX.Charts._cx_legend(cs[4]).attributes
         c = XLSX.Charts.setLegendPos(cs[1], :tr; overlay=true)
-        val(n, t) = XLSX.get_attr(XLSX.first_element_with_tag(XLSX.Charts._legend(n), t), "val")
+        val(n, t) =
+            XLSX.get_attr(XLSX.first_element_with_tag(XLSX.Charts._legend(n), t), "val")
         @test val(c, "legendPos") == val(cs[3], "legendPos") == "tr"
         @test val(c, "overlay") == val(cs[3], "overlay") == "1"
         SAVE_FILES && save_outfile(xf)
@@ -539,22 +631,39 @@
         xf = XLSX.openxlsx(tmp; mode="rw")
 
         # histogram: a typed title, with the text also in the txPr runs
-        h = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "histogram", XLSX.Charts.getCharts(xf)))
+        h = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "histogram",
+                XLSX.Charts.getCharts(xf),
+            ),
+        )
         @test XLSX.Charts.getChartTitle(h) == "Chart Title"
         XLSX.Charts.setChartTitleText(h, "Distribution of values")
         @test XLSX.Charts.getChartTitle(h) == "Distribution of values"
-        @test XLSX.Charts.text_content(XLSX.Charts.getChartTitleTextProps(h)) == "Distribution of values"
-        @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(h)).size ≈ 14.0  # formatting kept
+        @test XLSX.Charts.text_content(XLSX.Charts.getChartTitleTextProps(h)) ==
+            "Distribution of values"
+        @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(h)).size ≈
+            14.0  # formatting kept
 
         # bound: typing replaces the binding
-        b = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "bound", XLSX.Charts.getCharts(xf)))
+        b = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "bound",
+                XLSX.Charts.getCharts(xf),
+            ),
+        )
         @test !isnothing(XLSX.Charts.getChartTitleRange(b))
         XLSX.Charts.setChartTitleText(b, "Typed over")
         @test XLSX.Charts.getChartTitle(b) == "Typed over"
         @test isnothing(XLSX.Charts.getChartTitleRange(b))
 
         # waterfall: no title text at all, so this creates it
-        w = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall", XLSX.Charts.getCharts(xf)))
+        w = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall",
+                XLSX.Charts.getCharts(xf),
+            ),
+        )
         @test isnothing(XLSX.Charts.getChartTitle(w))
         XLSX.Charts.setChartTitleText(w, "Cash flow")
         @test XLSX.Charts.getChartTitle(w) == "Cash flow"
@@ -571,7 +680,12 @@
         out = "cx_text_set_out.xlsx"
         XLSX.writexlsx(out, xf, overwrite=true)
         f = XLSX.readxlsx(out)
-        d = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "histogram", XLSX.Charts.getCharts(f)))
+        d = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "histogram",
+                XLSX.Charts.getCharts(f),
+            ),
+        )
         @test XLSX.Charts.getChartTitle(d) == "Distribution of values"
         SAVE_FILES && save_outfile(xf)
         isfile(out) && rm(out)
@@ -582,13 +696,24 @@
         tmp = "cx_rich_titles.xlsx"
         cp(joinpath(data_directory, "chartex_layouts.xlsx"), tmp; force=true)
         xf = XLSX.openxlsx(tmp; mode="rw")
-        cx(sheet) = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == sheet, XLSX.Charts.getCharts(xf)))
+        cx(sheet) = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == sheet,
+                XLSX.Charts.getCharts(xf),
+            ),
+        )
         cx_title(c) = XLSX.first_element_with_tag(XLSX.Charts._cx_chart(c), "title")
-        cx_axis_title(c, id) = XLSX.first_element_with_tag(XLSX.Charts._cx_axis_node(c, id), "title")
-        cx_f(t) = XLSX.child_text(XLSX.first_element_with_tag(XLSX.first_element_with_tag(t, "tx"), "txData"), "f")
+        cx_axis_title(c, id) =
+            XLSX.first_element_with_tag(XLSX.Charts._cx_axis_node(c, id), "title")
+        cx_f(t) = XLSX.child_text(
+            XLSX.first_element_with_tag(XLSX.first_element_with_tag(t, "tx"), "txData"),
+            "f",
+        )
         runs(t) = [r for p in t.paragraphs for r in p.runs]
-        rts = XLSX.RichTextString(XLSX.RichTextRun("Bold", [:bold => true]),
-                                  XLSX.RichTextRun(" red\nline 2", [:color => "red"]))
+        rts = XLSX.RichTextString(
+            XLSX.RichTextRun("Bold", [:bold => true]),
+            XLSX.RichTextRun(" red\nline 2", [:color => "red"]),
+        )
         try
             # A typed title (Excel's own): each run starts from the old first run's
             # rPr — which carries Excel's Aptos Narrow — with its own attributes on top.
@@ -600,7 +725,8 @@
             r = runs(body)
             @test [x.text for x in r] == ["Bold", " red", "line 2"]
             @test r[1].props.bold === true && r[2].props.bold === false       # the old run's b="0"
-            @test r[2].props.fill.fgcolor.val == "FF0000" && r[3].props.fill.fgcolor.val == "FF0000"
+            @test r[2].props.fill.fgcolor.val == "FF0000" &&
+                r[3].props.fill.fgcolor.val == "FF0000"
             @test all(x -> x.props.latin == "Aptos Narrow", r)
             @test all(x -> x.props.size ≈ 14.0, r)
             @test body.paragraphs[2].props.align == :ctr                     # pPr copied
@@ -634,8 +760,12 @@
             # A numeric cell is cached as text; a rich-text cell lends what its runs share.
             ws = xf["histogram"]
             ws["Z1"] = 2026
-            ws["Z2"] = XLSX.RichTextString(XLSX.RichTextRun("Big", [:italic => true, :color => "blue"]),
-                                           XLSX.RichTextRun(" blue", [:italic => true, :color => "blue", :bold => false]))
+            ws["Z2"] = XLSX.RichTextString(
+                XLSX.RichTextRun("Big", [:italic => true, :color => "blue"]),
+                XLSX.RichTextRun(
+                    " blue", [:italic => true, :color => "blue", :bold => false]
+                ),
+            )
             XLSX.Charts.setChartTitleText(h, XLSX.SheetCellRef("histogram!Z1"))
             @test XLSX.Charts.getChartTitle(h) == "2026"
             XLSX.Charts.setChartTitleText(h, XLSX.CellRef("Z2"))
@@ -654,7 +784,9 @@
             b = cx("bound")
             @test XLSX.Charts.getChartTitleRef(b) == "_xlchart.v1.31"
             r = XLSX.Charts.getChartTitleRange(b)
-            @test r isa XLSX.SheetCellRef && r.sheet == "bound" && r.cellref == XLSX.CellRef("D1")
+            @test r isa XLSX.SheetCellRef &&
+                r.sheet == "bound" &&
+                r.cellref == XLSX.CellRef("D1")
             XLSX.Charts.setChartTitleText(b, XLSX.CellRef("A1"))
             @test XLSX.Charts.getChartTitleRef(b) == "bound!\$A\$1"
             @test cx_f(cx_title(b)) == "bound!\$A\$1"
@@ -676,7 +808,9 @@
             @test cx_f(cx_axis_title(w, 0)) == "waterfall!\$Z\$1"
             @test XLSX.Charts.getAxisTitleRef(w, 0) == "waterfall!\$Z\$1"
             r = XLSX.Charts.getAxisTitleRange(w, 0)
-            @test r isa XLSX.SheetCellRef && r.sheet == "waterfall" && r.cellref == XLSX.CellRef("Z1")
+            @test r isa XLSX.SheetCellRef &&
+                r.sheet == "waterfall" &&
+                r.cellref == XLSX.CellRef("Z1")
             @test XLSX.Charts.getAxisTitle(w, 0) == "Movement"
             XLSX.Charts.setAxisTitleText(w, 1, XLSX.CellRef("Z3"))          # empty: cx:v is ""
             @test isnothing(XLSX.Charts.getAxisTitle(w, 1))                   # as for a c: title
@@ -691,7 +825,12 @@
             XLSX.writexlsx(out, xf; overwrite=true)
             try
                 yf = XLSX.readxlsx(out)
-                cy(sheet) = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == sheet, XLSX.Charts.getCharts(yf)))
+                cy(sheet) = only(
+                    filter(
+                        x -> x isa XLSX.Charts.ChartEx && x.sheet == sheet,
+                        XLSX.Charts.getCharts(yf),
+                    ),
+                )
                 @test XLSX.Charts.getChartTitle(cy("histogram")) == "Typed"
                 w2 = cy("waterfall")
                 @test runs(XLSX.Charts.getChartTitleTextProps(w2))[1].props.bold === true
@@ -709,26 +848,41 @@
     @testset "addChartEx titles" begin
         xf = XLSX.newxlsx()
         ws = xf[1]
-        ws["A1"] = "Flow"; ws["A2"] = "a"; ws["A3"] = "b"; ws["B2"] = 3; ws["B3"] = -1
-        rts = XLSX.RichTextString(XLSX.RichTextRun("Cash", [:bold => true]), XLSX.RichTextRun(" flow"))
-        c = XLSX.Charts.addChartEx(ws, :waterfall, "B2:B3"; anchor = "D2:K16", categories = "A2:A3", title = rts)
+        ws["A1"] = "Flow"
+        ws["A2"] = "a"
+        ws["A3"] = "b"
+        ws["B2"] = 3
+        ws["B3"] = -1
+        rts = XLSX.RichTextString(
+            XLSX.RichTextRun("Cash", [:bold => true]), XLSX.RichTextRun(" flow")
+        )
+        c = XLSX.Charts.addChartEx(
+            ws, :waterfall, "B2:B3"; anchor="D2:K16", categories="A2:A3", title=rts
+        )
         @test XLSX.Charts.getChartTitle(c) == "Cash flow"
         r = only(XLSX.Charts.getChartTitleTextProps(c).paragraphs).runs
         @test r[1].props.bold === true
-        b = XLSX.Charts.addChartEx(ws, :waterfall, "B2:B3"; anchor = "D20:K34", title = XLSX.CellRef("A1"))
+        b = XLSX.Charts.addChartEx(
+            ws, :waterfall, "B2:B3"; anchor="D20:K34", title=XLSX.CellRef("A1")
+        )
         @test XLSX.Charts.getChartTitle(b) == "Flow"
         @test !isnothing(XLSX.Charts.getChartTitleRange(b))
-        s = XLSX.Charts.addChartEx(ws, :waterfall, "B2:B3"; anchor = "D40:K54", title = "A1")
+        s = XLSX.Charts.addChartEx(ws, :waterfall, "B2:B3"; anchor="D40:K54", title="A1")
         @test isnothing(XLSX.Charts.getChartTitleRange(s))                   # a string is literal
 
         # A bad reference fails before anything is added.
         n = length(XLSX.Charts.getCharts(ws))
-        @test_throws XLSX.XLSXError XLSX.Charts.addChartEx(ws, :waterfall, "B2:B3"; anchor = "D60:K74",
-                                                           title = XLSX.SheetCellRef("Nope!A1"))
+        @test_throws XLSX.XLSXError XLSX.Charts.addChartEx(
+            ws, :waterfall, "B2:B3"; anchor="D60:K74", title=XLSX.SheetCellRef("Nope!A1")
+        )
         @test length(XLSX.Charts.getCharts(ws)) == n
-        @test_throws XLSX.XLSXError XLSX.Charts.addChartEx(xf, :waterfall, "Sheet1!B2:B3"; title = XLSX.CellRef("A1"))
+        @test_throws XLSX.XLSXError XLSX.Charts.addChartEx(
+            xf, :waterfall, "Sheet1!B2:B3"; title=XLSX.CellRef("A1")
+        )
         @test XLSX.sheetnames(xf) == ["Sheet1"]
-        cs = XLSX.Charts.addChartEx(xf, :waterfall, "Sheet1!B2:B3"; title = XLSX.SheetCellRef("Sheet1!A1"))
+        cs = XLSX.Charts.addChartEx(
+            xf, :waterfall, "Sheet1!B2:B3"; title=XLSX.SheetCellRef("Sheet1!A1")
+        )
         @test XLSX.Charts.getChartTitle(cs) == "Flow"
         @test_throws XLSX.XLSXError XLSX.Charts.setChartTitleText(cs, XLSX.CellRef("A1"))
 
@@ -739,12 +893,14 @@
                 @test [x.text for x in r] == ["Styled", " ", "title"]
                 @test r[1].props.bold === true && r[3].props.fill.fgcolor.val == "FF0000"
             end
-            t = XLSX.Charts.addChartEx(ws, :waterfall, "B2:B3"; anchor = "D80:K94", title = ss)
+            t = XLSX.Charts.addChartEx(ws, :waterfall, "B2:B3"; anchor="D80:K94", title=ss)
             check(XLSX.Charts.getChartTitleTextProps(t))
             XLSX.Charts.setChartTitleText(c, ss)
             check(XLSX.Charts.getChartTitleTextProps(c))
             XLSX.Charts.setAxisTitleText(c, first(XLSX.Charts.getChartAxisIds(c)), ss)
-            check(XLSX.Charts.getAxisTitleTextProps(c, first(XLSX.Charts.getChartAxisIds(c))))
+            check(
+                XLSX.Charts.getAxisTitleTextProps(c, first(XLSX.Charts.getChartAxisIds(c)))
+            )
         end
         SAVE_FILES && save_outfile(xf)
     end
@@ -753,23 +909,39 @@
         tmp = "cx_subtotals.xlsx"
         cp(joinpath(data_directory, "chartex_layouts.xlsx"), tmp; force=true)
         xf = XLSX.openxlsx(tmp; mode="rw")
-        w = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall", XLSX.Charts.getCharts(xf)))
+        w = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall",
+                XLSX.Charts.getCharts(xf),
+            ),
+        )
 
         @test XLSX.Charts.getSeriesSubtotals(w, 1) == [2, 5]     # what Excel wrote
         XLSX.Charts.setSeriesSubtotals(w, 1, [5, 3])
         @test XLSX.Charts.getSeriesSubtotals(w, 1) == [3, 5]     # sorted, replaced not appended
         XLSX.Charts.setSeriesSubtotals(w, 1, Int[])
         @test XLSX.Charts.getSeriesSubtotals(w, 1) == Int[]
-        @test !isnothing(XLSX.first_element_with_tag(
-            XLSX.Charts._cx_layoutpr(w, 1), "subtotals"))  # present but empty
+        @test !isnothing(
+            XLSX.first_element_with_tag(XLSX.Charts._cx_layoutpr(w, 1), "subtotals")
+        )  # present but empty
         XLSX.Charts.setSeriesSubtotals(w, 1, :inherit)
         @test isnothing(XLSX.Charts.getSeriesSubtotals(w, 1))
         @test_throws XLSX.XLSXError XLSX.Charts.setSeriesSubtotals(w, 1, [0, 2])
 
         # Excel refuses a file with subtotals or a quartile method on a funnel series.
-        fn = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "funnel", XLSX.Charts.getCharts(xf)))
+        fn = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "funnel",
+                XLSX.Charts.getCharts(xf),
+            ),
+        )
         @test isnothing(XLSX.Charts._cx_layoutpr(fn, 1))
-        err = try XLSX.Charts.setSeriesSubtotals(fn, 1, [2]); nothing catch e; e end
+        err = try
+            XLSX.Charts.setSeriesSubtotals(fn, 1, [2])
+            nothing
+        catch e
+            e
+        end
         @test err isa XLSX.XLSXError && occursin("only to a `waterfall` series", err.msg)
         @test_throws XLSX.XLSXError XLSX.Charts.setSeriesQuartileMethod(fn, 1, :inclusive)
         XLSX.Charts.setSeriesSubtotals(fn, 1, :inherit)          # removing is always allowed
@@ -778,8 +950,12 @@
 
         out = "cx_subtotals_out.xlsx"
         XLSX.writexlsx(out, xf, overwrite=true)
-        d = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall",
-            XLSX.Charts.getCharts(XLSX.readxlsx(out))))
+        d = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "waterfall",
+                XLSX.Charts.getCharts(XLSX.readxlsx(out)),
+            ),
+        )
         @test isnothing(XLSX.Charts.getSeriesSubtotals(d, 1))
         SAVE_FILES && save_outfile(xf)
         isfile(out) && rm(out)
@@ -790,8 +966,12 @@
         tmp = "cx_layoutpr.xlsx"
         cp(joinpath(data_directory, "chartex_layouts.xlsx"), tmp; force=true)
         xf = XLSX.openxlsx(tmp; mode="rw")
-        chart(sheet) = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == sheet,
-            XLSX.Charts.getCharts(xf)))
+        chart(sheet) = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == sheet,
+                XLSX.Charts.getCharts(xf),
+            ),
+        )
 
         @testset "quartile method and parent label layout" begin
             b = chart("boxwhisker")
@@ -806,7 +986,9 @@
             @test XLSX.Charts.getSeriesParentLabelLayout(t, 1) == :overlapping
             XLSX.Charts.setSeriesParentLabelLayout(t, 1, :banner)
             @test XLSX.Charts.getSeriesParentLabelLayout(t, 1) == :banner
-            @test_throws XLSX.XLSXError XLSX.Charts.setSeriesParentLabelLayout(t, 1, :sideways)
+            @test_throws XLSX.XLSXError XLSX.Charts.setSeriesParentLabelLayout(
+                t, 1, :sideways
+            )
 
             # a series with no cx:layoutPr: the sunburst
             s = chart("sunburst")
@@ -833,10 +1015,16 @@
             @test XLSX.Charts.getSeriesLayoutFlag(w, 1, :connectorLines) === false
             # removing the only attribute removes the element
             XLSX.Charts.setSeriesLayoutFlag(w, 1, :connectorLines, :inherit)
-            @test isnothing(XLSX.first_element_with_tag(XLSX.Charts._cx_layoutpr(w, 1), "visibility"))
+            @test isnothing(
+                XLSX.first_element_with_tag(XLSX.Charts._cx_layoutpr(w, 1), "visibility")
+            )
 
-            @test_throws XLSX.XLSXError XLSX.Charts.setSeriesLayoutFlag(w, 1, :nonsense, true)
-            @test_throws XLSX.XLSXError XLSX.Charts.setSeriesLayoutFlag(w, 1, :connectorLines, 1)
+            @test_throws XLSX.XLSXError XLSX.Charts.setSeriesLayoutFlag(
+                w, 1, :nonsense, true
+            )
+            @test_throws XLSX.XLSXError XLSX.Charts.setSeriesLayoutFlag(
+                w, 1, :connectorLines, 1
+            )
         end
 
         @testset "binning and aggregation" begin
@@ -858,8 +1046,12 @@
             @test b.underflow === :auto && isnothing(b.overflow)
 
             @test XLSX.Charts.setSeriesBinning(h, 1) === h        # no keywords is a no-op
-            @test_throws XLSX.XLSXError XLSX.Charts.setSeriesBinning(h, 1; binSize=5, binCount=5)
-            @test_throws XLSX.XLSXError XLSX.Charts.setSeriesBinning(h, 1; intervalClosed=:x)
+            @test_throws XLSX.XLSXError XLSX.Charts.setSeriesBinning(
+                h, 1; binSize=5, binCount=5
+            )
+            @test_throws XLSX.XLSXError XLSX.Charts.setSeriesBinning(
+                h, 1; intervalClosed=:x
+            )
 
             # aggregation and binning exclude each other
             p = chart("pareto")
@@ -876,8 +1068,12 @@
             out = "cx_layoutpr_out.xlsx"
             XLSX.writexlsx(out, xf, overwrite=true)
             f = XLSX.readxlsx(out)
-            h = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "histogram",
-                XLSX.Charts.getCharts(f)))
+            h = only(
+                filter(
+                    x -> x isa XLSX.Charts.ChartEx && x.sheet == "histogram",
+                    XLSX.Charts.getCharts(f),
+                ),
+            )
             @test XLSX.Charts.getSeriesBinning(h, 1).binCount == 7
             isfile(out) && rm(out)
         end
@@ -889,12 +1085,18 @@
         tmp = "runclear.xlsx"
         cp(joinpath(data_directory, "chartex_layouts.xlsx"), tmp; force=true)
         xf = XLSX.openxlsx(tmp; mode="rw")
-        h = only(filter(x -> x isa XLSX.Charts.ChartEx && x.sheet == "histogram", XLSX.Charts.getCharts(xf)))
+        h = only(
+            filter(
+                x -> x isa XLSX.Charts.ChartEx && x.sheet == "histogram",
+                XLSX.Charts.getCharts(xf),
+            ),
+        )
 
         # Excel wrote this title with sz on both a:defRPr and the run's a:rPr
         XLSX.Charts.setChartTitleTextProp(h, :size, 20)
         tx = XLSX.first_element_with_tag(
-            XLSX.first_element_with_tag(XLSX.Charts._cx_chart(h), "title"), "txPr")
+            XLSX.first_element_with_tag(XLSX.Charts._cx_chart(h), "title"), "txPr"
+        )
         p = XLSX.first_element_with_tag(tx, "p")
         def = XLSX.first_element_with_tag(XLSX.first_element_with_tag(p, "pPr"), "defRPr")
         rpr = XLSX.first_element_with_tag(XLSX.first_element_with_tag(p, "r"), "rPr")
@@ -904,22 +1106,35 @@
         @test XLSX.get_attr(rpr, "lang") == "en-GB"      # the run keeps everything else
 
         # what the reader resolves now matches what Excel will render
-        @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(h)).size ≈ 20.0
+        @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(h)).size ≈
+            20.0
 
         # a composite field: the run's own solidFill must go too
         XLSX.Charts.setChartTitleTextProp(h, :fill, "FFC00000")
-        rpr = XLSX.first_element_with_tag(XLSX.first_element_with_tag(
+        rpr = XLSX.first_element_with_tag(
             XLSX.first_element_with_tag(
-                XLSX.first_element_with_tag(XLSX.Charts._cx_chart(h), "title"), "txPr"), "p"), "r")
-        @test isnothing(XLSX.first_element_with_tag(
-            XLSX.first_element_with_tag(rpr, "rPr"), "solidFill"))
-        @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(h)).fill.fgcolor.rgb == "C00000"
+                XLSX.first_element_with_tag(
+                    XLSX.first_element_with_tag(XLSX.Charts._cx_chart(h), "title"), "txPr"
+                ),
+                "p",
+            ),
+            "r",
+        )
+        @test isnothing(
+            XLSX.first_element_with_tag(
+                XLSX.first_element_with_tag(rpr, "rPr"), "solidFill"
+            ),
+        )
+        @test XLSX.Charts.default_run_props(XLSX.Charts.getChartTitleTextProps(h)).fill.fgcolor.rgb ==
+            "C00000"
         SAVE_FILES && save_outfile(xf)
         isfile(tmp) && rm(tmp)
     end
 
     @testset "Pareto line is reached with pareto = true" begin
-        kinds = XLSX.getCharts(XLSX.readxlsx(joinpath(data_directory, "chartex_kinds.xlsx")))
+        kinds = XLSX.getCharts(
+            XLSX.readxlsx(joinpath(data_directory, "chartex_kinds.xlsx"))
+        )
         p = kinds[6]                                        # Pareto
         w = kinds[1]                                        # waterfall: no Pareto line
 
@@ -930,7 +1145,8 @@
         @test XLSX.Charts.getSeriesLayout(p, 1; pareto=true) === :paretoLine
         @test_throws XLSX.XLSXError XLSX.Charts.getSeriesLayout(p, 2)
         # the line is drawn against the secondary (percentage) axis
-        @test XLSX.Charts.getSeriesAxisIds(p, 1; pareto=true) != XLSX.Charts.getSeriesAxisIds(p, 1)
+        @test XLSX.Charts.getSeriesAxisIds(p, 1; pareto=true) !=
+            XLSX.Charts.getSeriesAxisIds(p, 1)
 
         # pareto = true on a chart with no Pareto line is an error, not the series itself
         @test_throws XLSX.XLSXError XLSX.Charts.getSeriesLayout(w, 1; pareto=true)
@@ -969,13 +1185,22 @@
         # chartex_labels_parts.xlsx the first series' labels show every part offered.
         charts(xf) = Dict(c.sheet => c for c in C.getCharts(xf))
         excel(file) = charts(XLSX.readxlsx(joinpath(data_directory, file)))
-        toggled, parts = excel("chartex_labels_toggled.xlsx"), excel("chartex_labels_parts.xlsx")
+        toggled, parts = excel("chartex_labels_toggled.xlsx"),
+        excel("chartex_labels_parts.xlsx")
         lbls(c, i) = C._cx_datalabels(c, i)
         w(n) = isnothing(n) ? nothing : XLSX.XML.write(n)
         # The labels without what Excel's Format pane adds on its own: text formatting,
         # and the single points clicked while trying it.
-        shown(n) = isnothing(n) ? nothing :
-            (get(n, "pos", nothing), w(XLSX.first_element_with_tag(n, "visibility")), w(XLSX.first_element_with_tag(n, "separator")))
+        shown(n) =
+            if isnothing(n)
+                nothing
+            else
+                (
+                    get(n, "pos", nothing),
+                    w(XLSX.first_element_with_tag(n, "visibility")),
+                    w(XLSX.first_element_with_tag(n, "separator")),
+                )
+            end
 
         xf = XLSX.opentemplate(joinpath(data_directory, "chartex_kinds.xlsx"))
         ours = charts(xf)
@@ -986,24 +1211,42 @@
             foreach(i -> C.setLabelFlag(c, i, :value, true), 1:n)
             @test [w(lbls(c, i)) for i in 1:n] == [w(lbls(toggled[kind], i)) for i in 1:n]
         end
-        offered = Dict("histogram" => (:seriesName, :value), "pareto" => (:seriesName, :value))
-        for kind in ("waterfall", "funnel", "treemap", "sunburst", "histogram", "pareto", "boxWhisker")
+        offered = Dict(
+            "histogram" => (:seriesName, :value), "pareto" => (:seriesName, :value)
+        )
+        for kind in (
+            "waterfall",
+            "funnel",
+            "treemap",
+            "sunburst",
+            "histogram",
+            "pareto",
+            "boxWhisker",
+        )
             c = ours[kind]
-            foreach(f -> C.setLabelFlag(c, 1, f, true), get(offered, kind, (:seriesName, :categoryName, :value)))
+            foreach(
+                f -> C.setLabelFlag(c, 1, f, true),
+                get(offered, kind, (:seriesName, :categoryName, :value)),
+            )
             @test shown(lbls(c, 1)) == shown(lbls(parts[kind], 1))
             @test C.getLabelFlag(c, 1, :value) === true
         end
 
         # Off, the parts go but the labels stay, with nothing to show.
         C.setLabelFlag(ours["funnel"], 1, :value, false)
-        @test C.getLabelFlag(ours["funnel"], 1, :value) === false && C.getLabelFlag(ours["funnel"], 1, :seriesName) === true
+        @test C.getLabelFlag(ours["funnel"], 1, :value) === false &&
+            C.getLabelFlag(ours["funnel"], 1, :seriesName) === true
 
         # What Excel doesn't offer is refused.
-        @test_throws XLSX.XLSXError C.setLabelFlag(ours["pareto"], 1, :value, true; pareto = true)
-        @test_throws XLSX.XLSXError C.setLabelFlag(ours["histogram"], 1, :categoryName, true)
+        @test_throws XLSX.XLSXError C.setLabelFlag(
+            ours["pareto"], 1, :value, true; pareto=true
+        )
+        @test_throws XLSX.XLSXError C.setLabelFlag(
+            ours["histogram"], 1, :categoryName, true
+        )
         @test_throws XLSX.XLSXError C.setLabelFlag(ours["pareto"], 1, :categoryName, true)
         @test_throws XLSX.XLSXError C.setLabelFlag(ours["funnel"], 1, :percent, true)
-        @test isnothing(C._cx_datalabels(ours["pareto"], 1; pareto = true))
+        @test isnothing(C._cx_datalabels(ours["pareto"], 1; pareto=true))
         SAVE_FILES && save_outfile(xf)
     end
 end

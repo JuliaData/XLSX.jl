@@ -1,0 +1,5 @@
+# Commits git blame should skip. To use it:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format with JuliaFormatter's Blue style
+031cd1dfa0fecf6c12de3c7c72ebfcf92901b440

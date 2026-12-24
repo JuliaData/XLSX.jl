@@ -76,6 +76,52 @@ jobs:
       - run: julia --project=test -e 'using Pkg; Pkg.add(name="Parsers", version="2.8"); Pkg.compat("Parsers", "2.8")'
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
+  downstream-prettytables:
+    # PrettyTables.jl's Excel back end uses much of XLSX.jl's API, so its own tests run against
+    # this version, to show what a change here does to it. Not required: PrettyTables' master
+    # can fail for reasons of its own, so a failure here is a prompt to look.
+    name: PrettyTables ${{ matrix.prettytables }} - ${{ github.event_name }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        prettytables:
+          - release
+          - master
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - name: Get PrettyTables
+        run: |
+          url=https://github.com/ronisbr/PrettyTables.jl.git
+          ref=master
+          if [ "${{ matrix.prettytables }}" = release ]; then
+            ref=$(git ls-remote --tags --refs --sort=-v:refname "$url" 'v*' | sed -n '1s|.*/||p')
+          fi
+          git clone --depth 1 --branch "$ref" "$url" "$RUNNER_TEMP/PrettyTables.jl"
+      - name: Let PrettyTables use this version
+        # Its compat doesn't allow our next breaking version until that is released.
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Project.toml)
+          project="$RUNNER_TEMP/PrettyTables.jl/Project.toml"
+          sed -i "/^\[compat\]/,/^\[/ s/^XLSX = .*/XLSX = \"$version\"/" "$project"
+          grep "^XLSX = \"$version\"$" "$project"
+      - name: Test PrettyTables
+        run: |
+          julia -e '
+            using Pkg
+            Pkg.activate(; temp=true)
+            Pkg.develop([
+                PackageSpec(path=pwd()),
+                PackageSpec(path=joinpath(ENV["RUNNER_TEMP"], "PrettyTables.jl")),
+            ])
+            Pkg.test("PrettyTables")'
   # The docs are built and deployed by Documentation.yml.
   docs-links:
     # Checks the docs' external links. Other sites go down or move, so a failure here

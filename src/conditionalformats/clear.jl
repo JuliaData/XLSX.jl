@@ -1,6 +1,6 @@
 """
-    clearConditionalFormats(ws::Worksheet, rng) -> Int
-    clearConditionalFormats(ws::Worksheet, :) -> Int
+    deleteConditionalFormats(ws::Worksheet, rng) -> Int
+    deleteConditionalFormats(ws::Worksheet, :) -> Int
 
 Remove every conditional format whose range falls entirely within `rng`, returning
 the number of rules removed. With `:`, remove every conditional format on the sheet.
@@ -12,44 +12,50 @@ cover the full height or width of the sheet.
 A rule is removed when all of the cells it applies to lie inside `rng`. A rule
 spanning a wider range is left alone, even where it overlaps.
 
-`clearConditionalFormats` is public but not exported: call it as
-`XLSX.clearConditionalFormats`.
+`deleteConditionalFormats` is public but not exported: call it as
+`XLSX.deleteConditionalFormats`.
 
 # Examples
 
 ```julia
 julia> XLSX.setConditionalFormat(sheet, "B1:B10", :cellIs; operator="greaterThan", value="5");
 
-julia> XLSX.clearConditionalFormats(sheet, "B1:B10")
+julia> XLSX.deleteConditionalFormats(sheet, "B1:B10")
 1
 
-julia> XLSX.clearConditionalFormats(sheet, "B:B")    # every rule within column B
+julia> XLSX.deleteConditionalFormats(sheet, "B:B")    # every rule within column B
 
-julia> XLSX.clearConditionalFormats(sheet, :)        # every rule on the sheet
+julia> XLSX.deleteConditionalFormats(sheet, :)        # every rule on the sheet
 ```
 
 See also [`setConditionalFormat`](@ref), [`getConditionalFormats`](@ref).
 """
-function clearConditionalFormats end
+function deleteConditionalFormats end
 
-clearConditionalFormats(ws::Worksheet, rng::AbstractString) =
-    clearConditionalFormats(ws, _clear_range(ws, rng))
-clearConditionalFormats(ws::Worksheet, ::Colon) =
-    clearConditionalFormats(ws, CellRange(CellRef(1, 1), CellRef(EXCEL_MAX_ROWS, EXCEL_MAX_COLS)))
+function deleteConditionalFormats(ws::Worksheet, rng::AbstractString)
+    return deleteConditionalFormats(ws, _cf_area(ws, rng))
+end
+function deleteConditionalFormats(ws::Worksheet, ::Colon)
+    return deleteConditionalFormats(
+        ws, CellRange(CellRef(1, 1), CellRef(EXCEL_MAX_ROWS, EXCEL_MAX_COLS))
+    )
+end
 
-# The area to clear: cells and ranges as given, whole columns and rows across the
+# The area `s` names: cells and ranges as given, whole columns and rows across the
 # full sheet. Several parts, comma-separated, make a NonContiguousRange.
-function _clear_range(ws::Worksheet, s::AbstractString)::CfRange
+function _cf_area(ws::Worksheet, s::AbstractString)::CfRange
     parts = Union{CellRef,CellRange}[]
     for p in split(s, ',')
         a = _area(strip(p))
-        isnothing(a) && throw(XLSXError("`$(strip(p))` is not a cell range, a column range or a row range."))
+        isnothing(a) && throw(
+            XLSXError("`$(strip(p))` is not a cell range, a column range or a row range."),
+        )
         push!(parts, a)
     end
     return length(parts) == 1 ? only(parts) : NonContiguousRange(ws.name, parts)
 end
 
-function clearConditionalFormats(ws::Worksheet, rng::CfRange)
+function deleteConditionalFormats(ws::Worksheet, rng::CfRange)
     sheetdoc = xmlroot(get_workbook(ws), ws.relationship_id)
     n = 0
     paired = Set{String}()   # the x14 ids of the 2007 rules removed
@@ -77,7 +83,9 @@ function clearConditionalFormats(ws::Worksheet, rng::CfRange)
             s = findlast(e -> localname(e) == "sqref", els)
             isnothing(s) && continue
             if _cf_within(ws, XML.simple_value(els[s]), rng)
-                n += count(r -> localname(r) == "cfRule" && !(get_attr(r, "id") in paired), els)
+                n += count(
+                    r -> localname(r) == "cfRule" && !(get_attr(r, "id") in paired), els
+                )
                 _delete_child!(blk, q)
             end
         end

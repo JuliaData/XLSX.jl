@@ -32,12 +32,19 @@ struct RowColEdit
     count::Int     # > 0: inserted before `at`; < 0: `-count` deleted from `at`
 
     function RowColEdit(sheet::AbstractString, axis::Symbol, at::Integer, count::Integer)
-        axis in (:row, :column) || throw(XLSXError("Internal error: axis must be :row or :column, not :$axis."))
+        axis in (:row, :column) ||
+            throw(XLSXError("Internal error: axis must be :row or :column, not :$axis."))
         maxn = axis === :row ? EXCEL_MAX_ROWS : EXCEL_MAX_COLS
-        1 <= at <= maxn || throw(XLSXError("Invalid $axis number: $at. Must be from 1 to $maxn."))
+        1 <= at <= maxn ||
+            throw(XLSXError("Invalid $axis number: $at. Must be from 1 to $maxn."))
         count == 0 && throw(XLSXError("Internal error: an edit of no rows or columns."))
-        count < 0 && at - count - 1 > maxn &&
-            throw(XLSXError("Cannot delete $(-count) $(axis)s from $axis $at: the sheet has only $maxn."))
+        count < 0 &&
+            at - count - 1 > maxn &&
+            throw(
+                XLSXError(
+                    "Cannot delete $(-count) $(axis)s from $axis $at: the sheet has only $maxn.",
+                ),
+            )
         return new(String(sheet), axis, Int(at), Int(count))
     end
 end
@@ -81,9 +88,14 @@ function _shift_ref_body(body::AbstractString, e::RowColEdit)::Union{Nothing,Str
     parts = [match(_REF_PART, p) for p in split(body, ':')]
     any(isnothing, parts) && return String(body)   # not a reference we understand: leave it
     # Past the last column (XFD) or row, it is a name, such as `XYZ1` or `TAX2024`.
-    any(m -> (!isnothing(m[2]) && decode_column_number(m[2]) > EXCEL_MAX_COLS) ||
-             (!isnothing(m[4]) && something(tryparse(Int64, m[4]), typemax(Int64)) > EXCEL_MAX_ROWS), parts) &&
-        return String(body)
+    any(
+        m ->
+            (!isnothing(m[2]) && decode_column_number(m[2]) > EXCEL_MAX_COLS) || (
+                !isnothing(m[4]) &&
+                something(tryparse(Int64, m[4]), typemax(Int64)) > EXCEL_MAX_ROWS
+            ),
+        parts,
+    ) && return String(body)
     cap = e.axis === :row ? 4 : 2                     # the row digits, or the column letters
     any(m -> isnothing(m[cap]), parts) && return String(body)   # a whole row (column) range: unmoved
     pos = [e.axis === :row ? parse(Int, m[4]) : decode_column_number(m[2]) for m in parts]
@@ -96,13 +108,19 @@ function _shift_ref_body(body::AbstractString, e::RowColEdit)::Union{Nothing,Str
         isnothing(span) && return nothing
         new = pos[1] <= pos[2] ? collect(span) : reverse(collect(span))
     end
-    return join((_ref_part_text(m, e, p, p != old) for (m, p, old) in zip(parts, new, pos)), ':')
+    return join(
+        (_ref_part_text(m, e, p, p != old) for (m, p, old) in zip(parts, new, pos)), ':'
+    )
 end
 
 function _ref_part_text(m::RegexMatch, e::RowColEdit, p::Int, changed::Bool)::String
     cabs, col, rabs, row = (something(c, "") for c in m.captures)
     changed || return m.match
-    e.axis === :row ? cabs * col * rabs * string(p) : cabs * encode_column_number(p) * rabs * row
+    return if e.axis === :row
+        cabs * col * rabs * string(p)
+    else
+        cabs * encode_column_number(p) * rabs * row
+    end
 end
 
 """
@@ -126,7 +144,9 @@ Where range `rng` goes after edit `e`: grown, shrunk or moved, or `nothing` if a
 of it is deleted.
 """
 function _shift_cellrange(rng::CellRange, e::RowColEdit)::Union{Nothing,CellRange}
-    t, l, b, r = row_number(rng.start), column_number(rng.start), row_number(rng.stop), column_number(rng.stop)
+    t, l, b, r = row_number(rng.start),
+    column_number(rng.start), row_number(rng.stop),
+    column_number(rng.stop)
     if e.axis === :row
         span = _shift_span(t, b, e)
         return isnothing(span) ? nothing : CellRange(span[1], l, span[2], r)
@@ -154,17 +174,20 @@ end
 
 # A sheet name in a reference: quoted ('My Sheet', with '' for a quote) or plain.
 const _RX_SHEET = raw"(?:'(?:[^']|'')+'|[\p{L}_\\][\p{L}\p{N}_.]*)"
-const _RX_CELL  = raw"\$?[A-Za-z]{1,3}\$?[0-9]+"
-const _RX_BODY  = "(?:$_RX_CELL(?::$_RX_CELL)?|\\\$?[A-Za-z]{1,3}:\\\$?[A-Za-z]{1,3}|\\\$?[0-9]+:\\\$?[0-9]+)"
+const _RX_CELL = raw"\$?[A-Za-z]{1,3}\$?[0-9]+"
+const _RX_BODY = "(?:$_RX_CELL(?::$_RX_CELL)?|\\\$?[A-Za-z]{1,3}:\\\$?[A-Za-z]{1,3}|\\\$?[0-9]+:\\\$?[0-9]+)"
 # One of: a string literal, a bracketed part (a structured reference, or an
 # external workbook's index with the reference that follows it), or a reference.
 const _RX_FORMULA_TOKEN = Regex(
     "(?<str>\"(?:[^\"]|\"\")*\")" *
     "|(?<ext>(?<br>\\[(?:[^\\[\\]]|(?&br))*\\])(?:$_RX_SHEET(?::$_RX_SHEET)?!$_RX_BODY)?)" *
-    "|(?<![\\p{L}\\p{N}_.\\\$])(?:(?<s1>$_RX_SHEET)(?<s2>:$_RX_SHEET)?!)?(?<body>$_RX_BODY)(?![\\p{L}\\p{N}_.(\\[!])")
+    "|(?<![\\p{L}\\p{N}_.\\\$])(?:(?<s1>$_RX_SHEET)(?<s2>:$_RX_SHEET)?!)?(?<body>$_RX_BODY)(?![\\p{L}\\p{N}_.(\\[!])",
+)
 
 # Whether `formula`, on sheet `own_sheet` (or `nothing`), refers to a cell of `sheet`.
-function _formula_refers_to(formula::AbstractString, sheet::AbstractString, own_sheet::Union{Nothing,AbstractString})::Bool
+function _formula_refers_to(
+    formula::AbstractString, sheet::AbstractString, own_sheet::Union{Nothing,AbstractString}
+)::Bool
     for m in eachmatch(_RX_FORMULA_TOKEN, String(formula))
         (isnothing(m[:body]) || !isnothing(m[:s2])) && continue
         s = isnothing(m[:s1]) ? own_sheet : unquoteit(m[:s1])
@@ -181,7 +204,9 @@ cells made `#REF!`. `own_sheet` is the sheet the formula is on, which its
 unqualified references refer to; `nothing` for one not on a sheet, such as a
 defined name, whose references count only if qualified.
 """
-function _shift_formula(formula::AbstractString, e::RowColEdit; own_sheet::Union{Nothing,AbstractString}=nothing)::String
+function _shift_formula(
+    formula::AbstractString, e::RowColEdit; own_sheet::Union{Nothing,AbstractString}=nothing
+)::String
     s = String(formula)
     out = IOBuffer()
     i = 1
@@ -199,7 +224,9 @@ function _shift_formula(formula::AbstractString, e::RowColEdit; own_sheet::Union
             continue
         end
         new = _shift_ref_body(body, e)
-        prefix = SubString(m.match, 1, prevind(m.match, ncodeunits(m.match) - ncodeunits(body) + 1))
+        prefix = SubString(
+            m.match, 1, prevind(m.match, ncodeunits(m.match) - ncodeunits(body) + 1)
+        )
         write(out, prefix, something(new, "#REF!"))
     end
     write(out, SubString(s, i))

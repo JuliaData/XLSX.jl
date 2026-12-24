@@ -1,19 +1,18 @@
 
 module XLSX
 
-import Base.convert
 import Base.Threads
-import Colors
-import Dates
-import OrderedCollections
-import Parsers
+using Colors: Colors
+using Dates: Dates
+using OrderedCollections: OrderedCollections
+using Parsers: Parsers
 import Printf.@printf
-import Random
-import Tables
-import Unicode
-import UUIDs
-import XML
-import ZipArchives
+using Random: Random
+using Tables: Tables
+using Unicode: Unicode
+using UUIDs: UUIDs
+using XML: XML
+using ZipArchives: ZipArchives
 
 import PrecompileTools as PCT    # this is a small dependency.
 
@@ -28,7 +27,7 @@ import PrecompileTools as PCT    # this is a small dependency.
 # `writetable`'s `totals` stays bare because nothing competes with it.
 #
 # Parameters that inject pre-computed state rather than describe the 
-# subject (mergedCells, enable_cache, sheet_template_data) are named 
+# subject (mergedCells, enable_cache) are named 
 # for what they supply, not what they configure.
 #
 # Formatting keywords mirror the OOXML attribute name verbatim when it is
@@ -41,10 +40,10 @@ import PrecompileTools as PCT    # this is a small dependency.
 # and use underscores — `missing_strings` takes a set and defaults to nothing,
 # unlike CSV.jl's `missingstring`. Grandfathered: `sheetname`, `overwrite`.
 #
-# Verbs: `delete*` destroys a first-class entity (`deletesheet!`,
-# `deletetable!`); `remove*` clears a property of an entity that survives
-# (`removetotals!`, `removePanes`). So a future image deletion is
-# `deleteImage`, but unmerging cells is `removeMergedCells`.
+# Verbs: `add*` and `delete*` for what a sheet or workbook can have several of, `set*`
+# and `delete*` for what it has one of. Every removal is `delete*`, as in
+# OpenDocumentSpreadsheets.jl; the older `remove*` and `clear*` names are aliases
+# (src/aliases.jl). `clearFormulaValues` empties values and deletes nothing.
 #
 # Function casing follows the family a function joins, not a global rule:
 # `*table`/`*sheet`/`*data` are lowercase (`addtable!`, `getdata`), the
@@ -57,74 +56,191 @@ import PrecompileTools as PCT    # this is a small dependency.
 export
     # Files and worksheets
     XLSXFile,
-    readxlsx, openxlsx, opentemplate, newxlsx,
-    writexlsx, savexlsx,
-    Worksheet, sheetnames, sheetcount, hassheet,
-    addsheet!, renamesheet!, copysheet!, deletesheet!, movesheet!,
-    addImage, deleteImage, CellImage, addTextBox, addShape, deleteShape,
-    addComment, deleteComment,
-    addThreadedComment, addThreadedReply, setThreadedCommentResolved, deleteThreadedComment,
-    addHyperlink, deleteHyperlink,
-    addDataValidation, deleteDataValidation,
+    readxlsx,
+    openxlsx,
+    opentemplate,
+    newxlsx,
+    writexlsx,
+    savexlsx,
+    Worksheet,
+    sheetnames,
+    sheetcount,
+    hassheet,
+    addsheet!,
+    renamesheet!,
+    copysheet!,
+    deletesheet!,
+    movesheet!,
+    addImage,
+    deleteImage,
+    CellImage,
+    addTextBox,
+    addShape,
+    deleteShape,
+    addComment,
+    deleteComment,
+    addThreadedComment,
+    addThreadedReply,
+    setThreadedCommentResolved,
+    deleteThreadedComment,
+    addHyperlink,
+    deleteHyperlink,
+    addDataValidation,
+    deleteDataValidation,
     # Cells & data
-    CellRef, SheetCellRef, row_number, column_number, eachtablerow,
-    readdata, getdata, gettable, readtable, readto,
-    iserror, geterror,
-    gettransposedtable, readtransposedtable,
-    writetable, writetable!, streamxlsx, writerow!, writerows!,
-    addDefinedName, deleteDefinedName, deleteAllDefinedNames,
-    setFormula, clearFormulaValues,
+    setdata!,
+    CellRef,
+    SheetCellRef,
+    row_number,
+    column_number,
+    eachtablerow,
+    readdata,
+    getdata,
+    gettable,
+    readtable,
+    readto,
+    iserror,
+    geterror,
+    gettransposedtable,
+    readtransposedtable,
+    writetable,
+    writetable!,
+    streamxlsx,
+    writerow!,
+    writerows!,
+    addDefinedName,
+    deleteDefinedName,
+    deleteAllDefinedNames,
+    setFormula,
+    clearFormulaValues,
     # Formats
-    setFormat, setFont, setBorder, setFill, setAlignment,
-    setUniformFormat, setUniformFont, setUniformBorder, setUniformFill, setUniformAlignment, setUniformStyle,
+    setFormat,
+    setFont,
+    setBorder,
+    setFill,
+    setAlignment,
+    setUniformFormat,
+    setUniformFont,
+    setUniformBorder,
+    setUniformFill,
+    setUniformAlignment,
+    setUniformStyle,
     setConditionalFormat,
-    RichTextString, RichTextRun,
-    setColumnWidth, setRowHeight, autofitColumns,
-    setColumnHidden, setRowHidden, groupColumns, groupRows, ungroupColumns, ungroupRows,
-    setAutoFilter, removeAutoFilter,
-    insertRows, deleteRows, insertColumns, deleteColumns,
-    setSheetVisibility, setTabColor, removeTabColor,
-    setDocumentProperties, setCustomProperty, deleteCustomProperty,
-    protectSheet, unprotectSheet, setCellProtection, protectWorkbook, unprotectWorkbook,
-    setCheckbox, removeCheckbox,
-    setIgnoredErrors, removeIgnoredErrors,
-    addSparklines, deleteSparklines,
-    setPageSetup, setPageMargins, setPrintOptions, setPrintArea, removePrintArea, setPrintTitles, removePrintTitles,
-    setHeaderFooter, removeHeaderFooter, headerFooterField, headerFooterFont,
-    getMergedCells, isMergedCell, getMergedBaseCell, mergeCells, removeMergedCells,
-    freezePanes, splitFreeze, splitPanes, removePanes, setSheetView,
+    RichTextString,
+    RichTextRun,
+    setColumnWidth,
+    setRowHeight,
+    autofitColumns,
+    setColumnHidden,
+    setRowHidden,
+    groupColumns,
+    groupRows,
+    ungroupColumns,
+    ungroupRows,
+    setAutoFilter,
+    deleteAutoFilter,
+    insertRows,
+    deleteRows,
+    insertColumns,
+    deleteColumns,
+    setSheetVisibility,
+    setTabColor,
+    deleteTabColor,
+    setDocumentProperties,
+    setCustomProperty,
+    deleteCustomProperty,
+    protectSheet,
+    unprotectSheet,
+    setCellProtection,
+    protectWorkbook,
+    unprotectWorkbook,
+    setCheckbox,
+    deleteCheckbox,
+    setIgnoredErrors,
+    deleteIgnoredErrors,
+    addSparklines,
+    getSparklines,
+    deleteSparklines,
+    setPageSetup,
+    setPageMargins,
+    setPrintOptions,
+    setPrintArea,
+    deletePrintArea,
+    setPrintTitles,
+    deletePrintTitles,
+    setHeaderFooter,
+    deleteHeaderFooter,
+    headerFooterField,
+    headerFooterFont,
+    getMergedCells,
+    isMergedCell,
+    getMergedBaseCell,
+    mergeCells,
+    deleteMergedCells,
+    freezePanes,
+    splitFreeze,
+    splitPanes,
+    deletePanes,
+    setSheetView,
     # Excel Tables
-    addtable!, deletetable!, settotals!, gettotals, removetotals!, appendtable!, renamecolumn!, gettablerange,
-    setcalculatedcolumn!, getcalculatedcolumn, resizetable!, addtablecolumn!
+    addtable!,
+    deletetable!,
+    settotals!,
+    gettotals,
+    deletetotals!,
+    appendtable!,
+    renamecolumn!,
+    gettablerange,
+    setcalculatedcolumn!,
+    getcalculatedcolumn,
+    resizetable!,
+    addtablecolumn!,
+    # Older names (aliases.jl)
+    removeAutoFilter,
+    removeCheckbox,
+    removeHeaderFooter,
+    removeIgnoredErrors,
+    removeMergedCells,
+    removePanes,
+    removePrintArea,
+    removePrintTitles,
+    removeTabColor,
+    removetotals!
 
 @static if VERSION >= v"1.11"
-    eval(Meta.parse("""
-    public getcell, getcellrange, getFormula, getRichTextString,
-           getConditionalFormats, setColoredDataBars, clearConditionalFormats,
-           getColumnWidth, getRowHeight,
-           isColumnHidden, isRowHidden, getColumnOutlineLevel, getRowOutlineLevel,
-           getAutoFilter, getSheetVisibility, getTabColor,
-           isSheetProtected, getSheetProtection, getCellProtection, isWorkbookProtected, getWorkbookProtection,
-           getPageSetup, getPageMargins, getPrintOptions, getPrintArea, getPrintTitles, getHeaderFooter, getSheetView,
-           getDocumentProperties, getCustomProperty, getCustomProperties,
-           getIgnoredErrors, getSparklines, getShapes, getCellImage, getCellImages, getCheckboxes, hasCheckbox,
-           getFormat, getFont, getBorder, getFill, getAlignment, getText,
-           DataTable, Table, TableStyleInfo, table, tables,
-           getDefinedNames, getAllDefinedNames,
-           getComment, getComments, getThreadedComment, getThreadedComments, getImages,
-           getHyperlink, getHyperlinks,
-           getDataValidation, getDataValidations,
-           Workbook, XLSXError, SchemeColor, StreamWriter, StreamSheet,
-           CellErrorType, XL_NULL, XL_DIV0, XL_VALUE, XL_REF, 
-           XL_NAME, XL_NUM, XL_NA, XL_SPILL
-    """))
+    eval(
+        Meta.parse(
+            """
+public Cell, EmptyCell, TableRow, get_dimension, getcell, getcellrange, getFormula, getRichTextString,
+       getConditionalFormats, setColoredDataBars, deleteConditionalFormats, clearConditionalFormats,
+       getColumnWidth, getRowHeight,
+       isColumnHidden, isRowHidden, getColumnOutlineLevel, getRowOutlineLevel,
+       getAutoFilter, getSheetVisibility, getTabColor,
+       isSheetProtected, getSheetProtection, getCellProtection, isWorkbookProtected, getWorkbookProtection,
+       getPageSetup, getPageMargins, getPrintOptions, getPrintArea, getPrintTitles, getHeaderFooter, getSheetView,
+       getDocumentProperties, getCustomProperty, getCustomProperties,
+       getIgnoredErrors, getShapes, getCellImage, getCellImages, getCheckboxes, hasCheckbox,
+       getFormat, getFont, getBorder, getFill, getAlignment, getText,
+       DataTable, Table, TableStyleInfo, table, tables,
+       getDefinedNames, getAllDefinedNames,
+       getComment, getComments, getThreadedComment, getThreadedComments, getImages,
+       getHyperlink, getHyperlinks,
+       getDataValidation, getDataValidations,
+       Workbook, XLSXError, SchemeColor, StreamWriter, StreamSheet,
+       CellErrorType, XL_NULL, XL_DIV0, XL_VALUE, XL_REF, 
+       XL_NAME, XL_NUM, XL_NA, XL_SPILL
+""",
+        ),
+    )
 end
 
 const SPREADSHEET_NAMESPACE_XPATH_ARG = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 
-const EXCEL_MAX_COLS = 16_384           # total columns supported by Excel per sheet
-const EXCEL_MAX_ROWS = 1_048_576           # total rows supported by Excel per sheet (including headers)
 const ROW_CHUNKSIZE = 1_000           # number of rows to be processed in each thread
+
+# The code this package shares with OpenDocumentSpreadsheets.jl, the same in both.
+include("core/SheetCore.jl")
+include("corenames.jl")
 
 include("scheme-color.jl") # must load before types.jl (`CellColor`)
 include("types.jl")
@@ -197,15 +313,26 @@ include("shifttables.jl")
 include("shiftpivots.jl")
 include("tablecolumns.jl")
 include("fileArray.jl")
+include("fileforms.jl")   # after the functions it adds to
+include("aliases.jl")
 
 # Charts depends on the core and must load after it; the core never refers to Charts.
 include("charts/Charts.jl")
 include("textboxes.jl")   # uses the DrawingML layer in Charts
 
 # Names released as `XLSX.x` before the sub-module existed.
-using .Charts: AbstractChart, Chart, ChartEx, ChartRef, ChartSeries,
-    getChartSchema, getChartType,
-    getCharts, getChart, getChartData, getChartRanges
+using .Charts:
+    AbstractChart,
+    Chart,
+    ChartEx,
+    ChartRef,
+    ChartSeries,
+    getChartSchema,
+    getChartType,
+    getCharts,
+    getChart,
+    getChartData,
+    getChartRanges
 
 @static if VERSION >= v"1.11"
     eval(Meta.parse("""
@@ -228,10 +355,19 @@ PCT.@setup_workload begin
         dir = mktempdir()
         path = joinpath(dir, "precompile.xlsx")
         io = IOBuffer()
-        nt = (i = [1, 2, 3], f = [1.5, 2.5, 3.5], s = ["a", "b", "c"], b = [true, false, true],
-              d = [Dates.Date(2024, 1, 1), Dates.Date(2024, 1, 2), Dates.Date(2024, 1, 3)],
-              dt = [Dates.DateTime(2024, 1, 1, 12), Dates.DateTime(2024, 1, 2, 12), Dates.DateTime(2024, 1, 3, 12)],
-              m = Union{Missing,Int}[1, missing, 3])
+        nt = (
+            i=[1, 2, 3],
+            f=[1.5, 2.5, 3.5],
+            s=["a", "b", "c"],
+            b=[true, false, true],
+            d=[Dates.Date(2024, 1, 1), Dates.Date(2024, 1, 2), Dates.Date(2024, 1, 3)],
+            dt=[
+                Dates.DateTime(2024, 1, 1, 12),
+                Dates.DateTime(2024, 1, 2, 12),
+                Dates.DateTime(2024, 1, 3, 12),
+            ],
+            m=Union{Missing,Int}[1, missing, 3],
+        )
         try
             PCT.@compile_workload begin
                 # Writing
@@ -240,7 +376,15 @@ PCT.@setup_workload begin
                 xf = openxlsx(path, mode="rw")
                 sh = xf["A"]
                 # Cell assignment compiles once per value type and reference form.
-                vals = Any[1, 2.5, "x", true, Dates.Date(2024, 1, 1), Dates.DateTime(2024, 1, 1, 12), missing]
+                vals = Any[
+                    1,
+                    2.5,
+                    "x",
+                    true,
+                    Dates.Date(2024, 1, 1),
+                    Dates.DateTime(2024, 1, 1, 12),
+                    missing,
+                ]
                 for (c, v) in enumerate(vals)
                     sh[string("J", c)] = v
                     sh[CellRef(2, 9 + c)] = v

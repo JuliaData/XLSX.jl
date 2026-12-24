@@ -66,8 +66,10 @@
 function _optional_spPr(c::Chart, parent::Union{Nothing,XML.Node}, tag::AbstractString)
     el = first_element_with_tag(parent, tag)
     isnothing(el) && return nothing
-    return something(parse_drawing_shape_props(_wb(c), el),
-                     DrawingShapeProps(nothing, nothing, nothing, nothing, el))
+    return something(
+        parse_drawing_shape_props(_wb(c), el),
+        DrawingShapeProps(nothing, nothing, nothing, nothing, el),
+    )
 end
 
 _wb(c::AbstractChart) = get_workbook(c.package)
@@ -81,33 +83,43 @@ _chartnode(c::Chart) = first_element_with_tag(chart_root(c), "chart")
 _xsd_bool(v::Union{Nothing,AbstractString}) = isnothing(v) ? nothing : v in ("1", "true")
 
 # A child element's boolean `val`.
-_bool_val(el::Union{Nothing,XML.Node}, tag::AbstractString) = _xsd_bool(_attr(first_element_with_tag(el, tag), "val"))
+function _bool_val(el::Union{Nothing,XML.Node}, tag::AbstractString)
+    return _xsd_bool(_attr(first_element_with_tag(el, tag), "val"))
+end
 
-# An integer `val`. Parsed to Int64: c:axId and c:crossAx carry unsigned 32-bit values,
-# which Excel writes near the top of the range, past Int32 on 32-bit Julia.
-_int_val(el::Union{Nothing,XML.Node}, tag::AbstractString) =
-    (v = _attr(first_element_with_tag(el, tag), "val");
-     isnothing(v) ? nothing : parse(Int64, v))
+# An integer `val`. Parsed to Int64: c:axId and c:crossAx carry unsigned 32-bit values, which
+# can be too large for an `Int` on 32-bit Julia.
+function _int_val(el::Union{Nothing,XML.Node}, tag::AbstractString)
+    return (
+        v=_attr(first_element_with_tag(el, tag), "val");
+        isnothing(v) ? nothing : parse(Int64, v)
+    )
+end
 
 # A number `val`: xsd:double throughout; a date on a dateAx is a serial number.
-_num_val(el::Union{Nothing,XML.Node}, tag::AbstractString) =
-    (v = _attr(first_element_with_tag(el, tag), "val");
-     isnothing(v) ? nothing : parse(Float64, v))
+function _num_val(el::Union{Nothing,XML.Node}, tag::AbstractString)
+    return (
+        v=_attr(first_element_with_tag(el, tag), "val");
+        isnothing(v) ? nothing : parse(Float64, v)
+    )
+end
 
-_sym_val(el::Union{Nothing,XML.Node}, tag::AbstractString) =
-    (v = _attr(first_element_with_tag(el, tag), "val");
-     isnothing(v) ? nothing : Symbol(v))
+function _sym_val(el::Union{Nothing,XML.Node}, tag::AbstractString)
+    return (
+        v=_attr(first_element_with_tag(el, tag), "val"); isnothing(v) ? nothing : Symbol(v)
+    )
+end
 
 # The edit every chart setter makes: read the part, rebuild it along a path, store it.
 # `plan(root, pfx)` gives the path's steps and the function to apply at its end.
 function _edit_chart!(plan, c::AbstractChart)
     root = chart_root(c)
-    pfx  = chart_ns_prefixes(root)
+    pfx = chart_ns_prefixes(root)
     steps, f = plan(root, pfx)
-    set_chart_root!(c, rebuild_path(root, steps, f; prefixes = pfx, parent_key = _root_key(c)))
+    set_chart_root!(c, rebuild_path(root, steps, f; prefixes=pfx, parent_key=_root_key(c)))
     return c
 end
-_root_key(::Chart)   = (NS_C, "chartSpace")
+_root_key(::Chart) = (NS_C, "chartSpace")
 _root_key(::ChartEx) = _CX_ROOT_KEY
 
 """
@@ -133,23 +145,29 @@ function set_chart_root!(c::AbstractChart, newroot::XML.Node)
     return nothing
 end
 
-
 """
     _ln_with(ln, pfx; color, width, dash, cap, compound, join, miterLimit) -> XML.Node
 
 Apply the given line properties to an `a:ln`, leaving unspecified ones alone.
 Join is applied before the miter limit, which lives on the `a:miter` element.
 """
-function _ln_with(ln::XML.Node, pfx::Dict{String,String};
-                  color = nothing, width = nothing, dash = nothing,
-                  cap = nothing, compound = nothing,
-                  join = nothing, miterLimit = nothing)
-    isnothing(color)      || (ln = _ln_with_color(ln, color, pfx))
-    isnothing(width)      || (ln = _ln_with_width(ln, width))
-    isnothing(dash)       || (ln = _ln_with_dash(ln, dash, pfx))
-    isnothing(cap)        || (ln = _ln_with_cap(ln, cap))
-    isnothing(compound)   || (ln = _ln_with_compound(ln, compound))
-    isnothing(join)       || (ln = _ln_with_join(ln, join, pfx))
+function _ln_with(
+    ln::XML.Node,
+    pfx::Dict{String,String};
+    color=nothing,
+    width=nothing,
+    dash=nothing,
+    cap=nothing,
+    compound=nothing,
+    join=nothing,
+    miterLimit=nothing,
+)
+    isnothing(color) || (ln = _ln_with_color(ln, color, pfx))
+    isnothing(width) || (ln = _ln_with_width(ln, width))
+    isnothing(dash) || (ln = _ln_with_dash(ln, dash, pfx))
+    isnothing(cap) || (ln = _ln_with_cap(ln, cap))
+    isnothing(compound) || (ln = _ln_with_compound(ln, compound))
+    isnothing(join) || (ln = _ln_with_join(ln, join, pfx))
     isnothing(miterLimit) || (ln = _ln_with_miter_limit(ln, miterLimit))
     return ln
 end
@@ -158,10 +176,12 @@ function _series_path(c::Chart, root::XML.Node, i::Integer)
     grp, ser = _series_pick(c, root, i)
     gtag = String(localname(grp))
     skey = (NS_C, SER_TYPE[gtag])
-    steps = [(NS_C, "chart")    => "chart",
-             (NS_C, "plotArea") => "plotArea",
-             (NS_C, gtag)       => (gtag, n -> n === grp),
-             skey               => ("ser", n -> n === ser)]
+    steps = [
+        (NS_C, "chart") => "chart",
+        (NS_C, "plotArea") => "plotArea",
+        (NS_C, gtag) => (gtag, n -> n === grp),
+        skey => ("ser", n -> n === ser),
+    ]
     return steps, skey, ser
 end
 
@@ -175,7 +195,7 @@ function _series_by_idx(c::Chart, root::XML.Node, idx::Integer)
     for (g, s) in _series_nodes(root)
         _int_val(s, "idx") == idx && return (g, s)
     end
-    throw(XLSXError("Chart `$(c.name)` has no series with idx $idx."))
+    return throw(XLSXError("Chart `$(c.name)` has no series with idx $idx."))
 end
 
 # The `tag` child of `parent` whose c:idx is `idx`, as written (0-based).
@@ -193,26 +213,40 @@ function _point_node(parent::Union{Nothing,XML.Node}, tag::AbstractString, point
     return _idx_child(parent, tag, point - 1)
 end
 
-_dlbl_node(ser::XML.Node, point::Integer) = _point_node(first_element_with_tag(ser, "dLbls"), "dLbl", point)
+function _dlbl_node(ser::XML.Node, point::Integer)
+    return _point_node(first_element_with_tag(ser, "dLbls"), "dLbl", point)
+end
 
-_group_axids(n::XML.Node) =
-    Int64[parse(Int64, v) for a in elements_with_tag(n, "axId") for v in (_attr(a, "val"),) if !isnothing(v)]
+function _group_axids(n::XML.Node)
+    return Int64[
+        parse(Int64, v) for a in elements_with_tag(n, "axId") for
+        v in (_attr(a, "val"),) if !isnothing(v)
+    ]
+end
 
 function _group_node(c::Chart, root::XML.Node, g::ChartGroup)
-    tag  = String(g.kind)
-    hits = [n for n in _group_nodes(root) if localname(n) == tag && _group_axids(n) == g.axids]
-    isempty(hits) && throw(XLSXError(
-        "Chart `$(c.name)` has no $(g.kind) group plotting against axes $(g.axids)."))
-    length(hits) > 1 && throw(XLSXError(
-        "Chart `$(c.name)` has $(length(hits)) $(g.kind) groups plotting against axes " *
-        "$(g.axids), so the group cannot be identified."))
+    tag = String(g.kind)
+    hits = [
+        n for n in _group_nodes(root) if localname(n) == tag && _group_axids(n) == g.axids
+    ]
+    isempty(hits) && throw(
+        XLSXError(
+            "Chart `$(c.name)` has no $(g.kind) group plotting against axes $(g.axids)."
+        ),
+    )
+    length(hits) > 1 && throw(
+        XLSXError(
+            "Chart `$(c.name)` has $(length(hits)) $(g.kind) groups plotting against axes " *
+            "$(g.axids), so the group cannot be identified.",
+        ),
+    )
     return only(hits)
 end
 
 function _nth(parent::XML.Node, tag::AbstractString, k::Integer, what::AbstractString)
     els = collect(elements_with_tag(parent, tag))
-    1 <= k <= length(els) || throw(XLSXError(
-        "The series has $(length(els)) $what; asked for number $k."))
+    1 <= k <= length(els) ||
+        throw(XLSXError("The series has $(length(els)) $what; asked for number $k."))
     return els[k]
 end
 
@@ -224,31 +258,44 @@ _node(c::Chart, root::XML.Node, g::ChartGroup) = _group_node(c, root, g)
 
 function _node(c::Chart, root::XML.Node, b::ChartUpDownBars)
     n = first_element_with_tag(_group_node(c, root, b.group), "upDownBars")
-    isnothing(n) && throw(XLSXError("The $(b.group.kind) group no longer has up-down bars."))
+    isnothing(n) &&
+        throw(XLSXError("The $(b.group.kind) group no longer has up-down bars."))
     return n
 end
 
 function _node(c::Chart, root::XML.Node, d::ChartDataPoint)
     _, ser = _series_by_idx(c, root, d.series_idx)
     n = _idx_child(ser, "dPt", d.idx)
-    isnothing(n) && throw(XLSXError(
-        "Series idx $(d.series_idx) no longer has formatting for point idx $(d.idx)."))
+    isnothing(n) && throw(
+        XLSXError(
+            "Series idx $(d.series_idx) no longer has formatting for point idx $(d.idx).",
+        ),
+    )
     return n
 end
 
 function _node(c::Chart, root::XML.Node, d::ChartDataLabel)
     _, ser = _series_by_idx(c, root, d.series_idx)
     n = _idx_child(first_element_with_tag(ser, "dLbls"), "dLbl", d.idx)
-    isnothing(n) && throw(XLSXError(
-        "Series idx $(d.series_idx) no longer has an individual label for point idx $(d.idx)."))
+    isnothing(n) && throw(
+        XLSXError(
+            "Series idx $(d.series_idx) no longer has an individual label for point idx $(d.idx).",
+        ),
+    )
     return n
 end
 
-_node(c::Chart, root::XML.Node, t::ChartTrendline) =
-    _nth(last(_series_by_idx(c, root, t.series_idx)), "trendline", t.ordinal, "trendlines")
+function _node(c::Chart, root::XML.Node, t::ChartTrendline)
+    return _nth(
+        last(_series_by_idx(c, root, t.series_idx)), "trendline", t.ordinal, "trendlines"
+    )
+end
 
-_node(c::Chart, root::XML.Node, e::ChartErrorBars) =
-    _nth(last(_series_by_idx(c, root, e.series_idx)), "errBars", e.ordinal, "error bar sets")
+function _node(c::Chart, root::XML.Node, e::ChartErrorBars)
+    return _nth(
+        last(_series_by_idx(c, root, e.series_idx)), "errBars", e.ordinal, "error bar sets"
+    )
+end
 
 function _node(c::Chart, root::XML.Node, m::ChartMarker)
     _, ser = _series_by_idx(c, root, m.series_idx)
@@ -259,29 +306,49 @@ function _node(c::Chart, root::XML.Node, m::ChartMarker)
 end
 
 # <c:TAG><c:idx val="idx"/></c:TAG>: the minimum a c:dPt or c:dLbl needs.
-_new_idx_element(tag::AbstractString, idx::Integer, pfx) =
-    XML.Element(prefixed_tag(pfx[NS_C], tag),
-                XML.Element(prefixed_tag(pfx[NS_C], "idx"); val = string(idx)))
+function _new_idx_element(tag::AbstractString, idx::Integer, pfx)
+    return XML.Element(
+        prefixed_tag(pfx[NS_C], tag),
+        XML.Element(prefixed_tag(pfx[NS_C], "idx"); val=string(idx)),
+    )
+end
 
 _c_idx(n::XML.Node) = _int_val(n, "idx")
 
 function _with_dpt(ser::XML.Node, ser_key::SchemaKey, point::Integer, pfx, f)
     point >= 1 || throw(XLSXError("Data point positions start at 1; asked for $point."))
-    return _with_indexed_child(ser, ser_key, "dPt", point - 1, _c_idx,
-                               () -> _new_idx_element("dPt", point - 1, pfx), f)
+    return _with_indexed_child(
+        ser,
+        ser_key,
+        "dPt",
+        point - 1,
+        _c_idx,
+        () -> _new_idx_element("dPt", point - 1, pfx),
+        f,
+    )
 end
 
-_val_el(pfx, tag, v::AbstractString) = XML.Element(prefixed_tag(pfx[NS_C], tag); val = v)
+_val_el(pfx, tag, v::AbstractString) = XML.Element(prefixed_tag(pfx[NS_C], tag); val=v)
 
 # Set `<c:tag val=v/>` on `el`, or remove it for `:inherit`.
-_with_val(el, key, pfx, tag, v) =
-    v === :inherit ? remove_child(el, tag) : insert_child(el, key, _val_el(pfx, tag, v))
+function _with_val(el, key, pfx, tag, v)
+    return if v === :inherit
+        remove_child(el, tag)
+    else
+        insert_child(el, key, _val_el(pfx, tag, v))
+    end
+end
 
 function _check_sym(v, allowed, what)
     v === :inherit && return :inherit
     v isa Symbol && v in allowed && return String(v)
-    throw(XLSXError("`$(repr(v))` is not a valid $what; use one of " *
-                    join(map(repr, allowed), ", ") * ", or `:inherit`."))
+    return throw(
+        XLSXError(
+            "`$(repr(v))` is not a valid $what; use one of " *
+            join(map(repr, allowed), ", ") *
+            ", or `:inherit`.",
+        ),
+    )
 end
 
 # xsd:double as Excel writes it: integers without a trailing `.0`.
@@ -297,22 +364,37 @@ end
 function _check_pct(v, lo, hi, what)
     v === :inherit && return :inherit
     v isa Integer && lo <= v <= hi && return string(v)
-    throw(XLSXError("$what must be an integer percentage from $lo to $hi, or `:inherit`; got $(repr(v))."))
+    return throw(
+        XLSXError(
+            "$what must be an integer percentage from $lo to $hi, or `:inherit`; got $(repr(v)).",
+        ),
+    )
 end
 
 # Rebuild the spPr under the element `stepsof(root)` addresses, applying g(sp, pfx).
-_set_shape_under(c::Chart, stepsof, g) = _edit_chart!(c) do root, pfx
-    [stepsof(root)...; (NS_A, "spPr") => "spPr"], sp -> g(sp, pfx)
+function _set_shape_under(c::Chart, stepsof, g)
+    _edit_chart!(c) do root, pfx
+        return [stepsof(root)...; (NS_A, "spPr") => "spPr"], sp -> g(sp, pfx)
+    end
 end
 
-_ln_setter(kw) = (sp, pfx) -> _sp_with_line(sp, (NS_A, "spPr"), ln -> _ln_with(ln, pfx; kw...), pfx)
+function _ln_setter(kw)
+    return (sp, pfx) ->
+        _sp_with_line(sp, (NS_A, "spPr"), ln -> _ln_with(ln, pfx; kw...), pfx)
+end
 
 function _line_instruction(what::Symbol)
     what === :inherit && return (sp, _) -> remove_child(sp, "ln")
-    what === :none    && return _ln_setter((; color = :none, width = nothing, dash = nothing,
-                                              cap = nothing, compound = nothing,
-                                              join = nothing, miterLimit = nothing))
-    throw(XLSXError("`$what` is not a line instruction; use `:none` or `:inherit`."))
+    what === :none && return _ln_setter((;
+        color=:none,
+        width=nothing,
+        dash=nothing,
+        cap=nothing,
+        compound=nothing,
+        join=nothing,
+        miterLimit=nothing,
+    ))
+    return throw(XLSXError("`$what` is not a line instruction; use `:none` or `:inherit`."))
 end
 
 function _positive(v, what)

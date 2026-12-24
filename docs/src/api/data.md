@@ -13,6 +13,7 @@ XLSX.row_number
 XLSX.column_number
 XLSX.eachrow
 XLSX.eachtablerow
+XLSX.TableRow
 ```
 
 ## Cell data
@@ -20,9 +21,13 @@ XLSX.eachtablerow
 ```@docs
 #XLSX.CellConcreteType
 XLSX.readdata
+XLSX.setdata!
 XLSX.getdata
 XLSX.getcell
 XLSX.getcellrange
+XLSX.get_dimension
+XLSX.Cell
+XLSX.EmptyCell
 XLSX.iserror(::XLSX.Worksheet, ::AbstractString)
 XLSX.geterror(::XLSX.Worksheet, ::AbstractString)
 ```
@@ -81,7 +86,7 @@ Guide: [Ignoring error-checking warnings](@ref).
 ```@docs
 XLSX.setIgnoredErrors
 XLSX.getIgnoredErrors
-XLSX.removeIgnoredErrors
+XLSX.deleteIgnoredErrors
 ```
 
 ## Error Values

@@ -17,9 +17,11 @@ end
     # Excel's results that getText doesn't reproduce: a fill repeats to the column's
     # width, which getText has no width for; and two times exactly half-way between
     # hundredths of a second, which Excel's floating-point arithmetic rounds up.
-    known = Dict(("* 0", "42") => "42",
-                 ("ss.00", "2026-03-07T14:05:09.125") => "09.12",
-                 ("ss.00", "2026-03-07T14:05:09.135") => "09.13")
+    known = Dict(
+        ("* 0", "42") => "42",
+        ("ss.00", "2026-03-07T14:05:09.125") => "09.12",
+        ("ss.00", "2026-03-07T14:05:09.135") => "09.13",
+    )
     n = 0
     for line in readlines(joinpath(data_directory, "number_formats_excel.tsv"))
         startswith(line, '#') && continue
@@ -64,7 +66,8 @@ end
     s = f[1]
     s["A1:A3"] = -1234.5
     @test XLSX.setFormat(s, "A1"; format="\$#,##0_);[Red](\$#,##0)") == 6   # recognised as the built-in
-    @test XLSX.getFormat(s, "A1").format["numFmt"]["formatCode"] == "\$#,##0_);[Red](\$#,##0)"
+    @test XLSX.getFormat(s, "A1").format["numFmt"]["formatCode"] ==
+        "\$#,##0_);[Red](\$#,##0)"
     @test XLSX.getText(s, "A1") == "(\$1,235)"
     XLSX.setFormat(s, "A2"; format="14")
     @test all(==('#'), XLSX.getText(s, "A2"))   # a negative date: Excel shows ####
@@ -89,12 +92,28 @@ end
     XLSX.setFormula(s, "A9", "=NA()"; value=XLSX.XL_NA)
     XLSX.setFormula(s, "A10", "=A8*2"; value=84)
     XLSX.setFormula(s, "A11", "=A8*3")             # no cached value
-    s["A12"] = XLSX.RichTextString([XLSX.RichTextRun("bold", [:bold => true]), XLSX.RichTextRun(" plain", Pair{Symbol,Any}[])])
+    s["A12"] = XLSX.RichTextString([
+        XLSX.RichTextRun("bold", [:bold => true]),
+        XLSX.RichTextRun(" plain", Pair{Symbol,Any}[]),
+    ])
     s["A13"] = 0.256
     XLSX.setFormat(s, "A13"; format="0.0%")
     XLSX.addDefinedName(f, "amount", "S!A1")
-    expected = ["1,234.50", "3/7/2026", "3/7/2026 14:05", "9:05", "text", "TRUE", "0.333333333",
-                "42", "#N/A", "84", "", "bold plain", "25.6%"]
+    expected = [
+        "1,234.50",
+        "3/7/2026",
+        "3/7/2026 14:05",
+        "9:05",
+        "text",
+        "TRUE",
+        "0.333333333",
+        "42",
+        "#N/A",
+        "84",
+        "",
+        "bold plain",
+        "25.6%",
+    ]
     @test [XLSX.getText(s, "A$r") for r in 1:13] == expected
     @test XLSX.getText(s, "B1") == ""                # empty
     @test XLSX.getText(s, "Z99") == ""               # outside the sheet
@@ -124,4 +143,9 @@ end
     # padding measured for width: `_x` as `x`, `?` as a digit
     @test XLSX._display_text(1.5, "_(0.0?_)") == " 1.5  "
     @test XLSX._display_text(1.5, "_(0.0?_)"; for_width=true) == "(1.50)"
+end
+
+@testset "seconds to more than 3 decimals" begin
+    @test XLSX._display_text(0.5 + 1.25 / 86400, "ss.0000") == "01.2500"
+    @test XLSX._display_text(0.5 + 1.25 / 86400, "h:mm:ss.000000") == "12:00:01.250000"
 end
