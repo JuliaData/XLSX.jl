@@ -4,7 +4,9 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [v0.14.0](https://github.com/JuliaData/XLSX.jl/tree/v0.14.0) - 2026-12-24
+
+Charts are no longer experimental. Series can be repointed or deleted, charts moved, and trendlines, error bars and logarithmic axes added. This release also adds calculated columns, resizing and column renaming for Excel Tables, reads a table from a cell range, names every removal function `delete…`, and fixes many cases where a file could lose data or Excel couldn't open it. Some changes may affect existing code, a few of them without an error: see the *Migration Guide*.
 
 - **Changed:** errors print as `SpreadsheetError: …` instead of `XLSXError: …`. `XLSXError` is still the type to catch or test for, as in `e isa XLSX.XLSXError`, and `e.msg` still holds the message. Code that looks for `XLSXError` in the printed text no longer finds it. The wording of some messages has changed, such as those for a table too large for a sheet
 - **Changed:** `CellRef`s and `CellRange`s sort by row, then by column: `A1`, `B1`, `A2`, `A10`. Before, they sorted as text, with `A10` before `A2`

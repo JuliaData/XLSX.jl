@@ -121,9 +121,9 @@ and send a Pull Request.
 
 ## Related Packages
 
-* [FileIO.jl](https://github.com/JuliaIO/FileIO.jl)
+* [FileIO.jl](https://github.com/JuliaIO/FileIO.jl): simple tabular read and save from/to Excel
 
-* [LibXLSXWriter.jl](https://github.com/jaakkor2/LibXLSXWriter.jl)
+* [LibXLSXWriter.jl](https://github.com/jaakkor2/LibXLSXWriter.jl): wrapper for libxlsxwriter_jll. libxlsxwriter is a C library for creating Excel XLSX files
 
 * [XLSXDecrypt.jl](https://github.com/TimG1964/XLSXDecrypt.jl): read and write password-encrypted
   `.xlsx` files, with XLSX.jl.

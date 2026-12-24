@@ -94,7 +94,7 @@ Neither python-calamine nor fastexcel reads or writes anything in this table.
 ## Speed
 
 All the times below were measured on 2026-11-15 on the same machine (Windows, 8 threads;
-Python 3.13). XLSX.jl's are those of the code for the next release. The method is in
+Python 3.13). XLSX.jl's are those of the code being prepared for v0.13.5. The method is in
 [`bench/README.md`](https://github.com/JuliaData/XLSX.jl/blob/master/bench/README.md#against-pythons-packages).
 
 ### Reading

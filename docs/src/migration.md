@@ -1,6 +1,6 @@
 # Migration Guide
 
-## Chart changes since v0.13.5
+## Migrating from v0.13 to v0.14: charts
 
 Charts are no longer experimental, so some names and results that would be hard to
 change later have changed now.
@@ -54,7 +54,7 @@ Deprecated, and still working:
 | `getLabelPosition` | `getDataLabelPosition` |
 | `getChartLegend` | `getLegendPos`, `getLegendOverlay`, `getLegendShapeProps`, `getLegendTextProps` |
 
-## Other changes since v0.13.5
+## Migrating from v0.13 to v0.14: other changes
 
 ### A sheet name already in use is an error
 
@@ -211,7 +211,7 @@ so on. These changes may need changes to existing code:
   `Vector{Pair{Union{CellRange,NonContiguousRange},...}}` rather than
   `Vector{Pair{CellRange,...}}`.
 
-Deprecated in v0.13.0, and removed since v0.13.5:
+Deprecated in v0.13.0, and removed in v0.14.0:
 
 | Deprecated | Use instead |
 | --- | --- |
