@@ -723,6 +723,7 @@ function Base.show(io::IO, ws::Worksheet)
     else
         @printf(io, "%s: [\"%s\"] %s", typeof(ws), ws.name, hidden_string)
     end
+    return nothing
 end
 
 """

@@ -193,6 +193,7 @@ function _setindex_value!(
     for a in row, b in col
         setdata!(ws, CellRef(a, b), v)
     end
+    return nothing
 end
 _setindex_value!(ws::Worksheet, v, r, c) = setdata!(ws, r, c, v)
 
@@ -252,7 +253,7 @@ function setdata!(sheet::Worksheet, ref::CellRange, data::AbstractVector) # vect
     length(rows) == 1 ||
         length(cols) == 1 ||
         throw(XLSXError("Can only write 1D data to a row or column range."))
-    if length(cols) == 1
+    return if length(cols) == 1
         length(rows) != length(data) && throw(
             XLSXError(
                 "Row count mismatch between `data` ($(length(data)) rows) and row range $rows ($(length(rows)) rows).",
@@ -377,6 +378,7 @@ function setdata!(ws::Worksheet, rng::CellRange, value)
             setdata!(ws, row, col, value)
         end
     end
+    return nothing
 end
 function setdata!(ws::Worksheet, rng::RowRange, value)
     dim = get_dimension(ws)
@@ -395,6 +397,7 @@ function setdata!(ws::Worksheet, rng::NonContiguousRange, value)
     for r in rng.rng
         setdata!(ws, r, value) # r may be a single Cell or a CellRange
     end
+    return nothing
 end
 setdata!(ws::Worksheet, ::Colon, ::Colon, v) = setdata!(ws::Worksheet, :, v)
 function setdata!(ws::Worksheet, ::Colon, v)
@@ -430,6 +433,7 @@ function setdata!(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}, :
             setdata!(ws, CellRef(a, b), v)
         end
     end
+    return nothing
 end
 function setdata!(ws::Worksheet, ::Colon, col::Union{Vector{Int},StepRange{<:Integer}}, v)
     dim = get_dimension(ws)
@@ -438,6 +442,7 @@ function setdata!(ws::Worksheet, ::Colon, col::Union{Vector{Int},StepRange{<:Int
             setdata!(ws, CellRef(a, b), v)
         end
     end
+    return nothing
 end
 function setdata!(ws::Worksheet, ref::SheetCellRef, value)
     return do_sheet_names_match(ws, ref) && setdata!(ws, ref.cellref, value)
@@ -469,7 +474,7 @@ end
 function setdata!(
     ws::Worksheet, ref_str::AbstractString, value::AbstractVector, dim::Integer
 )
-    if is_valid_cellrange(ref_str)
+    return if is_valid_cellrange(ref_str)
         setdata!(ws, CellRange(ref_str), value)
     elseif is_valid_cellname(ref_str)
         setdata!(ws, CellRef(ref_str), value, dim)
@@ -483,6 +488,7 @@ function setdata!(sheet::Worksheet, ref::CellRef, data::AbstractVector, dim::Int
         target_cell_ref = target_cell_ref_from_offset(ref, i - 1, dim)
         setdata!(sheet, target_cell_ref, val)
     end
+    return nothing
 end
 
 function setdata!(sheet::Worksheet, ::Colon, col::Integer, data::AbstractVector)
@@ -523,7 +529,7 @@ end
 function setdata!(
     sheet::Worksheet, ref_or_rng::AbstractString, matrix::AbstractArray{T,2}
 ) where {T}
-    if is_valid_cellrange(ref_or_rng)
+    return if is_valid_cellrange(ref_or_rng)
         setdata!(sheet, CellRange(ref_or_rng), matrix)
     elseif is_valid_cellname(ref_or_rng)
         setdata!(sheet, CellRef(ref_or_rng), matrix)
@@ -546,6 +552,7 @@ function setdata!(sheet::Worksheet, ref::CellRef, matrix::AbstractArray{T,2}) wh
             matrix[r, c],
         )
     end
+    return nothing
 end
 
 function setdata!(sheet::Worksheet, rng::CellRange, matrix::AbstractArray{T,2}) where {T}

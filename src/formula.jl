@@ -166,6 +166,7 @@ function get_referenced_formula(
             throw(XLSXError("Cell `$cellref` does not contain a formula reference!"))
         end
     end
+    return nothing
 end
 
 # If overwriting a cell containing a ReferencedFormula, need to re-reference all referring cells.
@@ -637,7 +638,7 @@ const _FNAME_PATTERN_LOCK = ReentrantLock()
 # stays general since split_function_args accepts any fname from callers.
 function _fname_pattern(fname::AbstractString)::Regex
     key = uppercase(fname)
-    lock(_FNAME_PATTERN_LOCK) do
+    return lock(_FNAME_PATTERN_LOCK) do
         get!(_FNAME_PATTERN_CACHE, key) do
             return Regex("\\b$(key)\\s*\\(", "i")
         end

@@ -634,6 +634,7 @@ function _move_sorted_hyperlinks!(ws::Worksheet, area::CellRange, new_row::Dict{
     for n in _hyperlink_nodes(get_xlsxfile(ws), _sheet_path(ws))
         n["ref"] = _sorted_ref(get_attr(n, "ref"), area, new_row)
     end
+    return nothing
 end
 
 # Notes, threads and the notes' boxes move with their cells, as in Excel.

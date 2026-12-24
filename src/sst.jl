@@ -96,10 +96,12 @@ function create_new_sst(wb::Workbook, sst::SharedStringTable)
         push!(ctype_root, override_node)
         init_sst_index(sst)
     end
+    return nothing
 end
 
 @inline function _ensure_sst_index(ss::SharedStringTable)
     isempty(ss.index) && isempty(ss.rich_index) && !isempty(ss) && init_sst_index(ss)
+    return nothing
 end
 
 # Adds a plain string. Returns its 0-based index.
@@ -130,7 +132,7 @@ end
 
 # Adds a string to shared string table. Returns the 0-based index of the shared string in the shared string table.
 function add_formatted_string!(wb::Workbook, sst::SharedStringTable, str::String)::Int64
-    lock(wb.sst_lock) do
+    return lock(wb.sst_lock) do
         return add_to_sst!(sst, str)
     end
 end
@@ -140,7 +142,7 @@ function add_formatted_string!(wb::Workbook, str_formatted::String)::Int64
     pending = _pending_strings()
     isnothing(pending) ||
         return _locked_index_or_pend!(wb, pending, _sst_key(str_formatted))
-    lock(wb.sst_lock) do
+    return lock(wb.sst_lock) do
         return add_to_sst!(_loaded_sst(wb), str_formatted)
     end
 end
@@ -272,7 +274,7 @@ function add_shared_string!(wb::Workbook, str_unformatted::AbstractString)::Int6
     text = String(str_unformatted)
     pending = _pending_strings()
     isnothing(pending) || return _locked_index_or_pend!(wb, pending, (false, text))
-    lock(wb.sst_lock) do
+    return lock(wb.sst_lock) do
         return add_plain_to_sst!(_loaded_sst(wb), text)
     end
 end
@@ -394,6 +396,7 @@ function sst_load!(workbook::Workbook)
 
     sst.raw = nothing   # the table holds it all now
     @atomic sst.is_loaded = true
+    return nothing
 end
 
 # Checks whether this workbook has a Shared String Table.
@@ -434,6 +437,7 @@ function gather_strings!(io::IOBuffer, e::XML.LazyNode)
             gather_strings!(io, ch)
         end
     end
+    return nothing
 end
 
 # Looks for a string inside the Shared Strings Table (sst).
@@ -469,6 +473,7 @@ function init_sst_index(sst::SharedStringTable)
     for i in eachindex(sst.unformatted)
         is_rich_sst(sst, i - 1) || (sst.index[sst.unformatted[i]] = i - 1)
     end
+    return nothing
 end
 
 #=
@@ -623,6 +628,7 @@ function Base.show(io::IO, rts::RichTextString)
 
         @printf(io, " %-24s %-66s\n", "\"" * t * "\"", "[" * s * "]")
     end
+    return nothing
 end
 
 # Concatenate two RichTextStrings into a single RichTextString

@@ -373,7 +373,7 @@ end
 
 # Rebuild the spPr under the element `stepsof(root)` addresses, applying g(sp, pfx).
 function _set_shape_under(c::Chart, stepsof, g)
-    _edit_chart!(c) do root, pfx
+    return _edit_chart!(c) do root, pfx
         return [stepsof(root)...; (NS_A, "spPr") => "spPr"], sp -> g(sp, pfx)
     end
 end

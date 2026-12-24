@@ -2103,7 +2103,7 @@
             drawing_root(xf) = XLSX.xml_root_element(xf.data[drawing_path(xf)])
             function set_drawing_root!(xf, new)
                 doc = xf.data[drawing_path(xf)]
-                xf.data[drawing_path(xf)] = XLSX.Charts.replace_child(
+                return xf.data[drawing_path(xf)] = XLSX.Charts.replace_child(
                     doc, XLSX.xml_root_element(doc), new
                 )
             end

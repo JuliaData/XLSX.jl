@@ -384,7 +384,9 @@ const _NO_ROW_ATTRS = Dict{String,String}()
 # The sheet's rows in chunks of `chunksize`, numbered in row order:
 # (chunk number, [(dimension, row, row's other attributes)]).
 function stream_cache_rows(sheet::Worksheet, chunksize::Int)
-    Channel{Tuple{Int,Vector{Tuple{CellRange,SheetRow,Dict{String,String}}}}}(1 << 8) do out
+    return Channel{Tuple{Int,Vector{Tuple{CellRange,SheetRow,Dict{String,String}}}}}(
+        1 << 8
+    ) do out
         d = get_dimension(sheet)
         uh_all = sheet.unhandled_attributes
         chunk = Tuple{CellRange,SheetRow,Dict{String,String}}[]

@@ -557,7 +557,7 @@ end
 
 # (LibreOffice pads `?` with U+2007 FIGURE SPACE)
 function _pad(placeholder::AbstractString, for_width::Bool, lo::Bool=false)
-    if placeholder == "0"
+    return if placeholder == "0"
         "0"
     elseif placeholder == "?"
         (

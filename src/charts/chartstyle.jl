@@ -141,7 +141,7 @@ end
 # `fill` with every `phClr` replaced by `clr`, the placeholder's own transforms
 # applied after the colour's.
 function _with_placeholder(fill::XML.Node, clr::XML.Node)
-    _rewrite(fill) do e
+    return _rewrite(fill) do e
         localname(e) == "schemeClr" && get_attr(e, "val") == "phClr" || return e
         return _with_children(clr, vcat(_elements(clr), _elements(e)))
     end

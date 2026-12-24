@@ -898,6 +898,7 @@ function Base.show(io::IO, t::DrawingText)
             ", $np paragraph(s), $nr run(s)$mixed)",
         )
     end
+    return nothing
 end
 
 #-- Writing ------------------------------------------------------------------
