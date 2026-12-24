@@ -165,6 +165,7 @@ function _print_sheet_table(io::IO, wb::Workbook)
             @printf(io, "%21s size unknown\n", sheetname)
         end
     end
+    return nothing
 end
 
 function Base.show(io::IO, xf::XLSXFile)
@@ -388,6 +389,7 @@ function Base.show(io::IO, ::MIME"text/plain", v::AbstractVector{DefinedName})
             )
         end
     end
+    return nothing
 end
 
 # Defined names are case-insensitive in Excel. Need to check on this basis

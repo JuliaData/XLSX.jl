@@ -147,7 +147,7 @@ function addImage(s::Worksheet, row::Integer, col::Integer, image; kw...)
 end
 
 function addImage(s::Worksheet, ref::AbstractString, image; kw...)
-    if is_valid_cellname(ref)
+    return if is_valid_cellname(ref)
         addImage(s, CellRef(ref), image; kw...)
     elseif is_valid_cellrange(ref)
         addImage(s, CellRange(ref), image; kw...)

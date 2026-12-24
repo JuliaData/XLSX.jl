@@ -245,6 +245,7 @@
                         )
                 end
             end
+            return nothing
         end
 
         for fixture in ("chart_ex.xlsx", "chartex_layouts.xlsx", "chartex_formatted.xlsx")

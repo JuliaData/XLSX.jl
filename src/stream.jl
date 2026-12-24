@@ -164,7 +164,7 @@ end
     state.row_max = max(state.row_max, row)
     state.col_min = min(state.col_min, col_min)
     state.col_max = max(state.col_max, col_max)
-    nothing
+    return nothing
 end
 
 function Base.iterate(itr::SheetRowStreamIterator, state::SheetRowStreamIteratorState)
@@ -243,7 +243,7 @@ end
         wc.row_index[r] = length(wc.rows_in_cache)
         wc.row_ht[r] = sheet_row.ht
     end
-    nothing
+    return nothing
 end
 
 # `rows_in_cache` is left unsorted while rows are added (sorting on every add is
@@ -314,6 +314,7 @@ function Base.iterate(
         ),
         state
     end
+    return nothing
 end
 
 function find_row(itr::SheetRowIterator, row::Int)::SheetRow
@@ -408,7 +409,7 @@ end
 # file's parts are read and changed under the file's lock. `first_cache_fill!` sets
 # `ws.cache` only once it is complete, so a task that finds it set can use it at once.
 function _lazy_cache_fill!(ws::Worksheet)
-    lock(ws.fill_lock) do
+    return lock(ws.fill_lock) do
         ws.cache === nothing || return nothing   # filled by another task while this one waited
         wb = get_workbook(ws)
         xf = get_xlsxfile(ws)

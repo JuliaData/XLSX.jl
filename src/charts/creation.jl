@@ -582,7 +582,7 @@ const _KIND_SIGNATURES = Dict{Symbol,NamedTuple}()
 const _KIND_SIGNATURES_LOCK = ReentrantLock()
 
 function _kind_signatures()
-    lock(_KIND_SIGNATURES_LOCK) do
+    return lock(_KIND_SIGNATURES_LOCK) do
         if isempty(_KIND_SIGNATURES)
             for (kind, k) in pairs(C_KINDS)
                 root = xml_root_element(parse(CHART_KIND_TEMPLATES[k.template], XML.Node))
@@ -730,7 +730,7 @@ end
 # Every `from` accent in a template fragment, recolored: accent1 unless the
 # template series was drawn in another, as the second series of :combo is.
 function _with_color(n::XML.Node, color, pfx; from::AbstractString="accent1")
-    _rewrite(n) do e
+    return _rewrite(n) do e
         localname(e) == "schemeClr" && _attr(e, "val") == from || return e
         return _series_color_node(color, e, pfx)
     end
@@ -743,7 +743,7 @@ const _TEMPLATE_NS = Dict("c" => NS_C, "a" => NS_A)
 const _CX_TEMPLATE_NS = Dict("cx" => NS_CX, "a" => NS_A)
 
 function _in_prefixes(node::XML.Node, pfx; from=_TEMPLATE_NS)
-    _rewrite(node) do e
+    return _rewrite(node) do e
         tag = XML.tag(e)
         i = findfirst(':', tag)
         isnothing(i) && return e

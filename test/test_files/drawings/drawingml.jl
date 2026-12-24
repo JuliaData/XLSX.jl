@@ -8,7 +8,7 @@
     # Parse a colour from an XML fragment, as it appears inside a fill.
     function color_of(xml::String)
         doc = parse(xml, XML.Node)
-        XLSX.Charts.parse_drawing_color(wb, XLSX.xml_root_element(doc))
+        return XLSX.Charts.parse_drawing_color(wb, XLSX.xml_root_element(doc))
     end
 
     @testset "theme colour map" begin

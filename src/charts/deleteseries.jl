@@ -93,7 +93,7 @@ end
 
 # `node` with the series in it that came after place `was` moved up one.
 function _order_after(node::XML.Node, was)
-    if isnothing(was)
+    return if isnothing(was)
         node
     else
         _rewrite(node) do e

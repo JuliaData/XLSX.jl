@@ -699,7 +699,7 @@ function _as_paragraphs(rts::RichTextString)
 end
 
 function _rich_flag(v, name)
-    if v in (true, 1)
+    return if v in (true, 1)
         true
     elseif v in (false, 0)
         false

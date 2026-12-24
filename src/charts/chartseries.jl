@@ -441,7 +441,7 @@ function getDownBarShapeProps(c::Chart, b::ChartUpDownBars)
 end
 
 function _set_series_shape(c::Chart, i::Integer, f)
-    _edit_chart!(c) do root, pfx
+    return _edit_chart!(c) do root, pfx
         steps, _ = _series_path(c, root, i)
         return [steps...; (NS_A, "spPr") => "spPr"], sp -> f(sp, pfx)
     end

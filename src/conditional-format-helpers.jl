@@ -142,6 +142,7 @@ function add_cf_to_XML(ws, new_cf)
     else
         push!(root, new_cf)
     end
+    return nothing
 end
 function next_cf_priority!(ws::Worksheet)::Int
     if ws.next_cf_priority === nothing

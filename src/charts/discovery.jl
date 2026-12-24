@@ -961,6 +961,7 @@ function getChartData(c::Chart; get_external_refs::Bool=false)::DataTable
             unique_label!(labels, prefix)
             push!(columns, pad_to(r.data, n))
         end
+        return nothing
     end
 
     shared && push_categories!(first(catrefs), "categories")
@@ -1187,6 +1188,7 @@ function Base.show(io::IO, ::MIME"text/plain", c::Chart)
         )
         println(io)
     end
+    return nothing
 end
 
 function Base.show(io::IO, ::MIME"text/plain", s::ChartSeries)
@@ -1213,6 +1215,7 @@ function Base.show(io::IO, ::MIME"text/plain", s::ChartSeries)
             r.kind,
         )
     end
+    return nothing
 end
 
 function Base.show(io::IO, ::MIME"text/plain", r::ChartRef)

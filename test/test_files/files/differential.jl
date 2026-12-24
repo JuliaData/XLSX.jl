@@ -556,6 +556,7 @@ function _diff_test_paths(mismatches::Vector{String})
         @test !any(m -> occursin("eachtablerow: ", m), mismatches)
     end
     @test isempty(mismatches)
+    return nothing
 end
 
 # Prints a summary and the first mismatches, if any; `XLSX_DIFF_LOG=<file>` appends all of them to a file.
@@ -1310,6 +1311,7 @@ end
         ) || push!(mismatches, "$tag: $(typeof(got)) $got vs $(typeof(want)) $want")
         _formulas_of(ws_new) == _node_read_cells(openws(), rows, cols)[2] ||
             push!(mismatches, "$tag: formulas differ")
+        return nothing
     end
     span(rng) = (
         XLSX.row_number(rng.start):XLSX.row_number(rng.stop),

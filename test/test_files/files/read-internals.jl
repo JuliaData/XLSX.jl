@@ -407,7 +407,7 @@ end
     # Every string cell's raw index and text, sheet by sheet.
     function string_cells(xf)
         wb = XLSX.get_workbook(xf)
-        [
+        return [
             (
                 ws.name,
                 c.ref,

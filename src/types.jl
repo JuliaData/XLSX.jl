@@ -689,7 +689,7 @@ struct RichTextRun
         text::String, pairs::Union{Nothing,Vector{Pair{Symbol,Any}}}=nothing
     )
         isempty(text) && throw(XLSXError("Cannot create a RichTextRun with no text."))
-        if isnothing(pairs)
+        return if isnothing(pairs)
             new(text, nothing)
         else
             atts = Dict(pairs)

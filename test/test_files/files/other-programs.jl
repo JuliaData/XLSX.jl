@@ -41,6 +41,7 @@
         @test ismissing(s["B17"]) && XLSX.geterror(s, "B17") == "#N/A"
         @test s["B18"] == 0.25
         @test ismissing(s["B19"])
+        return nothing
     end
 
     for p in producers

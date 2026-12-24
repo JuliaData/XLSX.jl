@@ -307,7 +307,7 @@ end
 
 # Apply `f(lg, key, pfx)` to `c:legend`, creating it if absent, in one rebuild.
 function _set_legend(c::Chart, f)
-    _edit_chart!(c) do root, pfx
+    return _edit_chart!(c) do root, pfx
         lkey = (NS_C, "legend")
         return [(NS_C, "chart") => "chart", lkey => "legend"], lg -> f(lg, lkey, pfx)
     end

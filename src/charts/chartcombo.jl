@@ -32,7 +32,7 @@ const _DLBL_POSITIONS = Dict(
 # Data labels with any position the new group doesn't allow removed, so Excel
 # places them by default rather than finding the file invalid.
 function _fit_label_positions(dlbls::XML.Node, gtag::AbstractString)
-    _rewrite(dlbls) do e
+    return _rewrite(dlbls) do e
         localname(e) in ("dLbls", "dLbl") || return e
         return _with_children(
             e,

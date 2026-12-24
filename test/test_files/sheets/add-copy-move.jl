@@ -27,6 +27,7 @@
             XLSX.insert_index(root, "dataValidations", XLSX.WORKSHEET_ORDER) + 1,
             dv,
         )
+        return nothing
     end
 
     # Chart references to a deleted sheet, invalidated as Excel does it.

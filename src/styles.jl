@@ -308,7 +308,7 @@ end
 function styles_is_datetime(wb::Workbook, index::Integer)::Bool
     known = get(wb.buffer_styles_is_datetime, index, nothing)   # one lookup: read once per cell
     known === nothing || return known
-    lock(wb.styles_lock) do
+    return lock(wb.styles_lock) do
         if !haskey(wb.buffer_styles_is_datetime, index)
             isdatetime = false
             numFmtId = styles_cell_xf_numFmtId(wb, index)
@@ -333,7 +333,7 @@ end
 function styles_is_date_only(wb::Workbook, index::Integer)::Bool
     known = get(wb.buffer_styles_is_date_only, index, nothing)
     known === nothing || return known
-    lock(wb.styles_lock) do
+    return lock(wb.styles_lock) do
         get!(wb.buffer_styles_is_date_only, index) do
             numFmtId = styles_cell_xf_numFmtId(wb, index)
             numFmtId <= 81 && return 14 <= numFmtId <= 17
@@ -376,7 +376,7 @@ styles_is_datetime(ws::Worksheet, index) = styles_is_datetime(get_workbook(ws), 
 function styles_is_float(wb::Workbook, index::Integer)::Bool
     known = get(wb.buffer_styles_is_float, index, nothing)
     known === nothing || return known
-    lock(wb.styles_lock) do
+    return lock(wb.styles_lock) do
         if !haskey(wb.buffer_styles_is_float, index)
             isfloat = false
             numFmtId = styles_cell_xf_numFmtId(wb, index)

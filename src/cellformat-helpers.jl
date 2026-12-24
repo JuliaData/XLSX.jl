@@ -338,6 +338,7 @@ function _merge_alignment_att(
     else
         atts[xml_key] = convert_fn(new_val)
     end
+    return nothing
 end
 
 # Coerces a border-side kwarg (a vector of `String => value` pairs) to a Dict, or returns nothing.

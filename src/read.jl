@@ -90,7 +90,7 @@ end
 function check_for_xlsx_file_format(filepath::AbstractString)
     !isfile(filepath) && throw(XLSXError("File $filepath not found."))
 
-    open(filepath, "r") do io
+    return open(filepath, "r") do io
         return check_for_xlsx_file_format(io, filepath)
     end
 end
@@ -911,6 +911,7 @@ function parse_workbook!(xf::XLSXFile)
         end
         break
     end
+    return nothing
 end
 
 function parse_defined_name_value(s::String)::Tuple{DefinedNameValueTypes,Any}
@@ -991,6 +992,7 @@ function remove_calcChain!(xf::XLSXFile)
             break
         end
     end
+    return nothing
 end
 # Lists internal files from the XLSX package.
 @inline filenames(xl::XLSXFile) = keys(xl.files)
@@ -1086,7 +1088,7 @@ is_binary_path(filename) = any(p -> startswith(lowercase(filename), p), BINARY_P
 function stream_files(
     xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int, channel_size::Int=1 << 8
 )
-    Channel{String}(channel_size) do out
+    return Channel{String}(channel_size) do out
         for f in ZipArchives.zip_names(zip_io)
 
             # ignore xl/calcChain.xml in any case (#31), and directory entries
@@ -1120,6 +1122,7 @@ function load_files!(xf::XLSXFile, zip_io::ZipArchives.ZipReader; kw...)
         root = _task_root_exception(e)
         root isa XLSXError ? throw(root) : rethrow()
     end
+    return nothing
 end
 
 # The exception that failed a task, through the wrappers `@sync` and `wait` add.

@@ -473,6 +473,7 @@ function _set_col_attr!(ws::Worksheet, spans, key::String, value::Union{Nothing,
             last(s),
         )
     end
+    return nothing
 end
 
 # The value of attribute `key` on the definition of column `col`, if any.
@@ -528,6 +529,7 @@ function _set_row_attr!(ws::Worksheet, spans, key::String, value::Union{Nothing,
     for s in spans, r in s
         _set_row_attr!(ws, r, key, value)
     end
+    return nothing
 end
 
 function _set_row_attr!(ws::Worksheet, r::Int, key::String, value::Union{Nothing,String})

@@ -475,12 +475,12 @@ end
     stream_err(function (s)
         sh = XLSX.addsheet!(s, "First", [(a=1,)])
         XLSX.addsheet!(s, "Second")
-        XLSX.writerows!(sh, [(a=2,)])                                              # closed
+        return XLSX.writerows!(sh, [(a=2,)])                                              # closed
     end)
     stream_err(function (s)
         sh = XLSX.addsheet!(s)
         sh.row = XLSX.EXCEL_MAX_ROWS
-        XLSX.writerow!(sh, (1,))                                                   # beyond the last row
+        return XLSX.writerow!(sh, (1,))                                                   # beyond the last row
     end)
     @test_throws XLSX.XLSXError XLSX.writetable(
         IOBuffer(), Any[[1]], ["a"]; streaming=true, anchor_cell="B2"

@@ -57,6 +57,7 @@ function _show_cell_value(io::IO, c::Cell)
     else
         print(io, "empty")
     end
+    return nothing
 end
 
 # Qualify the type name unless the container already printed it, as Julia's own `show` does.
@@ -102,13 +103,13 @@ const ERROR_STRING_TO_CODE = Dict{String,UInt64}(
 const ERROR_CODE_TO_STRING = Dict{UInt64,String}(v => k for (k, v) in ERROR_STRING_TO_CODE)
 
 function get_error_type(v::AbstractString)::UInt64
-    get(ERROR_STRING_TO_CODE, v) do
+    return get(ERROR_STRING_TO_CODE, v) do
         return throw(XLSXError("Unknown error value: $v"))
     end
 end
 
 function get_error_string(e::UInt64)::String
-    get(ERROR_CODE_TO_STRING, e) do
+    return get(ERROR_CODE_TO_STRING, e) do
         return throw(XLSXError("Unknown error code: $e"))
     end
 end

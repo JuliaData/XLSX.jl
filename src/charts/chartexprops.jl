@@ -650,7 +650,7 @@ function _cx_set_shape!(
     isnothing(point) ||
         point >= 1 ||
         throw(XLSXError("Data point positions start at 1; asked for $point."))
-    _cx_edit_series!(
+    return _cx_edit_series!(
         c,
         i,
         (ser, pfx) -> begin

@@ -196,6 +196,7 @@ function check_table_data_dimension(data::Vector)
             ),
         )
     end
+    return nothing
 end
 
 # Typed column builders for `gettable`. A column starts with no element type and widens,
