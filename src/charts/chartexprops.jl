@@ -1628,9 +1628,10 @@ is left alone; pass `:inherit` to remove one that is set.
 
 - `intervalClosed` — `:r` (right-closed, Excel's default) or `:l` (left-closed).
 - `underflow`, `overflow` — a `Real`: values below or above it are gathered in
-  one end bin. `:auto` lets Excel choose.
-- `binSize` — the width of each bin, a positive `Real`; or `:auto`.
-- `binCount` — the number of bins, a positive `Integer`; or `:auto`.
+  one end bin. `:auto` lets Excel choose. Where both are numbers, `underflow` must be
+  less than `overflow`, whether given together or one was set before.
+- `binSize` — the width of each bin, a positive `Real`.
+- `binCount` — the number of bins, a positive `Integer`.
 
 `binSize` and `binCount` are alternatives: setting one removes the other.
 `cx:binning` excludes `cx:aggregation`, which is removed if present.
@@ -1673,6 +1674,19 @@ function setSeriesBinning(
             v === :auto ||
             (v isa Real && isfinite(v)) ||
             throw(XLSXError("`$kw` must be a number, `:auto` or `:inherit`; got `$v`."))
+    end
+    if !isnothing(underflow) || !isnothing(overflow)
+        now = getSeriesBinning(c, i)
+        lo = isnothing(underflow) && !isnothing(now) ? now.underflow : underflow
+        hi = isnothing(overflow) && !isnothing(now) ? now.overflow : overflow
+        lo isa Real &&
+            hi isa Real &&
+            lo >= hi &&
+            throw(
+                XLSXError(
+                    "`underflow` must be less than `overflow`: they would be $lo and $hi."
+                ),
+            )
     end
 
     fmt(v) = v === :auto ? "auto" : string(v)

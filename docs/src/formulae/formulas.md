@@ -332,12 +332,12 @@ by [`setFormula`](@ref) and will be properly calculated on opening when Excel de
 ```
 
 The functions `GROUPBY` and `PIVOTBY` need an aggregation function as their 3rd/4th argument respectively. 
-Currently only simple aggregator functions are supported (e.g. `SUM`, `AVERAGE`, `COUNT`, `COUNTA`, 
-`MIN`, `MAX`, `MEDIAN`, `PRODUCT`, `STDEV`, `STDEVP`, `VAR` and `VARP`) by default (i.e. with `raw=false`).
+It can be one of Excel's own functions, given by its name alone (e.g. `SUM`, `STDEV.S` or `CONCAT`), 
+or a `LAMBDA`. So can the function that `BYROW`, `BYCOL`, `MAP`, `REDUCE`, `SCAN` and `MAKEARRAY` take. 
+Write them as in Excel: `=BYROW(A1:B4,SUM)`, `=GROUPBY(A1:A9,B1:B9,LAMBDA(x,SUM(x)/2))`, or 
+`=LAMBDA(x,[y],IF(ISOMITTED(y),x,x+y))(2)`.
 
-More complex versions of theses functions and some of the other newer Excel functions are 
-not easy to parse. For example, Excel's `LAMBDA` function is not well supported (in 
-`GROUPBY`/`PIVOTBY` or otherwise). Moreover, as Microsoft adds more new functions in future that 
+As Microsoft adds more new functions in future that 
 require a prefix or that generate a spill range (or both), [`setFormula`](@ref) may not recognise them 
 automatically.
 

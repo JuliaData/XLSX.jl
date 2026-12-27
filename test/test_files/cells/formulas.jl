@@ -213,8 +213,106 @@
         @test XLSX.getFormula(f, "Sheet1!B10") == "=A10+B9"
         @test XLSX.getFormula(s, "D1") == "=INT(B1:B10/100)+1"
         @test XLSX.getFormula(s, "E1") ==
-            "=_xlfn.GROUPBY(_xlfn.ANCHORARRAY(D1),B1:B10,_xleta.sum)"
+            "=_xlfn.GROUPBY(_xlfn.ANCHORARRAY(D1),B1:B10,_xleta.SUM)"
         @test XLSX.getFormula(s, "H1") == "=frequency(_xlfn.ANCHORARRAY(D1),G1:G6)"
+        SAVE_FILES && save_outfile(f)
+    end
+
+    # What Excel stores for each of these, but for the last few
+    @testset "LAMBDA and LET" begin
+        f = XLSX.newxlsx()
+        s = f[1]
+        s["A1:A3"] = [3, 1, 2]
+        s["E1:F3"] = ["x" "id"; 1 2; 3 4]
+        XLSX.addtable!(s, "E1:F3"; name="Tb")
+        cases = [
+            "LAMBDA(x,[y],IF(ISOMITTED(y),x,x+y))(2)" => "_xlfn.LAMBDA(_xlpm.x,_xlop.y,IF(_xlfn.ISOMITTED(_xlpm.y),_xlpm.x,_xlpm.x+_xlpm.y))(2)",
+            "LET(X,2,x+1)" => "_xlfn.LET(_xlpm.X,2,_xlpm.x+1)",
+            "SUM(MAP(A1:A3,LAMBDA(r,r*2)))" => "SUM(_xlfn.MAP(A1:A3,_xlfn.LAMBDA(_xlpm.r,_xlpm.r*2)))",
+            "LET(f,LAMBDA(z,z+1),f(5))" => "_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.z,_xlpm.z+1),_xlpm.f(5))",
+            "LAMBDA(a,[b],[c],a&\"[b]\"&IF(ISOMITTED(c),\"none\",c))(1,2)" => "_xlfn.LAMBDA(_xlpm.a,_xlop.b,_xlop.c,_xlpm.a&\"[b]\"&IF(_xlfn.ISOMITTED(_xlpm.c),\"none\",_xlpm.c))(1,2)",
+            "LAMBDA([p],LAMBDA(q,[p],IF(ISOMITTED(p),q,p))(7))(1)" => "_xlfn.LAMBDA(_xlop.p,_xlfn.LAMBDA(_xlpm.q,_xlop.p,IF(_xlfn.ISOMITTED(_xlpm.p),_xlpm.q,_xlpm.p))(7))(1)",
+            "LET(sum,1,SUM(A1:A3)+sum)" => "_xlfn.LET(_xlpm.sum,1,SUM(A1:A3)+_xlpm.sum)",
+            "LET(x,2,y,x*3,x+y)" => "_xlfn.LET(_xlpm.x,2,_xlpm.y,_xlpm.x*3,_xlpm.x+_xlpm.y)",
+            "ARRAYTOTEXT(A1:A3,1)" => "_xlfn.ARRAYTOTEXT(A1:A3,1)",
+            # strings, a table's columns, sheets and longer names are left alone, and spaces kept
+            "lambda( x , [id] , x&\"x, (id)\"&SUM(Tb[x])+x1+\$X\$1 )(2)" => "_xlfn.LAMBDA( _xlpm.x , _xlop.id , _xlpm.x&\"x, (id)\"&SUM(Tb[x])+x1+\$X\$1 )(2)",
+            "LET(größe,1,größe+Sheet1!A1)" => "_xlfn.LET(_xlpm.größe,1,_xlpm.größe+Sheet1!A1)",
+            "LET(sheet1,1,Sheet1!A1+sheet1)" => "_xlfn.LET(_xlpm.sheet1,1,Sheet1!A1+_xlpm.sheet1)",
+            "OUTLET(x,1,x)" => "OUTLET(x,1,x)",
+            # functions given by name
+            "BYROW(A1:B3,SUM)" => "_xlfn.BYROW(A1:B3,_xleta.SUM)",
+            "BYCOL(A1:B3, stdev.s )" => "_xlfn.BYCOL(A1:B3, _xleta.STDEV.S )",
+            "MAP(A1:A3,B1:B3,MAX)" => "_xlfn.MAP(A1:A3,B1:B3,_xleta.MAX)",
+            "REDUCE(0,A1:A3,SUM)" => "_xlfn.REDUCE(0,A1:A3,_xleta.SUM)",
+            "SCAN(0,A1:A3,MAX)" => "_xlfn.SCAN(0,A1:A3,_xleta.MAX)",
+            "MAKEARRAY(2,2,SUM)" => "_xlfn.MAKEARRAY(2,2,_xleta.SUM)",
+            "BYROW(A1:B3,CONCAT)" => "_xlfn.BYROW(A1:B3,_xleta.CONCAT)",
+            "SUM(SORTBY(A1:A3,BYROW(A1:B3,SUM)))" => "SUM(_xlfn.SORTBY(A1:A3,_xlfn.BYROW(A1:B3,_xleta.SUM)))",
+            "LET(f,SUM,f(A1:A3))" => "_xlfn.LET(_xlpm.f,_xleta.SUM,_xlpm.f(A1:A3))",
+            "LET(sum,LAMBDA(r,99),BYROW(A1:B3,sum))" => "_xlfn.LET(_xlpm.sum,_xlfn.LAMBDA(_xlpm.r,99),_xlfn.BYROW(A1:B3,_xlpm.sum))",
+            "BYROW(A1:B3,NOSUCH)" => "_xlfn.BYROW(A1:B3,NOSUCH)",
+            "LET(a,TRUE,a)" => "_xlfn.LET(_xlpm.a,TRUE,_xlpm.a)",
+        ]
+        for (k, (typed, stored)) in enumerate(cases)
+            for cell in ("C$k", "C$k:C$k")
+                XLSX.setFormula(s, cell, "=" * typed)
+                @test XLSX.getFormula(s, "C$k") == "=" * stored
+            end
+            XLSX.setFormula(s, "D$k", "=" * stored)     # as stored already
+            @test XLSX.getFormula(s, "D$k") == "=" * stored
+        end
+        cached(c) = XLSX.get_formula_from_cache(s, XLSX.CellRef(c))
+        # a defined name or a table called what a function is comes first
+        XLSX.addDefinedName(f, "Rate", "Sheet1!A1")
+        XLSX.addDefinedName(s, "days", "Sheet1!A2")
+        XLSX.setFormula(s, "J1", "=LET(r,RATE,d,Days,m,YEAR,r+d)")
+        @test XLSX.getFormula(s, "J1") ==
+            "=_xlfn.LET(_xlpm.r,RATE,_xlpm.d,Days,_xlpm.m,_xleta.YEAR,_xlpm.r+_xlpm.d)"
+        XLSX.setFormula(s, "J5:J6", "=BYROW(A1:B1,SUM)")
+        @test XLSX.getFormula(s, "J6") == "=_xlfn.BYROW(A2:B2,_xleta.SUM)"
+        @test cached("J6").type == "array"
+        XLSX.setFormula(s, "J9", "=GROUPBY(A1:A3,B1:B3,CONCAT)")
+        @test XLSX.getFormula(s, "J9") == "=_xlfn.GROUPBY(A1:A3,B1:B3,_xleta.CONCAT)"
+        for (typed, stored) in (
+            # a function another call gives, or is given
+            "BYROW(A1:B3,IF(A1>1,SUM,MAX))" => "_xlfn.BYROW(A1:B3,IF(A1>1,_xleta.SUM,_xleta.MAX))",
+            "BYROW(A1:B3,(SUM))" => "_xlfn.BYROW(A1:B3,(_xleta.SUM))",
+            "LET(f,IF(A1>1,SUM,MAX),f(A1:A3))" => "_xlfn.LET(_xlpm.f,IF(A1>1,_xleta.SUM,_xleta.MAX),_xlpm.f(A1:A3))",
+            "LAMBDA(g,g(A1:A3))(SUM)" => "_xlfn.LAMBDA(_xlpm.g,_xlpm.g(A1:A3))(_xleta.SUM)",
+            "IF(A1>1,SUM,MAX) (A1:A3)" => "IF(A1>1,_xleta.SUM,_xleta.MAX) (A1:A3)",
+            "BYROW(A1:B3,LAMBDA(r,IF(SUM(r)>6,SUM,MAX)(r)))" => "_xlfn.BYROW(A1:B3,_xlfn.LAMBDA(_xlpm.r,IF(SUM(_xlpm.r)>6,_xleta.SUM,_xleta.MAX)(_xlpm.r)))",
+            "GROUPBY(A1:A3,B1:B3,LAMBDA(x,[y],SUM(x)*2),,0)" => "_xlfn.GROUPBY(A1:A3,B1:B3,_xlfn.LAMBDA(_xlpm.x,_xlop.y,SUM(_xlpm.x)*2),,0)",
+            "GROUPBY(A1:A3,B1:B3,HSTACK(SUM,MAX))" => "_xlfn.GROUPBY(A1:A3,B1:B3,_xlfn.HSTACK(_xleta.SUM,_xleta.MAX))",
+            "PIVOTBY(A1:A3,B1:B3,B1:B3,LAMBDA(x,SUM(x)))" => "_xlfn.PIVOTBY(A1:A3,B1:B3,B1:B3,_xlfn.LAMBDA(_xlpm.x,SUM(_xlpm.x)))",
+            "LET(f,SUM,GROUPBY(A1:A3,B1:B3,f))" => "_xlfn.LET(_xlpm.f,_xleta.SUM,_xlfn.GROUPBY(A1:A3,B1:B3,_xlpm.f))",
+            "GROUPBY(A1:A3,B1:B3,MyOwn)" => "_xlfn.GROUPBY(A1:A3,B1:B3,MyOwn)",
+            # not where a function isn't expected: these may be names defined later
+            "ROUND(Price,2)+Year" => "ROUND(Price,2)+Year",
+            "MAP(A1:A3,LAMBDA(x,ROUND(Price,2)*x&\"(SUM)\"))" => "_xlfn.MAP(A1:A3,_xlfn.LAMBDA(_xlpm.x,ROUND(Price,2)*_xlpm.x&\"(SUM)\"))",
+        )
+            XLSX.setFormula(s, "J9", "=" * typed)
+            @test XLSX.getFormula(s, "J9") == "=" * stored
+            @test (cached("J9").type == "array") == !startswith(typed, "ROUND")
+            XLSX.setFormula(s, "J9", "=" * stored)
+            @test XLSX.getFormula(s, "J9") == "=" * stored
+        end
+        XLSX.setFormula(s, "J9", "=\"a) (b\"&A1")
+        @test isnothing(cached("J9").type)
+        @test cached("C1").type == "array"
+        XLSX.setFormula(s, "C1", "=LET(x,2,x+1)"; spill=false)
+        @test isnothing(cached("C1").type)
+        # over a range, each row's own
+        XLSX.setFormula(s, "H1:H3", "=LAMBDA(x,[y],x+A1)(1)")
+        @test XLSX.getFormula(s, "H3") == "=_xlfn.LAMBDA(_xlpm.x,_xlop.y,_xlpm.x+A3)(1)"
+        XLSX.setFormula(s, "I1:I3", "=LET(x,A1,x+1)"; spill=false)
+        @test XLSX.getFormula(s, "I3") == "=_xlfn.LET(_xlpm.x,A3,_xlpm.x+1)"
+        # in a table, a column and a parameter; elsewhere a column alone is still an error
+        XLSX.setFormula(s, "F2", "=LAMBDA(v,[id],v+[@x])(1)")
+        @test XLSX.getFormula(s, "F2") ==
+            "=_xlfn.LAMBDA(_xlpm.v,_xlop.id,_xlpm.v+Tb[[#This Row],[x]])(1)"
+        @test_throws XLSX.XLSXError XLSX.setFormula(s, "K1", "=LAMBDA(v,v+[x])(1)")
+        @test_throws XLSX.XLSXError XLSX.setFormula(s, "K1", "=LET(v,[x],v)")
         SAVE_FILES && save_outfile(f)
     end
 
@@ -802,7 +900,7 @@ end
             ["\"é,(\"", "A1:B2", "C1"]
         @test XLSX.split_function_args("=INDEX(A1:B2,1,)"; fname="INDEX") ==
             ["A1:B2", "1", ""]
-        @test XLSX._closing_paren("F(\")\",1)+1", 3) == 8
+        @test XLSX._call_arguments("F(\")\",1)+1", 3) == (["\")\"", "1"], 8)
     end
 
     @testset "only calls are prefixed" begin
