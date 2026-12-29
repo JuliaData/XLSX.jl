@@ -58,17 +58,19 @@ end
 # setters accept the same forms.
 function define_cf_address_methods(F::Symbol)
     @eval begin
-        $F(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon; kw...) =
-            process_colon($F, ws, row, nothing; kw...)
-        $F(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}; kw...) =
-            process_colon($F, ws, nothing, col; kw...)
+        $F(
+            ws::Worksheet, row::Union{Integer,AbstractUnitRange{<:Integer}}, ::Colon; kw...
+        ) = process_colon($F, ws, row, nothing; kw...)
+        $F(
+            ws::Worksheet, ::Colon, col::Union{Integer,AbstractUnitRange{<:Integer}}; kw...
+        ) = process_colon($F, ws, nothing, col; kw...)
         $F(ws::Worksheet, ::Colon, ::Colon; kw...) =
             process_colon($F, ws, nothing, nothing; kw...)
         $F(ws::Worksheet, ::Colon; kw...) = process_colon($F, ws, nothing, nothing; kw...)
         $F(
             ws::Worksheet,
-            row::Union{Integer,UnitRange{<:Integer}},
-            col::Union{Integer,UnitRange{<:Integer}};
+            row::Union{Integer,AbstractUnitRange{<:Integer}},
+            col::Union{Integer,AbstractUnitRange{<:Integer}};
             kw...,
         ) = $F(
             ws,
@@ -98,14 +100,14 @@ function define_cf_address_methods(F::Symbol)
             process_cf_veccolon($F, ws, nothing, col; kw...)
         $F(
             ws::Worksheet,
-            row::Union{Integer,UnitRange{<:Integer}},
+            row::Union{Integer,AbstractUnitRange{<:Integer}},
             col::Union{Vector{Int},StepRange{<:Integer}};
             kw...,
         ) = process_cf_vecint($F, ws, row, col; kw...)
         $F(
             ws::Worksheet,
             row::Union{Vector{Int},StepRange{<:Integer}},
-            col::Union{Integer,UnitRange{<:Integer}};
+            col::Union{Integer,AbstractUnitRange{<:Integer}};
             kw...,
         ) = process_cf_vecint($F, ws, row, col; kw...)
         $F(

@@ -63,10 +63,14 @@ end
 function setUniformStyle(ws::Worksheet, ref_or_rng::AbstractString)
     return process_ranges(setUniformStyle, ws, ref_or_rng)
 end
-function setUniformStyle(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon)
+function setUniformStyle(
+    ws::Worksheet, row::Union{Integer,AbstractUnitRange{<:Integer}}, ::Colon
+)
     return process_colon(ws, row, nothing)
 end
-function setUniformStyle(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}})
+function setUniformStyle(
+    ws::Worksheet, ::Colon, col::Union{Integer,AbstractUnitRange{<:Integer}}
+)
     return process_colon(ws, nothing, col)
 end
 setUniformStyle(ws::Worksheet, ::Colon, ::Colon) = process_colon(ws, nothing, nothing)
@@ -83,7 +87,7 @@ function setUniformStyle(
 end
 function setUniformStyle(
     ws::Worksheet,
-    row::Union{Integer,UnitRange{<:Integer}},
+    row::Union{Integer,AbstractUnitRange{<:Integer}},
     col::Union{Vector{Int},StepRange{<:Integer}},
 )
     return process_uniform_vecint(ws, row, col)
@@ -91,7 +95,7 @@ end
 function setUniformStyle(
     ws::Worksheet,
     row::Union{Vector{Int},StepRange{<:Integer}},
-    col::Union{Integer,UnitRange{<:Integer}},
+    col::Union{Integer,AbstractUnitRange{<:Integer}},
 )
     return process_uniform_vecint(ws, row, col)
 end
@@ -104,8 +108,8 @@ function setUniformStyle(
 end
 function setUniformStyle(
     ws::Worksheet,
-    row::Union{Integer,UnitRange{<:Integer}},
-    col::Union{Integer,UnitRange{<:Integer}},
+    row::Union{Integer,AbstractUnitRange{<:Integer}},
+    col::Union{Integer,AbstractUnitRange{<:Integer}},
 )
     return setUniformStyle(
         ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col)))

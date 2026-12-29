@@ -71,10 +71,12 @@ for f in (:setColumnWidth, :setRowHeight)
             process_ranges($f, ws, ref_or_rng; kw...)
         $f(xl::XLSXFile, sheetcell::AbstractString; kw...)::Int =
             process_sheetcell($f, xl, sheetcell; kw...)
-        $f(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon; kw...) =
-            process_colon($f, ws, row, nothing; kw...)
-        $f(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}; kw...) =
-            process_colon($f, ws, nothing, col; kw...)
+        $f(
+            ws::Worksheet, row::Union{Integer,AbstractUnitRange{<:Integer}}, ::Colon; kw...
+        ) = process_colon($f, ws, row, nothing; kw...)
+        $f(
+            ws::Worksheet, ::Colon, col::Union{Integer,AbstractUnitRange{<:Integer}}; kw...
+        ) = process_colon($f, ws, nothing, col; kw...)
         $f(ws::Worksheet, ::Colon, ::Colon; kw...) =
             process_colon($f, ws, nothing, nothing; kw...)
         $f(ws::Worksheet, ::Colon; kw...) = process_colon($f, ws, nothing, nothing; kw...)
@@ -84,14 +86,14 @@ for f in (:setColumnWidth, :setRowHeight)
             process_veccolon($f, ws, nothing, col; kw...)
         $f(
             ws::Worksheet,
-            row::Union{Integer,UnitRange{<:Integer}},
+            row::Union{Integer,AbstractUnitRange{<:Integer}},
             col::Union{Vector{Int},StepRange{<:Integer}};
             kw...,
         ) = process_vecint($f, ws, row, col; kw...)
         $f(
             ws::Worksheet,
             row::Union{Vector{Int},StepRange{<:Integer}},
-            col::Union{Integer,UnitRange{<:Integer}};
+            col::Union{Integer,AbstractUnitRange{<:Integer}};
             kw...,
         ) = process_vecint($f, ws, row, col; kw...)
         $f(
@@ -102,8 +104,8 @@ for f in (:setColumnWidth, :setRowHeight)
         ) = process_vecint($f, ws, row, col; kw...)
         $f(
             ws::Worksheet,
-            row::Union{Integer,UnitRange{<:Integer}},
-            col::Union{Integer,UnitRange{<:Integer}};
+            row::Union{Integer,AbstractUnitRange{<:Integer}},
+            col::Union{Integer,AbstractUnitRange{<:Integer}};
             kw...,
         ) = $f(
             ws,
@@ -114,7 +116,9 @@ for f in (:setColumnWidth, :setRowHeight)
 end
 setColumnWidth(ws::Worksheet, cr::CellRef; kw...)::Int =
     setColumnWidth(ws, CellRange(cr, cr); kw...)
-function setColumnWidth(ws::Worksheet, col::Union{Integer,UnitRange{<:Integer}}; kw...)
+function setColumnWidth(
+    ws::Worksheet, col::Union{Integer,AbstractUnitRange{<:Integer}}; kw...
+)
     return process_colon(setColumnWidth, ws, nothing, col; kw...)
 end  # convenience: bare column index/range
 function setColumnWidth(ws::Worksheet, col::Union{Vector{Int},StepRange{<:Integer}}; kw...)
@@ -260,7 +264,9 @@ julia> XLSX.setRowHeight(sh, "I"; height = 24.56)
 function setRowHeight end
 setRowHeight(ws::Worksheet, cr::CellRef; kw...)::Int =
     setRowHeight(ws::Worksheet, CellRange(cr, cr); kw...)
-function setRowHeight(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}; kw...)
+function setRowHeight(
+    ws::Worksheet, row::Union{Integer,AbstractUnitRange{<:Integer}}; kw...
+)
     return process_colon(setRowHeight, ws, row, nothing; kw...)
 end
 function setRowHeight(ws::Worksheet, row::Union{Vector{Int},StepRange{<:Integer}}; kw...)

@@ -1284,18 +1284,22 @@ function setFormula(ws::Worksheet, row::Integer, col::Integer; kw...)
 end
 function setFormula(
     ws::Worksheet,
-    row::Union{Integer,UnitRange{<:Integer}},
-    col::Union{Integer,UnitRange{<:Integer}};
+    row::Union{Integer,AbstractUnitRange{<:Integer}},
+    col::Union{Integer,AbstractUnitRange{<:Integer}};
     kw...,
 )
     return setFormula(
         ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))); kw...
     )
 end
-function setFormula(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon; kw...)
+function setFormula(
+    ws::Worksheet, row::Union{Integer,AbstractUnitRange{<:Integer}}, ::Colon; kw...
+)
     return process_colon(setFormula, ws, row, nothing; kw...)
 end
-function setFormula(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}; kw...)
+function setFormula(
+    ws::Worksheet, ::Colon, col::Union{Integer,AbstractUnitRange{<:Integer}}; kw...
+)
     return process_colon(setFormula, ws, nothing, col; kw...)
 end
 setFormula(ws::Worksheet, ::Colon, ::Colon; kw...) = setFormula(ws, :; kw...)

@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Fix:** `setFormula` takes `LAMBDA`'s optional parameters, as in `=LAMBDA(x,[y],IF(ISOMITTED(y),x,x+y))(2)`. Before, `[y]` was taken for a table's column, and was an error
 - **Fix:** `setFormula` takes a function given by its name alone wherever Excel does, as in `=BYROW(A1:B3,SUM)`, `=LET(f,SUM,f(A1:A3))` or `=MAP(A1:A3,IF(B1>1,ABS,SIGN))`. Before, Excel showed `#VALUE!`. These formulas spill, unless `spill=false`. `GROUPBY` and `PIVOTBY` take any of Excel's functions by name (`CONCAT`), not just the commonest, a `LAMBDA`, or several in `HSTACK(SUM,MAX)`. Before, those were errors without `raw=true`. A formula they can't use is no longer an error: Excel shows one
 - **Fix:** `ISOMITTED` and `ARRAYTOTEXT` get the `_xlfn.` prefix Excel needs. Before, they showed `#NAME?`
+- **Fix:** rows and columns can be given as `axes` gives them, as in `ws[axes(m, 1), axes(m, 2)] = m`, to read, write or format cells. Before, only ranges such as `1:3` were taken, and `Base.OneTo(3)` was a `MethodError`
 - **Changed:** `setSeriesBinning` refuses an `underflow` that isn't less than the `overflow`
 
 ## [v0.14.0](https://github.com/JuliaData/XLSX.jl/tree/v0.14.0) - 2026-12-24
