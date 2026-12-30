@@ -115,7 +115,7 @@ function build_ns_dict!(xf::XLSXFile)
     ns = xf.namespace
     for (file_name, is_read) in xf.files
         is_read || continue
-        haskey(ns, file_name) && continue  # ← already registered (e.g. by consumer)
+        haskey(ns, file_name) && continue  # ← already registered (as the part was read)
         val = xf.data[file_name]
         if val isa String
             ns[file_name] = _get_ns_prefix_from_string(val)
@@ -1085,26 +1085,27 @@ end
 const BINARY_PREFIXES = ["customxml"] # must be lowercase
 is_binary_path(filename) = any(p -> startswith(lowercase(filename), p), BINARY_PREFIXES)
 
-function stream_files(
-    xf::XLSXFile, zip_io::ZipArchives.ZipReader; pass::Int, channel_size::Int=1 << 8
-)
-    return Channel{String}(channel_size) do out
-        for f in ZipArchives.zip_names(zip_io)
-
-            # ignore xl/calcChain.xml in any case (#31), and directory entries
-            # (such as "xl/", written by openpyxl), which hold no part and which
-            # ZipArchives won't write back as files
-            if f != "xl/calcChain.xml" && !endswith(f, "/")
-                if pass == 1 &&
-                    !is_binary_path(f) &&
-                    (endswith(f, ".xml") || endswith(f, ".rels"))
-                    # Identify usable xml files in XLSXFile
-                    internal_xml_file_add!(xf, f)
-                end
-                put!(out, f)
-            end
+# The parts to read in this pass, in the package's order. Pass 1 also records every XML part
+# in `xf.files`.
+function _parts_to_read!(
+    xf::XLSXFile,
+    zip_io::ZipArchives.ZipReader,
+    pass::Int,
+    target_file::Union{Nothing,String},
+)::Vector{String}
+    parts = String[]
+    for f in ZipArchives.zip_names(zip_io)
+        # ignore xl/calcChain.xml in any case (#31), and directory entries
+        # (such as "xl/", written by openpyxl), which hold no part and which
+        # ZipArchives won't write back as files
+        (f == "xl/calcChain.xml" || endswith(f, "/")) && continue
+        if pass == 1 && !is_binary_path(f) && (endswith(f, ".xml") || endswith(f, ".rels"))
+            # Identify usable xml files in XLSXFile
+            internal_xml_file_add!(xf, f)
         end
+        _read_in_pass(f, pass, target_file) && push!(parts, f)
     end
+    return parts
 end
 
 # Read xml files in three passes
@@ -1170,7 +1171,8 @@ function _store_part!(
         will_eager_fill = xf.use_cache_for_sheet_data && xf.is_writable
         if will_eager_fill
             # store stub now; full raw only needed transiently for the fill below
-            xf.data[file.name] = something(file.node, splitNode(file.raw, "sheetData"))
+            xf.data[file.name] =
+                isnothing(file.node) ? splitNode(file.raw, "sheetData") : file.node
             xf.files[file.name] = true
             for sheet in wb.sheets
                 get_relationship_target_by_id("xl", wb, sheet.relationship_id) ==
@@ -1221,6 +1223,9 @@ function _fill_sheets!(wb::Workbook, pending::Vector{Tuple{Worksheet,Any}})
     return nothing
 end
 
+# The readers take the parts from a list, not from a `Channel`: a task waiting on a channel
+# when it closes is woken by an exception, and on 32-bit Windows each one costs over 1 ms
+# (up to 12 of them made opening a tiny file take 17 ms).
 function _load_files!(
     xf::XLSXFile,
     zip_io::ZipArchives.ZipReader;
@@ -1229,54 +1234,44 @@ function _load_files!(
     split_sheets::Bool=true,
 )
     (pass < 1 || pass > 3) && throw(XLSXError("Unknown pass to read files."))
-    wb = get_workbook(xf)
+    parts = _parts_to_read!(xf, zip_io, pass, target_file)
+    next_part = Threads.Atomic{Int}(1)
+    # Sheets to fill once reading is complete, with their raw XML. Filling them sooner would
+    # read xf.data and friends on some threads while others were still inserting into those
+    # Dicts: a data race, seen as a rare KeyError for a part stored long before.
+    pending = Tuple{Worksheet,Any}[]
+    store_lock = ReentrantLock()                # held to write to `xf` and `pending`
+    store_error = Ref{Union{Nothing,Exception}}(nothing)
 
-    read_files = Channel{ReadFile}(1 << 20)
-    all_files = stream_files(xf, zip_io; pass)
-
-    filtered_files = Channel{String}(1 << 20) do out
-        for file in all_files
-            _read_in_pass(file, pass, target_file) && put!(out, file)
-        end
-    end
-
-    consumer = @async begin
-        # Sheets to fill once reading is complete, with their raw XML. Spawning the
-        # fills inside this loop let them read xf.data and friends on other threads
-        # while this task was still inserting into those Dicts: a data race, seen as
-        # a rare KeyError for a part stored long before.
-        pending = Tuple{Worksheet,Any}[]
-
-        for file in read_files
-            _store_part!(xf, file, pass, pending)
-        end
-        _fill_sheets!(wb, pending)
-    end
-
-    nworkers = min(max_threads(), length(ZipArchives.zip_names(zip_io)))
-    readers_done = false
-    try
-        @sync for _ in 1:max(nworkers, 1)
-            Threads.@spawn begin
-                for file in filtered_files
-                    readfile = process_file(zip_io, file, split_sheets)
-                    put!(read_files, readfile)
+    function read_parts()
+        while (i = Threads.atomic_add!(next_part, 1)) <= length(parts)
+            file = process_file(zip_io, parts[i], split_sheets)
+            lock(store_lock) do
+                isnothing(store_error[]) || return nothing
+                try
+                    _store_part!(xf, file, pass, pending)
+                catch e
+                    e isa InterruptException && rethrow()
+                    store_error[] = e           # thrown below, unless a part can't be read
                 end
+                return nothing
             end
         end
-        readers_done = true
-    finally
-        # Closed even when a reader fails, or the consumer would wait on it forever.
-        close(read_files)
-        if !readers_done
-            try
-                wait(consumer)   # let it stop before reporting the readers' error
-            catch consumer_error  # a consequence of that error, which is the one reported
-                consumer_error isa InterruptException && rethrow()
-            end
+        return nothing
+    end
+
+    nworkers = min(max_threads(), length(parts))
+    if nworkers <= 1
+        read_parts()
+    else
+        @sync for _ in 1:nworkers
+            Threads.@spawn read_parts()
         end
     end
-    return wait(consumer)
+    # Thrown on a task, so that it is a `TaskFailedException`, as an error in filling a sheet is:
+    # `load_files!` takes an `XLSXError` out of it.
+    isnothing(store_error[]) || wait(Threads.@spawn throw(store_error[]))
+    return _fill_sheets!(get_workbook(xf), pending)
 end
 
 # `split_sheets=false` (readtable's value rows, src/valuerows.jl) keeps a worksheet whole:

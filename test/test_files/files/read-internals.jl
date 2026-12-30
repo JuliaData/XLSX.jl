@@ -399,6 +399,53 @@ end
     end
 end
 
+# Parts are read in three passes: the shared strings on their own in the second, the
+# worksheets in the third, and all others in the first.
+@testset "a damaged part fails the open" begin
+    # `general.xlsx` with one byte of `part` changed, so that its CRC is wrong
+    function damaged_copy(part)
+        zr = ZipReader(read(joinpath(data_directory, "general.xlsx")))
+        out = IOBuffer()
+        ZipWriter(out) do w
+            for n in zip_names(zr)
+                zip_newfile(w, n)       # stored, so the bytes appear as written
+                write(w, zip_readentry(zr, n))
+            end
+            return nothing
+        end
+        bytes = take!(out)
+        at = findfirst(zip_readentry(zr, part), bytes)
+        bytes[last(at)] ⊻= 0x01
+        return bytes
+    end
+    # The error opening `bytes` throws, or `:hung` if it is still opening after a minute
+    function open_error(open_file, bytes)
+        t = Threads.@spawn try
+            open_file(IOBuffer(bytes))
+            nothing
+        catch e
+            e
+        end
+        return timedwait(() -> istaskdone(t), 60) === :ok ? fetch(t) : :hung
+    end
+    @testset "$part" for part in (
+        "xl/workbook.xml",
+        "xl/styles.xml",
+        "xl/sharedStrings.xml",
+        "xl/worksheets/sheet1.xml",
+        "xl/worksheets/sheet2.xml",
+    )
+        bytes = damaged_copy(part)
+        for open_file in (XLSX.readxlsx, XLSX.opentemplate)
+            e = open_error(open_file, bytes)
+            @test e isa XLSX.XLSXError
+            @test e isa XLSX.XLSXError &&
+                startswith(e.msg, "Failed to parse internal XML file `$part`") &&
+                occursin("CRC mismatch", e.msg)
+        end
+    end
+end
+
 # A formula's text result (`t="str"`) or an inline string not in the shared string
 # table is added to it as the sheet is read. "rw" fills its sheets in parallel; the
 # strings are still added in workbook order, so the indices are those of filling one
