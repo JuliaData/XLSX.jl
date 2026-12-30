@@ -1041,6 +1041,21 @@
             b = XLSX.Charts.getSeriesBinning(h, 1)
             @test isnothing(b.binSize) && b.binCount == 7
 
+            # the limits can't cross, given together or one at a time, and nothing is changed
+            @test (b.underflow, b.overflow) == (0.0, 80.0)
+            for kw in (
+                (underflow=9, overflow=3),
+                (underflow=5, overflow=5),
+                (underflow=80,),
+                (overflow=-1, binSize=3),
+            )
+                @test_throws XLSX.XLSXError XLSX.Charts.setSeriesBinning(h, 1; kw...)
+                @test XLSX.Charts.getSeriesBinning(h, 1) == b
+            end
+            XLSX.Charts.setSeriesBinning(h, 1; underflow=90, overflow=100)
+            XLSX.Charts.setSeriesBinning(h, 1; underflow=:inherit, overflow=-5)
+            @test XLSX.Charts.getSeriesBinning(h, 1).overflow == -5
+
             XLSX.Charts.setSeriesBinning(h, 1; underflow=:auto, overflow=:inherit)
             b = XLSX.Charts.getSeriesBinning(h, 1)
             @test b.underflow === :auto && isnothing(b.overflow)

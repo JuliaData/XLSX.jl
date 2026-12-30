@@ -227,16 +227,16 @@ for f in (:mergeCells, :deleteMergedCells)
             process_sheetcell($f, xl, sheetcell)
         $f(ws::Worksheet, ref_or_rng::AbstractString)::Int =
             process_ranges($f, ws, ref_or_rng)
-        $f(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon) =
+        $f(ws::Worksheet, row::Union{Integer,AbstractUnitRange{<:Integer}}, ::Colon) =
             process_colon($f, ws, row, nothing)
-        $f(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}) =
+        $f(ws::Worksheet, ::Colon, col::Union{Integer,AbstractUnitRange{<:Integer}}) =
             process_colon($f, ws, nothing, col)
         $f(ws::Worksheet, ::Colon, ::Colon) = process_colon($f, ws, nothing, nothing)
         $f(ws::Worksheet, ::Colon) = process_colon($f, ws, nothing, nothing)
         $f(
             ws::Worksheet,
-            row::Union{Integer,UnitRange{<:Integer}},
-            col::Union{Integer,UnitRange{<:Integer}},
+            row::Union{Integer,AbstractUnitRange{<:Integer}},
+            col::Union{Integer,AbstractUnitRange{<:Integer}},
         ) = $f(
             ws,
             CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))),

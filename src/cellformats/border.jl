@@ -434,12 +434,12 @@ setOutsideBorder(xl::XLSXFile, sheetcell::AbstractString; kw...)::Int =
 setOutsideBorder(ws::Worksheet, ref_or_rng::AbstractString; kw...)::Int =
     process_ranges(setOutsideBorder, ws, ref_or_rng; kw...)
 function setOutsideBorder(
-    ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon; kw...
+    ws::Worksheet, row::Union{Integer,AbstractUnitRange{<:Integer}}, ::Colon; kw...
 )
     return process_colon(setOutsideBorder, ws, row, nothing; kw...)
 end
 function setOutsideBorder(
-    ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}; kw...
+    ws::Worksheet, ::Colon, col::Union{Integer,AbstractUnitRange{<:Integer}}; kw...
 )
     return process_colon(setOutsideBorder, ws, nothing, col; kw...)
 end
@@ -451,8 +451,8 @@ function setOutsideBorder(ws::Worksheet, ::Colon; kw...)
 end
 function setOutsideBorder(
     ws::Worksheet,
-    row::Union{Integer,UnitRange{<:Integer}},
-    col::Union{Integer,UnitRange{<:Integer}};
+    row::Union{Integer,AbstractUnitRange{<:Integer}},
+    col::Union{Integer,AbstractUnitRange{<:Integer}};
     kw...,
 )
     return setOutsideBorder(

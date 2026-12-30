@@ -360,7 +360,9 @@ function getcell(r::SheetRow, column_name::AbstractString)
     return getcell(r, decode_column_number(column_name))
 end
 
-function getdata(r::SheetRow, column::Union{Vector{T},UnitRange{T}}) where {T<:Integer}
+function getdata(
+    r::SheetRow, column::Union{Vector{T},AbstractUnitRange{T}}
+) where {T<:Integer}
     return [getdata(get_worksheet(r), getcell(r, x)) for x in column]
 end
 getdata(r::SheetRow, column) = getdata(get_worksheet(r), getcell(r, column))

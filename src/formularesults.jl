@@ -196,8 +196,8 @@ function clearFormulaValues(ws::Worksheet, rng::NonContiguousRange)
 end
 function clearFormulaValues(
     ws::Worksheet,
-    row::Union{Integer,UnitRange{<:Integer},Colon},
-    col::Union{Integer,UnitRange{<:Integer},Colon},
+    row::Union{Integer,AbstractUnitRange{<:Integer},Colon},
+    col::Union{Integer,AbstractUnitRange{<:Integer},Colon},
 )
     return _clear_formula_values!(
         ws,

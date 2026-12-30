@@ -147,6 +147,7 @@ testgroup(
         "ranges" => "cells/ranges.jl",
         "getcell" => "cells/getcell.jl",
         "getindex/setindex" => "cells/getindex-setindex.jl",
+        "ranges from axes" => "cells/axes.jl",
         "error values" => "cells/error-values.jl",
         "strings" => "cells/strings.jl",
         "formulas" => "cells/formulas.jl",

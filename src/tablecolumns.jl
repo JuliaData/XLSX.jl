@@ -218,12 +218,13 @@ const _RX_BRACKETED = Regex(
 # `formula`, for the cells `rng` of `ws`, as Excel stores it: a structured reference names
 # its table, and `@` is written `[#This Row]`. So in a cell of table `Sales`, `[@Amount]`
 # becomes `Sales[[#This Row],[Amount]]`, and `[Amount]` becomes `Sales[Amount]`. Excel
-# takes a reference left as `[@Amount]` in a file to be `#REF!`.
+# takes a reference left as `[@Amount]` in a file to be `#REF!`. An optional parameter of LAMBDA
+# (`[y]`), which isn't a reference, gets its stored name.
 function _store_structured_refs(
     ws::Worksheet, rng::CellRange, formula::AbstractString
 )::String
     occursin('[', formula) || return String(formula)
-    s = String(formula)
+    s = _tag_optional_parameters(formula)
     out = IOBuffer()
     i = 1
     home = nothing

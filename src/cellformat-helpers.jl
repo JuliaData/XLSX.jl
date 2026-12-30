@@ -1301,7 +1301,7 @@ end
 # `setBorder` does for its `outside` keyword, passes `ranges=false`.
 # Each entry is (arguments, body, return type or `nothing`).
 function _percell_address_methods(F::Symbol, ranges::Bool)
-    IntOrUR = :(Union{Integer,UnitRange{<:Integer}})
+    IntOrUR = :(Union{Integer,AbstractUnitRange{<:Integer}})
     VecOrSR = :(Union{Vector{Int},StepRange{<:Integer}})
     ms = Any[
         (
@@ -1458,7 +1458,7 @@ end
 # Each entry is (arguments, body, return type or `nothing`).
 function _uniform_address_methods(F::Symbol, P::Symbol, atts::Union{Nothing,Vector{String}})
     a = isnothing(atts) ? () : (:([$(atts...)]),)   # a fresh vector literal at each call
-    IntOrUR = :(Union{Integer,UnitRange{<:Integer}})
+    IntOrUR = :(Union{Integer,AbstractUnitRange{<:Integer}})
     VecOrSR = :(Union{Vector{Int},StepRange{<:Integer}})
     return Any[
         (

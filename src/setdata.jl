@@ -148,7 +148,7 @@ function Base.setindex!(ws::Worksheet, v::AbstractVector, r, c; dim::Integer=2)
 end
 Base.setindex!(ws::Worksheet, v, r, c) = _setindex_value!(ws, v, r, c)
 
-const _RowsOrCols = Union{Integer,UnitRange{<:Integer}}
+const _RowsOrCols = Union{Integer,AbstractUnitRange{<:Integer}}
 const _SparseRowsOrCols = Union{Vector{Int},StepRange{<:Integer}}
 
 # A vector from an anchor cell (along `dim`, as for `ws[ref] = v`), or along one row
@@ -157,12 +157,12 @@ function _setindex_vector!(ws::Worksheet, v, r::Integer, c::Integer, dim)
     return setdata!(ws, r, c, v, dim)
 end
 function _setindex_vector!(
-    ws::Worksheet, v, r::Integer, c::Union{Colon,UnitRange{<:Integer}}, dim
+    ws::Worksheet, v, r::Integer, c::Union{Colon,AbstractUnitRange{<:Integer}}, dim
 )
     return setdata!(ws, r, c, v)
 end
 function _setindex_vector!(
-    ws::Worksheet, v, r::Union{Colon,UnitRange{<:Integer}}, c::Integer, dim
+    ws::Worksheet, v, r::Union{Colon,AbstractUnitRange{<:Integer}}, c::Integer, dim
 )
     return setdata!(ws, r, c, v)
 end
@@ -281,8 +281,8 @@ end
 
 function setdata!(
     ws::Worksheet,
-    row::Union{Integer,UnitRange{<:Integer}},
-    col::Union{Integer,UnitRange{<:Integer}},
+    row::Union{Integer,AbstractUnitRange{<:Integer}},
+    col::Union{Integer,AbstractUnitRange{<:Integer}},
     v,
 )
     return setdata!(
@@ -404,7 +404,9 @@ function setdata!(ws::Worksheet, ::Colon, v)
     dim = get_dimension(ws)
     return setdata!(ws, dim, v)
 end
-function setdata!(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon, v)
+function setdata!(
+    ws::Worksheet, row::Union{Integer,AbstractUnitRange{<:Integer}}, ::Colon, v
+)
     dim = get_dimension(ws)
     return setdata!(
         ws,
@@ -415,7 +417,9 @@ function setdata!(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Col
         v,
     )
 end
-function setdata!(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}, v)
+function setdata!(
+    ws::Worksheet, ::Colon, col::Union{Integer,AbstractUnitRange{<:Integer}}, v
+)
     dim = get_dimension(ws)
     return setdata!(
         ws,
@@ -499,8 +503,8 @@ function setdata!(sheet::Worksheet, row::Integer, ::Colon, data::AbstractVector)
 end
 
 function setdata!(
-    sheet::Worksheet, row::Integer, cols::UnitRange{T}, data::AbstractVector
-) where {T<:Integer}
+    sheet::Worksheet, row::Integer, cols::AbstractUnitRange{<:Integer}, data::AbstractVector
+)
     length(data) != length(cols) && throw(
         XLSXError(
             "Column count mismatch between `data` ($(length(data)) columns) and column range $cols ($(length(cols)) columns).",
@@ -513,8 +517,8 @@ function setdata!(
 end
 
 function setdata!(
-    sheet::Worksheet, rows::UnitRange{T}, col::Integer, data::AbstractVector
-) where {T<:Integer}
+    sheet::Worksheet, rows::AbstractUnitRange{<:Integer}, col::Integer, data::AbstractVector
+)
     length(data) != length(rows) && throw(
         XLSXError(
             "Row count mismatch between `data` ($(length(data)) rows) and row range $rows ($(length(rows)) rows).",

@@ -10,13 +10,14 @@ const EXCEL_FUNCTION_PREFIX = Dict(
     "SEQUENCE" => "_xlfn.",
     "RANDARRAY" => "_xlfn.",
     "ANCHORARRAY" => "_xlfn.", # used internally to handle spill references like A1#
-    "LAMBDA" => "_xlfn.", # not well supported at present
+    "LAMBDA" => "_xlfn.", # its parameters are tagged too: see `_tag_parameters`
+    "ISOMITTED" => "_xlfn.",
     "MAP" => "_xlfn.",
     "REDUCE" => "_xlfn.",
     "SCAN" => "_xlfn.",
     "BYROW" => "_xlfn.",
     "BYCOL" => "_xlfn.",
-    "LET" => "_xlfn.",  # not well supported at present. Parameters may be tagged with _xlpm.
+    "LET" => "_xlfn.",  # its names are tagged too: see `_tag_parameters`
 
     # Array shaping/stacking
     "VSTACK" => "_xlfn.",
@@ -43,6 +44,7 @@ const EXCEL_FUNCTION_PREFIX = Dict(
     "TEXTSPLIT" => "_xlfn.",
     "TEXTBEFORE" => "_xlfn.",
     "TEXTAFTER" => "_xlfn.",
+    "ARRAYTOTEXT" => "_xlfn.",
 
     # Lookup
     "XLOOKUP" => "_xlfn.",
@@ -84,37 +86,19 @@ const SPILL_FUNCTIONS = Set([
     "GROUPBY",
     "PIVOTBY",
     "ANCHORARRAY",
+    "LAMBDA",
+    "LET",
+    "BYROW",
+    "BYCOL",
+    "MAP",
+    "REDUCE",
+    "SCAN",
     #    "XLOOKUP",
     #    "TEXTBEFORE",
     #    "TEXTAFTER"
 ])
-# Map of aggregator functions used in LAMBDA functions as name => prefix
-# Retain as Dict in case Excel introduces other namespace prefixes in future
-const GROUPBY_AGGREGATORS = Dict(
-    # Eta-reduced aggregators (become _xleta.FUNC)
-    "SUM" => "_xleta.",
-    "AVERAGE" => "_xleta.",
-    "COUNT" => "_xleta.",
-    "COUNTA" => "_xleta.",
-    "COUNTBLANK" => "_xleta.",
-    "MIN" => "_xleta.",
-    "MAX" => "_xleta.",
-    "MEDIAN" => "_xleta.",
-    "MODE" => "_xleta.",
-    "MODE.SNGL" => "_xleta.",
-    "MODE.MULT" => "_xleta.",
-    "PRODUCT" => "_xleta.",
-    "STDEV" => "_xleta.",
-    "STDEVP" => "_xleta.",
-    "STDEV.S" => "_xleta.",
-    "STDEV.P" => "_xleta.",
-    "VAR" => "_xleta.",
-    "VARP" => "_xleta.",
-    "VAR.S" => "_xleta.",
-    "VAR.P" => "_xleta.",
-    # Everything else stays as _xlfn.LAMBDA(...)
-    # (or _xlfn.FUNC if used directly)
-)
+# What Excel stores before the name of a function given by its name alone, to be called by another.
+const ETA_PREFIX = "_xleta."
 
 Base.isempty(f::Formula) = f.formula == ""
 Base.isempty(f::ReferencedFormula) = f.formula == ""
@@ -551,26 +535,6 @@ end
 # Simplified regex for cell/range references
 const RGX_RANGE_RE = r"[A-Z]+\$?\d+:[A-Z]+\$?\d+"
 
-# Index of the `)` closing a call whose arguments start at byte `start`, or `nothing`.
-# Parentheses inside string literals and quoted sheet names don't count.
-function _closing_paren(s::AbstractString, start::Int)
-    depth = 1
-    i = start
-    while i <= lastindex(s)
-        c = s[i]
-        if c == '"' || c == '\''
-            i = _quote_end(s, i)
-        elseif c == '('
-            depth += 1
-        elseif c == ')'
-            depth -= 1
-            depth == 0 && return i
-        end
-        i = nextind(s, i)
-    end
-    return nothing
-end
-
 """
     needs_array_attr(fname::String, args::Vector{String}) -> Bool
 
@@ -634,7 +598,7 @@ const _FNAME_PATTERN_CACHE = Dict{String,Regex}()
 const _FNAME_PATTERN_LOCK = ReentrantLock()
 
 # Only the small, fixed set of names actually used in this codebase's call
-# sites (INDEX/OFFSET/IF/CHOOSE/GROUPBY/PIVOTBY) ever populate this, but it
+# sites (INDEX/OFFSET/IF/CHOOSE) ever populate this, but it
 # stays general since split_function_args accepts any fname from callers.
 function _fname_pattern(fname::AbstractString)::Regex
     key = uppercase(fname)
@@ -660,6 +624,8 @@ function is_array_formula(formula::AbstractString)
     occursin(_BINOP_RANGE_RE, formula) && return true
     occursin(_ARRAY_FUNC_RE, formula) && return true
     occursin(_SPILL_FUNC_RE, formula) && return true
+    # calls what another call gives, a function: `IF(A1>1,SUM,MAX)(A1:A3)`
+    occursin(r"\)\s*\(", replace(formula, r"\"[^\"]*\"" => "\"\"")) && return true
     occursin(_INDEX_OFFSET_RE, formula) || return false
 
     for f in ["INDEX", "OFFSET", "IF", "CHOOSE"]
@@ -738,6 +704,245 @@ function prefix_excel_functions(formula::AbstractString, prefixes::Dict{String,S
     end
 end
 
+# --- the parameters of LAMBDA and the names LET defines
+#
+# Excel stores `LAMBDA(x,[y],x+y)` as `_xlfn.LAMBDA(_xlpm.x,_xlop.y,_xlpm.x+_xlpm.y)`: each
+# parameter is tagged `_xlpm.`, but an optional one `_xlop.` where it is declared. It refuses
+# to open a file with one that isn't.
+
+# A string, a quoted sheet's name or bracketed text, to skip, or a call that defines names.
+const _RX_NAMING_CALL = Regex(
+    "\"(?:[^\"]|\"\")*\"|'(?:[^']|'')*'|(?<br>\\[(?:[^\\[\\]']|'.|(?&br))*\\])" *
+    "|(?<![\\w.])(?:_xlfn\\.)?(?<name>LAMBDA|LET)\\s*\\(",
+    "is",
+)
+
+# What a name in a call can stand in: skipped text (with any table's name before a bracket),
+# or a name on its own, not one of a sheet or of a longer name, and whether it is called.
+const _RX_NAME_USE = Regex(
+    "\"(?:[^\"]|\"\")*\"|'(?:[^']|'')*'|[\\w.]*(?<br>\\[(?:[^\\[\\]']|'.|(?&br))*\\])" *
+    "|(?<![\\w.\$!])(?<name>[\\p{L}_]\\w*)(?![\\w.!])(?<call>\\s*\\()?",
+    "s",
+)
+
+# Excel's functions. Where a parameter has the name of one, `name(` calls the function:
+# `LET(sum,1,SUM(A1:A3)+sum)`.
+const _EXCEL_FUNCTIONS = Set(
+    split(
+        """
+ABS ACCRINT ACCRINTM ACOS ACOSH ACOT ACOTH ADDRESS AGGREGATE AMORDEGRC AMORLINC AND
+ARABIC AREAS ARRAYTOTEXT ASC ASIN ASINH ATAN ATAN2 ATANH AVEDEV AVERAGE AVERAGEA
+AVERAGEIF AVERAGEIFS BAHTTEXT BASE BESSELI BESSELJ BESSELK BESSELY BETA.DIST BETA.INV
+BETADIST BETAINV BIN2DEC BIN2HEX BIN2OCT BINOM.DIST BINOM.DIST.RANGE BINOM.INV BINOMDIST
+BITAND BITLSHIFT BITOR BITRSHIFT BITXOR BYCOL BYROW CEILING CEILING.MATH CEILING.PRECISE
+CELL CHAR CHIDIST CHIINV CHISQ.DIST CHISQ.DIST.RT CHISQ.INV CHISQ.INV.RT CHISQ.TEST
+CHITEST CHOOSE CHOOSECOLS CHOOSEROWS CLEAN CODE COLUMN COLUMNS COMBIN COMBINA COMPLEX
+CONCAT CONCATENATE CONFIDENCE CONFIDENCE.NORM CONFIDENCE.T CONVERT CORREL COS COSH COT
+COTH COUNT COUNTA COUNTBLANK COUNTIF COUNTIFS COUPDAYBS COUPDAYS COUPDAYSNC COUPNCD
+COUPNUM COUPPCD COVAR COVARIANCE.P COVARIANCE.S CRITBINOM CSC CSCH CUBEKPIMEMBER
+CUBEMEMBER CUBEMEMBERPROPERTY CUBERANKEDMEMBER CUBESET CUBESETCOUNT CUBEVALUE CUMIPMT
+CUMPRINC DATE DATEDIF DATEVALUE DAVERAGE DAY DAYS DAYS360 DB DBCS DCOUNT DCOUNTA DDB
+DEC2BIN DEC2HEX DEC2OCT DECIMAL DEGREES DELTA DETECTLANGUAGE DEVSQ DGET DISC DMAX DMIN
+DOLLAR DOLLARDE DOLLARFR DPRODUCT DROP DSTDEV DSTDEVP DSUM DURATION DVAR DVARP EDATE
+EFFECT ENCODEURL EOMONTH ERF ERF.PRECISE ERFC ERFC.PRECISE ERROR.TYPE EUROCONVERT EVEN
+EXACT EXP EXPAND EXPON.DIST EXPONDIST F.DIST F.DIST.RT F.INV F.INV.RT F.TEST FACT
+FACTDOUBLE FALSE FDIST FIELDVALUE FILTER FILTERXML FIND FINDB FINV FISHER FISHERINV
+FIXED FLOOR FLOOR.MATH FLOOR.PRECISE FORECAST FORECAST.ETS FORECAST.ETS.CONFINT
+FORECAST.ETS.SEASONALITY FORECAST.ETS.STAT FORECAST.LINEAR FORMULATEXT FREQUENCY FTEST
+FV FVSCHEDULE GAMMA GAMMA.DIST GAMMA.INV GAMMADIST GAMMAINV GAMMALN GAMMALN.PRECISE
+GAUSS GCD GEOMEAN GESTEP GETPIVOTDATA GROUPBY GROWTH HARMEAN HEX2BIN HEX2DEC HEX2OCT
+HLOOKUP HOUR HSTACK HYPERLINK HYPGEOM.DIST HYPGEOMDIST IF IFERROR IFNA IFS IMABS IMAGE
+IMAGINARY IMARGUMENT IMCONJUGATE IMCOS IMCOSH IMCOT IMCSC IMCSCH IMDIV IMEXP IMLN
+IMLOG10 IMLOG2 IMPOWER IMPRODUCT IMREAL IMSEC IMSECH IMSIN IMSINH IMSQRT IMSUB IMSUM
+IMTAN INDEX INDIRECT INFO INT INTERCEPT INTRATE IPMT IRR ISBLANK ISERR ISERROR ISEVEN
+ISFORMULA ISLOGICAL ISNA ISNONTEXT ISNUMBER ISO.CEILING ISODD ISOMITTED ISOWEEKNUM ISPMT
+ISREF ISTEXT KURT LAMBDA LARGE LCM LEFT LEFTB LEN LENB LET LINEST LN LOG LOG10 LOGEST
+LOGINV LOGNORM.DIST LOGNORM.INV LOGNORMDIST LOOKUP LOWER MAKEARRAY MAP MATCH MAX MAXA
+MAXIFS MDETERM MDURATION MEDIAN MID MIDB MIN MINA MINIFS MINUTE MINVERSE MIRR MMULT MOD
+MODE MODE.MULT MODE.SNGL MONTH MROUND MULTINOMIAL MUNIT N NA NEGBINOM.DIST NEGBINOMDIST
+NETWORKDAYS NETWORKDAYS.INTL NOMINAL NORM.DIST NORM.INV NORM.S.DIST NORM.S.INV NORMDIST
+NORMINV NORMSDIST NORMSINV NOT NOW NPER NPV NUMBERVALUE OCT2BIN OCT2DEC OCT2HEX ODD
+ODDFPRICE ODDFYIELD ODDLPRICE ODDLYIELD OFFSET OR PDURATION PEARSON PERCENTILE
+PERCENTILE.EXC PERCENTILE.INC PERCENTOF PERCENTRANK PERCENTRANK.EXC PERCENTRANK.INC
+PERMUT PERMUTATIONA PHI PHONETIC PI PIVOTBY PMT POISSON POISSON.DIST POWER PPMT PRICE
+PRICEDISC PRICEMAT PROB PRODUCT PROPER PV QUARTILE QUARTILE.EXC QUARTILE.INC QUOTIENT
+RADIANS RAND RANDARRAY RANDBETWEEN RANK RANK.AVG RANK.EQ RATE RECEIVED REDUCE
+REGEXEXTRACT REGEXREPLACE REGEXTEST REPLACE REPLACEB REPT RIGHT RIGHTB ROMAN ROUND
+ROUNDDOWN ROUNDUP ROW ROWS RRI RSQ RTD SCAN SEARCH SEARCHB SEC SECH SECOND SEQUENCE
+SERIESSUM SHEET SHEETS SIGN SIN SINH SKEW SKEW.P SLN SLOPE SMALL SORT SORTBY SQRT SQRTPI
+STANDARDIZE STDEV STDEV.P STDEV.S STDEVA STDEVP STDEVPA STEYX STOCKHISTORY SUBSTITUTE
+SUBTOTAL SUM SUMIF SUMIFS SUMPRODUCT SUMSQ SUMX2MY2 SUMX2PY2 SUMXMY2 SWITCH SYD T T.DIST
+T.DIST.2T T.DIST.RT T.INV T.INV.2T T.TEST TAKE TAN TANH TBILLEQ TBILLPRICE TBILLYIELD
+TDIST TEXT TEXTAFTER TEXTBEFORE TEXTJOIN TEXTSPLIT TIME TIMEVALUE TINV TOCOL TODAY TOROW
+TRANSLATE TRANSPOSE TREND TRIM TRIMMEAN TRIMRANGE TRUE TRUNC TTEST TYPE UNICHAR UNICODE
+UNIQUE UPPER VALUE VALUETOTEXT VAR VAR.P VAR.S VARA VARP VARPA VDB VLOOKUP VSTACK
+WEBSERVICE WEEKDAY WEEKNUM WEIBULL WEIBULL.DIST WORKDAY WORKDAY.INTL WRAPCOLS WRAPROWS
+XIRR XLOOKUP XMATCH XNPV XOR YEAR YEARFRAC YIELD YIELDDISC YIELDMAT Z.TEST ZTEST
+""",
+    ),
+)
+
+# The arguments of the call whose first argument starts at `start`, as given, and the index of
+# its `)`, or `nothing` if there is none.
+function _call_arguments(s::String, start::Int)
+    args = String[]
+    depth = 0
+    from = i = start
+    while i <= lastindex(s)
+        c = s[i]
+        if c == '"' || c == '\''
+            i = _quote_end(s, i)
+        elseif c in ('(', '{', '[')
+            depth += 1
+        elseif c == ')' && depth == 0
+            push!(args, s[from:prevind(s, i)])
+            return args, i
+        elseif c in (')', '}', ']')
+            depth -= 1
+        elseif c == ',' && depth == 0
+            push!(args, s[from:prevind(s, i)])
+            from = nextind(s, i)
+        end
+        i = nextind(s, i)
+    end
+    return args, nothing
+end
+
+# `formula` with the arguments of each call to LAMBDA or LET replaced by `g(name, args)`, the
+# outer calls first.
+function _map_naming_calls(g, formula::AbstractString)::String
+    s = String(formula)
+    occursin(r"LAMBDA|LET"i, s) || return s
+    out = IOBuffer()
+    i = 1
+    while (m = match(_RX_NAMING_CALL, s, i)) !== nothing
+        start = m.offset + ncodeunits(m.match)
+        write(out, SubString(s, i, prevind(s, start)))
+        i = start
+        isnothing(m[:name]) && continue
+        args, close = _call_arguments(s, start)
+        isnothing(close) && continue
+        write(out, _map_naming_calls(g, join(g(uppercase(m[:name]), args), ',')))
+        i = close
+    end
+    write(out, SubString(s, i))
+    return String(take!(out))
+end
+
+# `formula` with LAMBDA's optional parameters, `[y]`, as they are stored, `_xlop.y`, so that
+# they aren't taken for a table's column. Only a parameter can stand there.
+function _tag_optional_parameters(formula::AbstractString)::String
+    return _map_naming_calls(formula) do name, args
+        name == "LAMBDA" || return args
+        return map(enumerate(args)) do (k, arg)
+            k == length(args) && return arg
+            return replace(arg, r"^(\s*)\[\s*([\p{L}_]\w*)\s*\](\s*)$" => s"\1_xlop.\2\3")
+        end
+    end
+end
+
+# `formula` with the parameters of each LAMBDA, and the names each LET defines, tagged wherever
+# they are in it. Excel ignores their case. Those already tagged stay as they are.
+function _tag_parameters(formula::AbstractString)::String
+    return _map_naming_calls(formula) do name, args
+        declared = name == "LET" ? args[1:2:(end - 1)] : args[1:(end - 1)]
+        names = Set{String}()
+        for arg in declared
+            m = match(r"^\s*(?:_xl[po][mp]\.)?([\p{L}_]\w*)\s*$", arg)
+            isnothing(m) || push!(names, uppercase(m[1]))
+        end
+        isempty(names) && return args
+        return map(args) do arg
+            replace(
+                arg,
+                _RX_NAME_USE => function (x)
+                    m = match(_RX_NAME_USE, x)
+                    isnothing(m[:name]) && return x
+                    key = uppercase(m[:name])
+                    key in names || return x
+                    isnothing(m[:call]) || !(key in _EXCEL_FUNCTIONS) || return x
+                    return "_xlpm." * x
+                end,
+            )
+        end
+    end
+end
+
+# Text to skip, as in `_RX_NAMING_CALL`, or what opens a call or a bracketed part, which has no name.
+const _RX_ANY_CALL = Regex(
+    "\"(?:[^\"]|\"\")*\"|'(?:[^']|'')*'|(?<br>\\[(?:[^\\[\\]']|'.|(?&br))*\\])" *
+    "|(?<name>[\\w.]*)\\s*\\(",
+    "s",
+)
+
+# A formula with somewhere to give a function by its name: a call that takes one, or a call to
+# what another gives, as in `LAMBDA(f,f(A1:A3))(SUM)`.
+const _RX_TAKES_FUNCTION =
+    r"(?:LET|BYROW|BYCOL|MAP|REDUCE|SCAN|MAKEARRAY|GROUPBY|PIVOTBY)\s*\(|\)\s*\("i
+
+# Whether argument `k` of `n` given to the function `name` is itself a function.
+function _takes_function(name::AbstractString, k::Int, n::Int)
+    name == "LET" && return iseven(k) && k < n
+    name == "GROUPBY" && return k == 3
+    name == "PIVOTBY" && return k == 4
+    return k == n && name in ("BYROW", "BYCOL", "MAP", "REDUCE", "SCAN", "MAKEARRAY")
+end
+
+# `formula`, whose parameters are tagged, with each function given by its name alone as Excel
+# stores it: `BYROW(A1:B3,_xleta.SUM)`. A name is one only where a function is expected
+# (`wanted`), or an argument of a call there (`IF(A1>1,SUM,MAX)`), so that a name defined later
+# isn't taken for one elsewhere. A defined name or a table called the same is what is meant.
+function _tag_function_names(ws::Worksheet, formula::AbstractString)::String
+    occursin(_RX_TAKES_FUNCTION, formula) || return String(formula)
+    return _tag_function_names(ws, formula, false)
+end
+function _tag_function_names(ws::Worksheet, part::AbstractString, wanted::Bool)::String
+    s = String(part)
+    f = uppercase(strip(s))
+    if wanted && f in _EXCEL_FUNCTIONS && !(f in ("TRUE", "FALSE")) && !_is_name_used(ws, f)
+        return replace(s, strip(s) => ETA_PREFIX * f)
+    end
+    out = IOBuffer()
+    i = 1
+    closed = 0                       # where the last call ended
+    while (m = match(_RX_ANY_CALL, s, i)) !== nothing
+        start = m.offset + ncodeunits(m.match)
+        write(out, SubString(s, i, prevind(s, start)))
+        i = start
+        isnothing(m[:name]) && continue
+        args, close = _call_arguments(s, start)
+        isnothing(close) && continue
+        name = uppercase(chopprefix(m[:name], "_xlfn."))
+        # Called at once, it gives a function; or this calls what the last one gave
+        called = occursin(r"^\s*\(", SubString(s, nextind(s, close)))
+        calls = closed > 0 && m.offset == closed + 1
+        for (k, arg) in enumerate(args)
+            k == 1 || write(out, ',')
+            fn =
+                calls ||
+                _takes_function(name, k, length(args)) ||
+                (name != "LAMBDA" && (wanted || called))
+            write(out, _tag_function_names(ws, arg, fn))
+        end
+        i = closed = close
+    end
+    write(out, SubString(s, i))
+    return String(take!(out))
+end
+
+# Whether `name`, in upper case, is a defined name `ws` can use, or a table's.
+function _is_name_used(ws::Worksheet, name::String)
+    wb = get_workbook(ws)
+    return any(k -> uppercase(k) == name, keys(wb.workbook_names)) ||
+           any(k -> first(k) == ws.sheetId && uppercase(last(k)) == name, keys(wb.worksheet_names)) ||
+           any(t -> uppercase(t.name) == name, tables(get_xlsxfile(ws)))
+end
+
+# `formula` with what Excel stores for its newer functions: their prefixes, and tags.
+function _store_new_functions(formula::AbstractString)::String
+    return _tag_parameters(prefix_excel_functions(formula, EXCEL_FUNCTION_PREFIX))
+end
+
 function process_dynamic_array_functions(
     xf::XLSXFile,
     cellref::CellRef,
@@ -755,43 +960,10 @@ function process_dynamic_array_functions(
             formula = anchor_spill_refs(formula)
         end
 
-        # Handle the 3rd/4th (function) arg of GROUPBY and PIVOTBY (NOTE. Can't handle anything but simple aggregation functions yet)
-        m = match(r"(?i)\b(GROUPBY|PIVOTBY)\s*\(", formula)
-        if !isnothing(m)
-            fname = uppercase(m.captures[1])
-            idx = fname == "GROUPBY" ? 3 : 4
-            # Extract arguments
-            args = split_function_args(formula; fname=fname)
-            if length(args) >= idx
+        # A formula that is one of these calls alone is stored without its `=`, as before
+        formula = replace(formula, r"^=(?=(?:GROUPBY|PIVOTBY)\s*\()"i => "")
 
-                # Transform 3rd/4th argument if it's a bare identifier
-                agg = args[idx]
-                if haskey(GROUPBY_AGGREGATORS, uppercase(agg))
-                    prefix = GROUPBY_AGGREGATORS[uppercase(agg)]
-                    args[idx] = prefix * agg
-                else
-                    throw(
-                        XLSXError(
-                            "Currently only simple aggregation functions like sum or average are supported with `raw=false`.",
-                        ),
-                    )
-                end
-
-                # Reconstruct the call in place, keeping the rest of the formula
-                close = _closing_paren(formula, m.offset + ncodeunits(m.match))
-                head = formula[1:prevind(formula, m.offset)]
-                head == "=" && (head = "")    # a bare call is stored without its `=`, as before
-                formula =
-                    head *
-                    fname *
-                    "(" *
-                    join(args, ",") *
-                    ")" *
-                    (isnothing(close) ? "" : formula[nextind(formula, close):end])
-            end
-        end
-
-        formula = prefix_excel_functions(formula, EXCEL_FUNCTION_PREFIX)
+        formula = _store_new_functions(formula)
     end
 
     iaf = is_array_formula(formula)
@@ -912,6 +1084,12 @@ In an Excel Table, a formula can refer to the table's own columns as in Excel: `
 for the cells of its row, or `=SUM([Qty])` for a whole column. It is stored, and returned, as
 Excel stores it, with the table named: `=Sales[[#This Row],[Qty]]*Sales[[#This Row],[Price]]`.
 Such a reference outside a table, or to a column the table doesn't have, is an error.
+
+`LAMBDA` and `LET` are written as in Excel, with any optional parameters in brackets:
+`=LAMBDA(x,[y],IF(ISOMITTED(y),x,x+y))(2)`. Their names are stored, and returned, as Excel stores
+them: `=_xlfn.LAMBDA(_xlpm.x,_xlop.y,IF(_xlfn.ISOMITTED(_xlpm.y),_xlpm.x,_xlpm.x+_xlpm.y))(2)`.
+A function can be given to another by its name alone, as in `=BYROW(A1:B3,SUM)`, which is stored as
+`=_xlfn.BYROW(A1:B3,_xleta.SUM)`. A defined name or a table with that name comes first.
 
 Non-contiguous ranges (`"A1:A3,C1"`, or a defined name for one) are not supported by
 `setFormula`, nor are rows or columns given as a vector or step range (`[1, 3]`,
@@ -1045,7 +1223,7 @@ f[1]["M1"] = "versicolor"
 XLSX.setFormula(f[1], "M2", "=VLOOKUP(M1,G1#,3,FALSE)") # Lookup average sepal width for versicolor using the spill range of G1
 "=VLOOKUP(M1,_xlfn.ANCHORARRAY(G1),3,FALSE)"
 
-XLSX.setFormula(f[1], "G10", "_xlfn.GROUPBY(E1:E151,A1:D151,_xlfn.LAMBDA(_xlpm.x,AVERAGE(_xlpm.x)),3,1)"; raw=true) # using `raw` format
+XLSX.setFormula(f[1], "G10", "=GROUPBY(E1:E151,A1:D151,LAMBDA(x,AVERAGE(x)),3,1)")
 "_xlfn.GROUPBY(E1:E151,A1:D151,_xlfn.LAMBDA(_xlpm.x,AVERAGE(_xlpm.x)),3,1)"
 ```
 
@@ -1106,18 +1284,22 @@ function setFormula(ws::Worksheet, row::Integer, col::Integer; kw...)
 end
 function setFormula(
     ws::Worksheet,
-    row::Union{Integer,UnitRange{<:Integer}},
-    col::Union{Integer,UnitRange{<:Integer}};
+    row::Union{Integer,AbstractUnitRange{<:Integer}},
+    col::Union{Integer,AbstractUnitRange{<:Integer}};
     kw...,
 )
     return setFormula(
         ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col))); kw...
     )
 end
-function setFormula(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon; kw...)
+function setFormula(
+    ws::Worksheet, row::Union{Integer,AbstractUnitRange{<:Integer}}, ::Colon; kw...
+)
     return process_colon(setFormula, ws, row, nothing; kw...)
 end
-function setFormula(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}}; kw...)
+function setFormula(
+    ws::Worksheet, ::Colon, col::Union{Integer,AbstractUnitRange{<:Integer}}; kw...
+)
     return process_colon(setFormula, ws, nothing, col; kw...)
 end
 setFormula(ws::Worksheet, ::Colon, ::Colon; kw...) = setFormula(ws, :; kw...)
@@ -1211,7 +1393,7 @@ function _set_range_formula!(
 
     # Not a dynamic array formula, but it may still call a function Excel writes with
     # a prefix (`_xlfn.XLOOKUP`, `_xlfn.IFS`), which a shared formula needs as much.
-    raw || (val = prefix_excel_functions(val, EXCEL_FUNCTION_PREFIX))
+    raw || (val = _store_new_functions(val))
     first_cell = getcell(ws, rng.start)
     if !(first_cell isa EmptyCell) && first_cell.formula
         formula = get_formula_from_cache(ws, first_cell.ref)
@@ -1255,7 +1437,7 @@ function _set_cell_formula!(
     c = getcell(ws, cellref)
 
     formula, t, ref, cm = process_dynamic_array_functions(xf, cellref, val; raw, spill)
-    f = raw ? val : formula
+    f = raw ? val : _tag_function_names(ws, formula)
     if c isa EmptyCell || c.style == UInt8(0)
         setdata!(
             ws,

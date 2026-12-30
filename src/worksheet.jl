@@ -416,7 +416,7 @@ getdata(ws::Worksheet, single::CellRef) = getdata(ws, getcell(ws, single))
 getdata(ws::Worksheet, row::Integer, col::Integer) = getdata(ws, CellRef(row, col))
 function getdata(
     ws::Worksheet,
-    row::Union{Integer,UnitRange{<:Integer}},
+    row::Union{Integer,AbstractUnitRange{<:Integer}},
     col::Union{Vector{Int},StepRange{<:Integer}},
 )
     return _getdata_each(ws, row, col)
@@ -424,7 +424,7 @@ end
 function getdata(
     ws::Worksheet,
     row::Union{Vector{Int},StepRange{<:Integer}},
-    col::Union{Integer,UnitRange{<:Integer}},
+    col::Union{Integer,AbstractUnitRange{<:Integer}},
 )
     return _getdata_each(ws, row, col)
 end
@@ -437,8 +437,8 @@ function getdata(
 end
 function getdata(
     ws::Worksheet,
-    row::Union{Integer,UnitRange{<:Integer}},
-    col::Union{Integer,UnitRange{<:Integer}},
+    row::Union{Integer,AbstractUnitRange{<:Integer}},
+    col::Union{Integer,AbstractUnitRange{<:Integer}},
 )
     return getdata(
         ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col)))
@@ -451,7 +451,7 @@ function getdata(ws::Worksheet)
 end
 getdata(ws::Worksheet, ::Colon, ::Colon) = getdata(ws)
 getdata(ws::Worksheet, ::Colon) = getdata(ws)
-function getdata(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon)
+function getdata(ws::Worksheet, row::Union{Integer,AbstractUnitRange{<:Integer}}, ::Colon)
     found = _read_unknown_dimension(ws, first(row):last(row), nothing)
     isnothing(found) || return _data_from_cells(ws, found...)
     dim = get_dimension(ws)
@@ -463,7 +463,7 @@ function getdata(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colo
         ),
     )
 end
-function getdata(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}})
+function getdata(ws::Worksheet, ::Colon, col::Union{Integer,AbstractUnitRange{<:Integer}})
     found = _read_unknown_dimension(ws, nothing, first(col):last(col))
     isnothing(found) || return _data_from_cells(ws, found...)
     dim = get_dimension(ws)
@@ -814,7 +814,7 @@ getcell(ws::Worksheet, s::NonContiguousRange) = getcellrange(ws, s)
 getcell(ws::Worksheet, row::Integer, col::Integer) = getcell(ws, CellRef(row, col))
 function getcell(
     ws::Worksheet,
-    row::Union{Integer,UnitRange{<:Integer}},
+    row::Union{Integer,AbstractUnitRange{<:Integer}},
     col::Union{Vector{Int},StepRange{<:Integer}},
 )
     return getcellrange(ws, row, col)
@@ -822,7 +822,7 @@ end
 function getcell(
     ws::Worksheet,
     row::Union{Vector{Int},StepRange{<:Integer}},
-    col::Union{Integer,UnitRange{<:Integer}},
+    col::Union{Integer,AbstractUnitRange{<:Integer}},
 )
     return getcellrange(ws, row, col)
 end
@@ -835,14 +835,14 @@ function getcell(
 end
 function getcell(
     ws::Worksheet,
-    row::Union{Integer,UnitRange{<:Integer}},
-    col::Union{Integer,UnitRange{<:Integer}},
+    row::Union{Integer,AbstractUnitRange{<:Integer}},
+    col::Union{Integer,AbstractUnitRange{<:Integer}},
 )
     return getcellrange(
         ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col)))
     )
 end
-function getcell(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon)
+function getcell(ws::Worksheet, row::Union{Integer,AbstractUnitRange{<:Integer}}, ::Colon)
     found = _read_unknown_dimension(ws, first(row):last(row), nothing)
     isnothing(found) || return _cellrange_from_cells(found...)
     dim = get_dimension(ws)
@@ -854,7 +854,7 @@ function getcell(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colo
         ),
     )
 end
-function getcell(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}})
+function getcell(ws::Worksheet, ::Colon, col::Union{Integer,AbstractUnitRange{<:Integer}})
     found = _read_unknown_dimension(ws, nothing, first(col):last(col))
     isnothing(found) || return _cellrange_from_cells(found...)
     dim = get_dimension(ws)
@@ -969,7 +969,7 @@ end
 
 function getcellrange(
     ws::Worksheet,
-    row::Union{Integer,UnitRange{<:Integer}},
+    row::Union{Integer,AbstractUnitRange{<:Integer}},
     col::Union{Vector{Int},StepRange{<:Integer}},
 )
     return _getcell_each(ws, row, col)
@@ -977,7 +977,7 @@ end
 function getcellrange(
     ws::Worksheet,
     row::Union{Vector{Int},StepRange{<:Integer}},
-    col::Union{Integer,UnitRange{<:Integer}},
+    col::Union{Integer,AbstractUnitRange{<:Integer}},
 )
     return _getcell_each(ws, row, col)
 end
@@ -990,17 +990,21 @@ function getcellrange(
 end
 function getcellrange(
     ws::Worksheet,
-    row::Union{Integer,UnitRange{<:Integer}},
-    col::Union{Integer,UnitRange{<:Integer}},
+    row::Union{Integer,AbstractUnitRange{<:Integer}},
+    col::Union{Integer,AbstractUnitRange{<:Integer}},
 )
     return getcell(
         ws, CellRange(CellRef(first(row), first(col)), CellRef(last(row), last(col)))
     )
 end
-function getcellrange(ws::Worksheet, row::Union{Integer,UnitRange{<:Integer}}, ::Colon)
+function getcellrange(
+    ws::Worksheet, row::Union{Integer,AbstractUnitRange{<:Integer}}, ::Colon
+)
     return getcell(ws, row, :)
 end
-function getcellrange(ws::Worksheet, ::Colon, col::Union{Integer,UnitRange{<:Integer}})
+function getcellrange(
+    ws::Worksheet, ::Colon, col::Union{Integer,AbstractUnitRange{<:Integer}}
+)
     return getcell(ws, :, col)
 end
 getcellrange(ws::Worksheet, ::Colon) = getcell(ws, :)
